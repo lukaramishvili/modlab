@@ -1,0 +1,77 @@
+name: ModLab
+
+# Builds the ModLab firmware (UPDATE.DAT) and the browser simulator,
+# and publishes the simulator to GitHub Pages.
+# One-time setup: repo Settings > Pages > Source: "GitHub Actions".
+
+on:
+  push:
+    branches: [ modlab ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: modlab-pages
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    name: Firmware (STM32)
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: recursive
+    - name: Install ARM toolchain
+      run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+    - name: Build
+      run: |
+        mkdir -p build/stm32/release && cd build/stm32/release
+        cmake -DCMAKE_TOOLCHAIN_FILE=./cmake/arm.cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=stm32 ../../..
+        make -j4 modlab
+    - uses: actions/upload-artifact@v4
+      with:
+        name: modlab-UPDATE.DAT
+        path: build/stm32/release/src/apps/modlab/UPDATE.DAT
+
+  web:
+    name: Browser simulator (WebAssembly)
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: recursive
+    - name: Setup emsdk
+      run: |
+        git clone --depth 1 https://github.com/emscripten-core/emsdk.git
+        ./emsdk/emsdk install 3.1.74
+        ./emsdk/emsdk activate 3.1.74
+    - name: Build
+      run: |
+        source ./emsdk/emsdk_env.sh
+        mkdir -p build/sim/www && cd build/sim/www
+        emcmake cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../..
+        make -j4 modlab
+    - name: Prepare site
+      run: |
+        mkdir -p site
+        cp build/sim/www/src/apps/modlab/modlab.{js,wasm,data} site/
+        cp build/sim/www/src/apps/modlab/modlab.html site/index.html
+    - uses: actions/upload-pages-artifact@v3
+      with:
+        path: site
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: web
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+    - id: deployment
+      uses: actions/deploy-pages@v4

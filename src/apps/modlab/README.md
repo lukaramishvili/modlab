@@ -1,50 +1,62 @@
-# ModLab: minimal custom firmware for the Westlicht PER|FORMER
+# ModLab: minimal custom firmware for the PER|FORMER
 
-This firmware turns the PER|FORMER into 8 simple CV/gate modulation channels.
+ModLab turns the PER|FORMER into 8 simple CV/gate modulation channels.
 Each channel runs one engine: OFF, LFO or TURING. Out of the box, CV/Gate 1 is
 an LFO and CV/Gate 2 is a Turing machine.
 
-**Status: proof of concept.** It compiles, and the engine logic is unit-tested
-on a desktop, but it has **not been run on real hardware yet**.
+It runs on the module and in the browser simulator, from the same code.
+
+**Status: proof of concept.** It builds for the module and runs in the
+simulator. It has **not been run on real hardware yet**.
 
 ## Controls
 
-| Control | Action |
-|---|---|
-| T1..T8 | select channel (CV n / Gate n) |
-| F1..F5 | select one of the 5 parameters shown at the bottom of the screen |
-| Turn encoder | edit the selected parameter (hold SHIFT for x10) |
-| Hold encoder + turn | change engine type: OFF / LFO / TURING |
-| Hold S1..S16 + turn | per-step level, 0-100 % (Turing) |
-| Clock in | advances Turing channels (internal 8 Hz clock if no clock for 2 s) |
-| Reset in | resets all phases and steps |
+| Module | Simulator (keyboard) | Action |
+|---|---|---|
+| T1..T8 | Q W E R T Y U I | select channel (CV n / Gate n) |
+| F1..F5 | F1..F5 | select one of the 5 parameters at the bottom of the screen |
+| Turn encoder | mouse wheel | edit the selected parameter (hold SHIFT for x10) |
+| Hold encoder + turn | hold Space + wheel | change engine type: OFF / LFO / TURING |
+| Hold S1..S8 / S9..S16 + turn | hold A..K / Z..M,COMMA + wheel | per-step level, 0-100 % (Turing) |
+| SHIFT | Left Shift | x10 editing |
+| Clock in / Reset in | CLK IN / RST IN buttons | advance Turing / reset all |
 
 **LFO** (F1-F5): SHAPE (sine/tri/saw+/saw-/square/S&H), RATE (0.01-20 Hz),
 DEPTH (0-5 V), OFFSET (±5 V), WIDTH (skew/pulse width). Gate = square at WIDTH.
 
 **TURING** (F1-F5): FLIP (0 = locked loop, 50 % = fully random), LENGTH (2-16),
 RANGE (0.1-5 V), SCALE (off/chromatic/major/minor/pent/minor pent), DIV (/1-/16).
-Gate = 10 ms trigger when the newest bit is 1.
+Gate = 10 ms trigger when the newest bit is 1. With no clock patched it runs
+from an internal 8 Hz clock.
 
-Your CV calibration from the stock firmware is read from flash and used as-is.
+On the module, the CV calibration stored by the sequencer firmware is used.
 
 ## Files
 
-- `Engines.h`: LFO, Turing machine, quantizer. Pure C++ with no hardware access, so it can be tested on a desktop.
-- `ModLab.cpp`: drivers, engine task (1 ms), UI task (50 fps), display.
+- `Engines.h`: LFO, Turing machine, quantizer. Pure C++, no hardware access.
+- `ModLabCore.h`: engine task + UI (buttons, LEDs, display), shared by both builds.
+- `ModLab.cpp`: module entry point (drivers, RTOS tasks, DAC type, calibration).
+- `ModLabSim.cpp`: simulator entry point (desktop and browser).
 - `test_engines.cpp`: desktop tests (`g++ -std=c++17 -I. test_engines.cpp && ./a.out`).
 
 ## Build
 
-1. Clone upstream: `git clone --recursive https://github.com/westlicht/performer.git`
-2. Copy this folder to `src/apps/modlab` and add `add_subdirectory(modlab)` to `src/apps/CMakeLists.txt`.
-3. Use the stock toolchain (`make tools_install && make setup_stm32`), then
-   `cd build/stm32/release && make -j modlab`.
+GitHub Actions (`.github/workflows/modlab.yml`) builds both on every push to the
+`modlab` branch. The firmware is a downloadable artifact, and the simulator is
+published to GitHub Pages.
 
-If you use a newer arm-none-eabi-gcc (13.x) instead, apply `toolchain-gcc13.patch`
-and configure with `-DCMAKE_CXX_FLAGS="-include algorithm"`.
+Local firmware build (arm-none-eabi-gcc):
 
-The build output is `build/stm32/release/src/apps/modlab/UPDATE.DAT`.
+    mkdir -p build/stm32/release && cd build/stm32/release
+    cmake -DCMAKE_TOOLCHAIN_FILE=./cmake/arm.cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=stm32 ../../..
+    make -j modlab        # -> src/apps/modlab/UPDATE.DAT
+
+Local browser build (Emscripten), then serve the folder and open `modlab.html`:
+
+    mkdir -p build/sim/www && cd build/sim/www
+    emcmake cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../..
+    make -j modlab
+    cd src/apps/modlab && python3 -m http.server
 
 ## Flash (no programmer needed)
 
@@ -52,5 +64,5 @@ The build output is `build/stm32/release/src/apps/modlab/UPDATE.DAT`.
 2. Power on while holding the encoder; the bootloader starts.
 3. Confirm the update.
 
-**To go back:** flash the official `UPDATE.DAT` from the Performer releases the
-same way. The bootloader and the calibration sector are never overwritten.
+**To go back:** flash the sequencer `UPDATE.DAT` (mebitek or original) the same
+way. The bootloader and the calibration sector are never overwritten.
