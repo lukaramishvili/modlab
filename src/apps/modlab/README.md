@@ -41,8 +41,8 @@ On the module, the CV calibration stored by the sequencer firmware is used.
 
 ## Build
 
-GitHub Actions (`.github/workflows/modlab.yml`) builds both on every push to the
-`modlab` branch. The firmware is a downloadable artifact, and the simulator is
+GitHub Actions (`.github/workflows/modlab.yml`) builds both on every push to
+`master`. The firmware is a downloadable artifact, and the simulator is
 published to GitHub Pages.
 
 Local firmware build (arm-none-eabi-gcc):

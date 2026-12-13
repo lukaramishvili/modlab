@@ -6,7 +6,7 @@ name: ModLab
 
 on:
   push:
-    branches: [ modlab ]
+    branches: [ master ]
   workflow_dispatch:
 
 permissions:
