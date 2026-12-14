@@ -1,6 +1,58 @@
-![Build Status](https://github.com/westlicht/performer/actions/workflows/ci.yml/badge.svg?branch=master)
+# ModLab
 
-# Improvements
+![ModLab](https://github.com/lukaramishvili/modlab/actions/workflows/modlab.yml/badge.svg?branch=master)
+
+**A custom modulation firmware for the Westlicht PER|FORMER eurorack module.**
+
+ModLab replaces the PER|FORMER's sequencer with a small, hands-on modulation
+workstation with its own UI:
+
+- **8 channels**, each driving one CV out and its gate out.
+- Each channel runs a **modulator engine**: currently **LFO** and **Turing machine**.
+- **5 parameters per engine**, shown on screen above **F1–F5** and edited with the encoder.
+- Per-step levels for the Turing machine (hold a step button and turn the encoder),
+  a built-in scale quantizer, and an external clock with an internal fallback.
+- Uses the CV calibration already stored on your module.
+
+**Try it in the browser:** https://lukaramishvili.github.io/modlab/
+(keyboard and mouse wheel stand in for the panel, see the
+[ModLab README](src/apps/modlab/README.md)).
+
+### How it works
+
+- This repo is a fork of [mebitek/performer](https://github.com/mebitek/performer),
+  itself a fork of [westlicht/performer](https://github.com/westlicht/performer).
+  The inherited platform code (drivers, RTOS, graphics, simulator, bootloader)
+  is reused. ModLab itself lives in [`src/apps/modlab/`](src/apps/modlab/).
+- The same ModLab code builds for the module (`UPDATE.DAT`) and for the
+  simulator (desktop and WebAssembly).
+- Every push to `master` builds the firmware (downloadable from the Actions
+  run as `modlab-UPDATE.DAT`) and republishes the browser simulator.
+- **Flashing needs no programmer:** put `UPDATE.DAT` on a FAT32 SD card, power
+  on while holding the encoder, and confirm. The bootloader and your calibration
+  are never overwritten. Flash a sequencer `UPDATE.DAT` the same way to go back.
+
+**Status:** proof of concept. It builds, its tests pass, it runs in the
+browser and CI is green. **It has not been tested on real hardware yet.**
+
+### Plans
+
+More modulator types (envelopes, smooth random, slew, clock and Euclidean
+gates, …) and **cross-modulation**, where any channel can modulate
+another's parameters. Later, maybe tempo-synced LFOs and saved state.
+
+### Docs
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): design, hardware map, flash layout,
+  changes to inherited code, workarounds, roadmap. Start here.
+- [CLAUDE.md](CLAUDE.md): short working guide for AI-assisted development (Claude Code).
+- [src/apps/modlab/README.md](src/apps/modlab/README.md): controls, parameters, build and flash.
+
+---
+
+*Everything below is the inherited README of mebitek's and westlicht's sequencer firmware.*
+
+# Improvements (mebitek fork)
 
 This is a fork of the [original repository](https://github.com/westlicht/performer), with some improvements that I personally find essential.
 

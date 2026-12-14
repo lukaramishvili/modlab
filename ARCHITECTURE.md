@@ -1,0 +1,293 @@
+# ModLab architecture
+
+This document explains how ModLab works, why it is built this way, what was
+changed in the inherited code, and where the project is going. Read it before
+changing anything. `CLAUDE.md` has the short version for coding sessions.
+
+## 1. Purpose
+
+ModLab is a custom firmware for the **Westlicht PER|FORMER** eurorack module.
+It replaces the sequencer with a small, personal **modulation workstation**:
+
+- 8 output channels. Channel *n* drives CV out *n* and Gate out *n*.
+- Each channel runs one **engine** (a modulator type). Today there are three:
+  OFF, LFO and TURING (Turing machine).
+- Each engine has exactly **5 parameters**, shown along the bottom of the
+  screen above F1–F5 and edited with the encoder.
+- The UI is deliberately **ModLab's own**. It does not reuse the sequencer's
+  pages, tracks or ergonomics.
+
+Non-goals for now: sequencing, MIDI, projects/patterns, USB. Adding ModLab
+engines as track types inside the sequencer firmware is a possible later,
+separate project (see §9). It is not the current direction.
+
+## 2. Repository layout and lineage
+
+```
+westlicht/performer   original firmware (2018-2020)
+  └─ mebitek/performer    fork with many sequencer improvements (+758 commits, to June 2024)
+       └─ lukaramishvili/modlab   this repo: mebitek master + ModLab commits on top
+```
+
+`master` is a **fast-forward** of mebitek's `master` (no merge commits), plus
+the ModLab commits. To pull newer mebitek work later:
+
+```
+git remote add mebitek https://github.com/mebitek/performer   # once
+git fetch mebitek master
+git merge mebitek/master          # expect conflicts only in files listed in §7
+```
+
+ModLab code lives in **`src/apps/modlab/`**. Everything else is inherited
+platform code: drivers, RTOS, graphics, the sequencer, the bootloader and the
+simulator. Treat it as a library. Change it only when necessary, and record
+every change in §7.
+
+| Path | What it is |
+|---|---|
+| `src/apps/modlab/` | **ModLab** (all our code) |
+| `src/apps/sequencer/` | mebitek sequencer. ModLab reuses only `model/Settings`, `model/Calibration`, `model/UserSettings` (to read calibration) |
+| `src/apps/bootloader/` | stock bootloader (flashes `UPDATE.DAT` from SD). Never modified, never reflashed by us |
+| `src/apps/tester/` | stock hardware test app; ModLab's original template |
+| `src/platform/stm32/` | hardware drivers, FreeRTOS, libopencm3 |
+| `src/platform/sim/` | simulator: same driver API, SDL2/OpenGL front-end, WebAssembly build |
+| `src/core/` | shared utilities: `gfx/Canvas`, `utils/StringBuilder`, … |
+| `.github/workflows/modlab.yml` | ModLab CI and GitHub Pages publishing |
+| `.github/workflows/ci.yml` | upstream sequencer CI, **manual-only** (broken on current runners) |
+
+## 3. Hardware facts that matter
+
+- MCU: STM32F405 (Cortex-M4F, 168 MHz, 192 KB RAM, 1 MB flash), FreeRTOS, libopencm3.
+- Display: 256×64, 16 grey levels. Drawn into an 8-bit framebuffer and sent with `lcd.draw()`.
+- CV out: 8 channels via DAC8568. **There are two DAC variants (A and C).**
+  The factory hwconfig says which one is fitted; `ModLab.cpp:getDacType()` reads it.
+  The wrong variant gives wrong voltages.
+- Gates: 8 outputs via a shift register (`GateOutput`).
+- Inputs: CLK IN and RST IN (interrupt handlers via `Dio`), 4 CV ins (ADC, unused so far), MIDI, USB host, SD card.
+- **Button indices** (`ButtonLedMatrix` events; index = col × 8 + row):
+
+| Index | Buttons |
+|---|---|
+| 0–7 | S9–S16 |
+| 8–15 | S1–S8 |
+| 16–23 | T1–T8 |
+| 24–31 | globals: PLAY, TEMPO, PATT, PERF, PREV, NEXT, **SHIFT (30)**, PAGE |
+| 32–36 | F1–F5 |
+
+  Helpers: `stepToKey()` / `keyToStep()` in `ModLabCore.h`.
+- **LEDs exist only for indices 0–31** (red + green each). **F1–F5 have no
+  LEDs.** Writing an LED at index ≥ 32 corrupts memory (GCC warns about it).
+- Encoder: events `Left`, `Right`, `Down` (press), `Up` (release).
+
+### Flash layout (STM32F405 sectors)
+
+| Address | Sector | Content | Who writes it |
+|---|---|---|---|
+| 0x08000000 | 0–1 | bootloader (32 KB) | factory only |
+| 0x08008000 | 2 | hwconfig (DAC type, LED/encoder inversion) | factory only |
+| 0x0800C000 | 3 | settings: calibration + mebitek user settings | sequencer firmware |
+| 0x08010000 | 4+ | application (sequencer *or* ModLab) | bootloader, from `UPDATE.DAT` |
+
+The bootloader erases only from 0x08010000 upward. Flashing ModLab therefore
+never touches the bootloader, hwconfig or calibration. Going back to the
+sequencer means flashing its `UPDATE.DAT` the same way.
+
+`UPDATE.DAT` is the raw app binary plus an MD5 (`scripts/makeupdate`). The
+bootloader checks the **version tag** placed at offset 0x400 of the app
+(`.version` section, magic `0xfadebabe`, name "ModLab"). ModLab links with
+`src/apps/sequencer/sequencer.ld` to get the same layout.
+
+## 4. ModLab code structure
+
+```
+Engines.h         pure C++: engines, parameter tables, quantizer.  No hardware, no OS.
+ModLabCore.h      SharedState + EngineTask + UiTask. Uses the driver API only.
+ModLab.cpp        STM32 entry: constructs drivers, RTOS tasks, reads calibration, DAC type.
+ModLabSim.cpp     simulator entry (desktop + browser): constructs sim drivers, steps tasks.
+test_engines.cpp  desktop unit tests for Engines.h
+CMakeLists.txt    builds `modlab` for PLATFORM=stm32 (UPDATE.DAT) and PLATFORM=sim
+```
+
+The rule that keeps this maintainable: **the layers only depend downward.**
+Engines know nothing about drivers. Core knows drivers but not which platform.
+The entry files are the only platform-specific code.
+
+### Engines (`Engines.h`)
+
+- `Channel` holds one engine: `type`, `params[5]` (plain ints), `stepLevel[16]`,
+  plus runtime state (`phase`, `reg`, `step`, `cv` in volts, `gate`).
+- `Channel::tick(dt, clocks, rng)` runs once per millisecond with the number
+  of clock pulses since the last tick.
+- Parameters are **integers with a min/max/default** (`ParamInfo` tables
+  `lfoParams`, `turingParams`). They are converted to physical units at use
+  (`lfoRateHz()`, ×0.1 V, …) and to text in `formatParam()`. Integers make
+  encoder editing, display and future saving trivial.
+- **LFO**: shape (sine/tri/saw±/square/S&H), rate 0.01–20 Hz (exponential),
+  depth 0–5 V, offset ±5 V, width (skew / pulse width). Gate = phase < width.
+- **TURING**: a 16-bit shift register. Each step recycles the bit at
+  `length-1`, flips it with probability FLIP %, and shifts it in. Output = low
+  8 bits → 0..1 × per-step level × RANGE volts, then quantized (`quantize()`,
+  1 V/oct, 12-bit scale masks). Gate = 10 ms trigger when the new bit is 1.
+  DIV divides the clock.
+- `Rng` is xorshift32. Engines must never call `rand()` or allocate memory.
+
+### Core (`ModLabCore.h`)
+
+- `SharedState`: the 8 channels, RNG and clock/reset counters. `init(dio)`
+  installs the clock/reset interrupt handlers and sets the default patch
+  (CH1 LFO, CH2 TURING).
+- `EngineTask::update()` (every 1 ms): counts new clock pulses. If there has
+  been no external clock for 2 s, it uses an internal 8 Hz clock. It handles
+  reset, ticks all channels, converts volts with the **stored calibration**
+  (`settings.calibration().cvOutput(i).voltsToValue(v)`), and writes the DAC
+  and gates.
+- `UiTask::update()` (every 20 ms): drains button and encoder events, updates
+  LEDs, and draws the screen (header, scope or step view, 5-parameter row).
+
+UI controls: T1–T8 select a channel. F1–F5 select a parameter. Turning the
+encoder edits it (SHIFT gives ×10). Holding the encoder while turning changes
+the engine type. Holding a step button while turning sets that step's level.
+
+### Concurrency
+
+On STM32 there are three FreeRTOS periodic tasks: `driver` (priority 3, 1 ms:
+shift register, button matrix, encoder), `engine` (priority 2, 1 ms) and `ui`
+(priority 1, 20 ms). The clock/reset handlers run in interrupt context and
+only increment `volatile uint32_t` counters, which the engine compares with
+its last-seen values.
+
+UI→engine sharing relies on aligned 32-bit reads and writes being atomic on
+Cortex-M4. A parameter change is a single `int` store, which is safe. **Any
+multi-field change** (e.g. `setType()`, which resets params and state) can be
+observed half-done by the engine for one tick. That is acceptable today. When
+adding cross-modulation or presets, route structural changes through a small
+command queue that the engine applies at the start of its tick.
+
+### Simulator and browser (`ModLabSim.cpp`)
+
+The simulator has its own driver classes with the **same API** but plain
+constructors (no `ShiftRegister`), created after `sim::Simulator` exists.
+`ModLabApp` owns them and runs the engine every 1 ms simulator tick and the
+UI every 20 ticks. (Simulator `PeriodicTask`s ignore their interval, so
+ModLab does its own scheduling here instead.) In the simulator,
+`Settings::readFromFlash()` is not called; default calibration is used.
+
+Keyboard map: Q–I = T1–T8, A–K = S1–S8, Z–M and comma = S9–S16, F1–F5 =
+F1–F5, Left Shift = SHIFT, mouse wheel = encoder, Space = encoder press,
+F10 = toggle a running clock on CLK IN, F11 = pulse RST IN.
+
+## 5. Build, test, flash, publish
+
+| What | How |
+|---|---|
+| Engine unit tests | `cd src/apps/modlab && g++ -std=c++17 -I. test_engines.cpp -o /tmp/t && /tmp/t` |
+| Firmware | `mkdir -p build/stm32/release && cd build/stm32/release && cmake -DCMAKE_TOOLCHAIN_FILE=./cmake/arm.cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=stm32 ../../.. && make -j modlab` → `src/apps/modlab/UPDATE.DAT` |
+| Browser build | `mkdir -p build/sim/www && cd build/sim/www && emcmake cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../.. && make -j modlab`, then serve `src/apps/modlab/` over HTTP and open `modlab.html` |
+| Desktop simulator | same with plain `cmake` into `build/sim/release`, needs SDL2 and OpenGL 3.2 |
+| CI | every push to `master` runs `modlab.yml`: firmware artifact `modlab-UPDATE.DAT`, WebAssembly build, deploy to GitHub Pages |
+| Live simulator | https://lukaramishvili.github.io/modlab/ |
+| Flash | `UPDATE.DAT` on a FAT32 SD card, power on holding the encoder, confirm |
+
+Submodules: the firmware needs only `src/platform/stm32/libs/libopencm3`. The
+simulator also needs `src/platform/sim/libs/{soloud,pybind11,tinyformat,args,nanovg}`.
+`git submodule update --init --recursive` gets everything.
+
+Toolchains used and verified:
+
+- **ARM**: Ubuntu's `gcc-arm-none-eabi` 13.2 (local and CI). The upstream
+  `make tools_install` (GCC 6, 2017) should also work but was not tried.
+- **Emscripten**: CI pins **emsdk 3.1.74** (verified green). Ubuntu's packaged
+  Emscripten 3.1.6 also works, with the workarounds in §7.
+
+## 6. Verification status
+
+| Check | Status |
+|---|---|
+| Engine unit tests (LFO range, locked Turing loop, quantizer, step levels, divider) | ✅ pass |
+| Firmware compiles, `UPDATE.DAT` layout (version tag at 0x400, vectors in app region) | ✅ checked |
+| Runs in a real browser (headless Chrome): screen, keys, encoder, step LEDs | ✅ checked |
+| CI (`modlab.yml`) firmware + web + Pages | ✅ green |
+| **Runs on real hardware** | ❌ **not yet tested** |
+| Desktop simulator window | builds; not run (needs a real GPU or display) |
+
+First hardware run checklist: the screen shows "CH1 LFO" with a moving
+scope. CV1 swings. CV2/Gate 2 step at about 8 Hz with no clock and follow
+CLK IN when patched. Track LEDs blink with the gates. Check the LED colours
+and button mapping first if anything looks off.
+
+## 7. Changes made to inherited code (and why)
+
+Keep this list current. These are the places where merges from mebitek can conflict.
+
+| File | Change | Why |
+|---|---|---|
+| `src/platform/stm32/drivers/ClockTimer.cpp`, `src/platform/stm32/os/os.cpp` | added `#include <algorithm>` | GCC 13 no longer pulls it in transitively (`std::min/max`) |
+| `src/platform/stm32/CMakeLists.txt` | `.map` post-build step made non-fatal (`\|\| true`) | the old `ld -Map` invocation fails with binutils ≥ 2.40; the map is only informative |
+| `src/apps/CMakeLists.txt` | `add_subdirectory(modlab)` | register the app |
+| `.github/workflows/ci.yml` | triggers reduced to `workflow_dispatch` | its setup steps fail on current runners and `macos-11` is retired, so every push turned red |
+
+Inside ModLab, these are workarounds you might otherwise "clean up" by mistake:
+
+- `ModLabSim.cpp` uses **`int main()` without arguments under `__EMSCRIPTEN__`**.
+  Ubuntu's Emscripten 3.1.6 with clang 15 drops `main(argc, argv)` from the
+  exports and the page silently does nothing. The browser passes no arguments
+  anyway.
+- `CMakeLists.txt` links the web build with **`-s ALLOW_MEMORY_GROWTH=1`**.
+  The default 16 MB heap runs out (the SoLoud audio engine), giving an abort
+  at start-up.
+- mebitek API differences from westlicht: `Canvas(frameBuffer, brightness)`
+  and `Color::{None, Low, Medium, MediumBright, Bright}`. The settings blob
+  includes `UserSettings`, so `UserSettings.cpp` must be compiled for
+  calibration to load (its hash covers both).
+- Local builds with old packaged Emscripten: GitHub regenerated the SDL2
+  archive, so the port's checksum fails. Use
+  `EMCC_LOCAL_PORTS="sdl2=/path/to/SDL-release-2.0.20"` (a git clone of that
+  tag). CI's emsdk 3.1.74 is not affected.
+
+Known upstream issue (not ours): the stock `sequencer` target does not compile
+with GCC 13. It is not needed for ModLab and has not been investigated.
+
+## 8. Conventions
+
+- All ModLab code goes in `src/apps/modlab/`, in `namespace modlab`.
+- Engines stay pure: no drivers, no OS, no heap, no exceptions. Every new
+  engine gets tests in `test_engines.cpp`.
+- Engine math in volts (`float`). Convert to DAC codes only in `EngineTask`,
+  through calibration.
+- Parameters are `int` with `ParamInfo{name, min, max, def}`. Names are at
+  most 6 characters (they must fit a 51 px column in the tiny font).
+- Exactly 5 parameters per page (one per F key). If an engine needs more, add
+  pages rather than more columns.
+- Never write LEDs at index ≥ 32.
+- Commit messages: imperative summary line, then the why.
+
+## 9. Roadmap
+
+Planned direction. Items are ordered roughly by dependency, not by priority.
+
+1. **First hardware run** with the checklist in §6. Fix whatever it reveals.
+2. **More modulator types.** Candidates: envelope (AD/ADSR on gate or clock),
+   smooth random, slew/lag, clock divider/multiplier, Euclidean or
+   probability gates, sample & hold of CV inputs, step sequencer-lite.
+3. **Engine refactor before the 4th type.** Today each engine is a branch in
+   `Channel::tick` / `paramInfo` / `formatParam`. Move each engine into its
+   own class with a common interface (`params()`, `tick()`, `format()`,
+   `reset()`), stored in place in `Channel` (a union or `std::variant`; no
+   heap).
+4. **Cross-modulation.** Any channel's output becomes a modulation source for
+   any parameter of another channel. A suggested design:
+   - a small mod matrix of `{sourceChannel, targetChannel, targetParam, amount}` slots;
+   - the engine computes all channels in a fixed order, and sources read the
+     **previous tick's** outputs (one-ms delay), which removes order
+     dependence and feedback loops;
+   - the effective value is `base + amount × source`, clamped to `ParamInfo`
+     min/max, computed per tick and never written back into `params[]`, so
+     the UI keeps showing the base value;
+   - CV inputs 1–4 become sources too;
+   - the UI shows modulated parameters (e.g. a marker or live bar in their column).
+5. **Tempo-synced LFO** (rate as clock division) and clock-related features.
+6. **Saving state.** Do **not** use flash sector 3 (calibration). Options: a
+   file on the SD card (the sequencer's FileManager can be a model), or a
+   dedicated spare flash sector with its own version and hash.
+7. Later, separately: possibly port engines as track types into the mebitek
+   sequencer as a plugin-like addition.

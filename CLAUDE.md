@@ -1,0 +1,54 @@
+# CLAUDE.md
+
+ModLab is a custom firmware for the Westlicht PER|FORMER eurorack module: 8
+CV/gate channels, each running a modulator engine (LFO, Turing machine, …)
+with 5 parameters on F1–F5. **Read `ARCHITECTURE.md` before non-trivial
+changes.** It holds the hardware map, design, workarounds and roadmap.
+
+## Where things are
+
+- Our code: `src/apps/modlab/` only (`Engines.h` pure engines, `ModLabCore.h`
+  engine/UI tasks, `ModLab.cpp` hardware entry, `ModLabSim.cpp` simulator entry).
+- Everything else is inherited from mebitek/westlicht. Avoid editing it. If you
+  must, add the change to ARCHITECTURE.md §7.
+
+## Commands
+
+```
+# engine tests (fast, run after every engine change)
+cd src/apps/modlab && g++ -std=c++17 -I. test_engines.cpp -o /tmp/t && /tmp/t
+
+# firmware -> build/stm32/release/src/apps/modlab/UPDATE.DAT
+mkdir -p build/stm32/release && cd build/stm32/release
+cmake -DCMAKE_TOOLCHAIN_FILE=./cmake/arm.cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=stm32 ../../..
+make -j modlab
+
+# browser build -> serve build/sim/www/src/apps/modlab/ and open modlab.html
+mkdir -p build/sim/www && cd build/sim/www
+emcmake cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../..
+make -j modlab
+```
+
+Submodules: `git submodule update --init --recursive`. Pushing to `master`
+runs `.github/workflows/modlab.yml`, which builds the firmware artifact and
+publishes the simulator to https://lukaramishvili.github.io/modlab/
+
+## Rules that prevent real bugs
+
+- LEDs exist only for button indices 0–31. F1–F5 (32–36) have none. Never
+  `setLed` ≥ 32.
+- Always build the DAC with the hwconfig type (`getDacType()`). There are two
+  DAC variants.
+- Never write flash sector 3 (0x0800C000). It holds the user's CV calibration.
+- Engines: no drivers, no OS calls, no heap, no `rand()`. Volts as `float`.
+  Params as `int` with `ParamInfo`, names ≤ 6 characters, 5 per page.
+- The web build needs `int main()` without arguments under `__EMSCRIPTEN__`
+  and `ALLOW_MEMORY_GROWTH`. Don't "simplify" these away.
+- Every firmware change must build for both `stm32` and `sim`. Add tests to
+  `test_engines.cpp` for engine logic.
+
+## Status
+
+Builds, unit tests pass, runs in the browser, CI green. **Not yet tested on
+the real module.** Next up (see ARCHITECTURE.md §9): first hardware run, more
+modulator types (refactor engines into classes first), then cross-modulation.

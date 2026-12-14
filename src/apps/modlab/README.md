@@ -19,7 +19,7 @@ simulator. It has **not been run on real hardware yet**.
 | Hold encoder + turn | hold Space + wheel | change engine type: OFF / LFO / TURING |
 | Hold S1..S8 / S9..S16 + turn | hold A..K / Z..M,COMMA + wheel | per-step level, 0-100 % (Turing) |
 | SHIFT | Left Shift | x10 editing |
-| Clock in / Reset in | CLK IN / RST IN buttons | advance Turing / reset all |
+| Clock in / Reset in | F10 toggles a clock on CLK IN / F11 pulses RST IN | advance Turing / reset all |
 
 **LFO** (F1-F5): SHAPE (sine/tri/saw+/saw-/square/S&H), RATE (0.01-20 Hz),
 DEPTH (0-5 V), OFFSET (±5 V), WIDTH (skew/pulse width). Gate = square at WIDTH.
