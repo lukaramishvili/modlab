@@ -108,7 +108,7 @@ public:
 
         for (int i = 0; i < NumChannels; ++i) {
             auto &ch = _s.channels[i];
-            ch.tick(0.001f, clocks, _s.rng);
+            ch.tick(0.001f, clocks, &_s.rng);
             _dac.setValue(i, _settings.calibration().cvOutput(i).voltsToValue(ch.cv));
             _gateOutput.setGate(i, ch.gate);
         }
@@ -195,7 +195,7 @@ private:
         bool tm = ch.type == EngineType::Turing;
         int len = tm ? ch.params[TmLength] : 0;
         for (int s = 0; s < MaxSteps; ++s) {
-            bool active = tm && s == ch.step;
+            bool active = tm && s == ch.currentStep();
             bool inLoop = s < len;
             _blm.setLed(stepToKey(s), active ? 0xff : 0, (inLoop && !active && ch.stepLevel[s] > 0) ? 0xff : 0);
         }

@@ -1,0 +1,83 @@
+#pragma once
+
+// What every ModLab engine shares: sizes, helpers, the random source, parameter
+// descriptions, and the data passed into and out of an engine each tick.
+// Platform independent: no hardware, no OS, no heap. C++11.
+
+#include <cstdint>
+#include <cmath>
+#include <cstdio>
+
+namespace modlab {
+
+static constexpr int NumChannels = 8;
+static constexpr int NumParams = 5;
+static constexpr int MaxSteps = 16;
+
+inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+struct Rng {
+    uint32_t s = 0x9e3779b9;
+    uint32_t next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; }
+    float unit() { return (next() >> 8) * (1.f / 16777216.f); } // [0, 1)
+};
+
+// One parameter: an int edited with the encoder, converted to units where used.
+struct ParamInfo {
+    const char *name;   // at most 6 characters (fits a 51 px column)
+    int min, max, def;
+};
+
+// What an engine is given each tick.
+struct TickIn {
+    float dt;                   // seconds since the last tick
+    int clocks;                 // raw clock pulses since the last tick; engines apply their own dividers
+    const int *params;          // NumParams effective values (base + modulation, clamped)
+    const uint8_t *stepLevel;   // MaxSteps levels, 0..100 %
+    float input;                // a source value for processors such as slew; 0 when unused
+    Rng *rng;                   // nullptr = forecast: random events don't happen
+};
+
+// What an engine produces each tick.
+struct TickOut {
+    float cv;                   // volts
+    bool gate;
+};
+
+// ---------------------------------------------------------------------------
+// Scales and quantizer (1 V/oct, 0 V = C)
+// ---------------------------------------------------------------------------
+
+enum ScaleType { ScaleOff, ScaleChromatic, ScaleMajor, ScaleMinor, ScalePentatonic, ScaleMinorPent, ScaleLast };
+
+inline const char *scaleName(int scale) {
+    static const char *names[] = { "OFF", "CHROM", "MAJOR", "MINOR", "PENT", "MPENT" };
+    return names[clampi(scale, 0, ScaleLast - 1)];
+}
+
+// Quantize volts to the nearest note in a scale.
+inline float quantize(float volts, int scale) {
+    static const uint16_t masks[] = {
+        0xfff,                       // off (unused)
+        0xfff,                       // chromatic
+        0b101010110101,              // major      (bit n = semitone n)
+        0b010110101101,              // minor
+        0b001010010101,              // pentatonic
+        0b010010101001,              // minor pentatonic
+    };
+    if (scale == ScaleOff) return volts;
+    uint16_t mask = masks[scale];
+    int semis = int(std::floor(volts * 12.f + 0.5f));
+    // search outward for the nearest semitone contained in the scale
+    for (int d = 0; d < 12; ++d) {
+        for (int sgn = -1; sgn <= 1; sgn += 2) {
+            int s = semis + sgn * d;
+            int pc = ((s % 12) + 12) % 12;
+            if (mask & (1 << pc)) return s / 12.f;
+        }
+    }
+    return semis / 12.f;
+}
+
+} // namespace modlab
