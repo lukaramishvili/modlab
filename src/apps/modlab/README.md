@@ -25,7 +25,7 @@ simulator. It has **not been run on real hardware yet**.
 DEPTH (0-5 V), OFFSET (±5 V), WIDTH (skew/pulse width). Gate = square at WIDTH.
 
 **TURING** (F1-F5): FLIP (0 = locked loop, 50 % = fully random), LENGTH (2-16),
-RANGE (0.1-5 V), SCALE (off/chromatic/major/minor/pent/minor pent), RATE (step length in clocks: 1/4 to 16.0, 1.0 = one step per clock).
+RANGE (0.1-5 V), SCALE (off/chromatic/major/minor/pent/minor pent), RATE (step length in clocks: 1/4 to 16/1, 1/1 = one step per clock).
 Gate = 10 ms trigger when the newest bit is 1. With no clock patched it runs
 from an internal 8 Hz clock.
 

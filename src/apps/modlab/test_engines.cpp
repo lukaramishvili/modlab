@@ -217,7 +217,7 @@ int main() {
         auto bunched = countSteps(1, 4, 0.f);
         assert(bunched.size() == 29);                     // 1 on the first clock, then 4 on each of 7 more
         assert(bunched[1] == 125 && bunched[4] == 125);
-        printf("Turing RATE: 1.0 4.0 1.5 1/2 2/3 1/4 step counts ok, 1/2 evenly spaced\n");
+        printf("Turing RATE: 1/1 4/1 6/4 1/2 2/3 1/4 step counts ok, 1/2 evenly spaced\n");
     }
 
     // Command queue: FIFO order, drops when full, keeps working after wrap-around

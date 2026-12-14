@@ -146,7 +146,7 @@ Engines are **data passed in, not class hierarchies**:
   `length-1`, flips it with probability FLIP %, and shifts it in. Output = low
   8 bits → 0..1 × per-step level × RANGE volts, then quantized (`quantize()`,
   1 V/oct, 12-bit scale masks). Gate = 10 ms trigger when the new bit is 1.
-  RATE is the step length in clocks (1/4 … 16.0); fractions place steps
+  RATE is the step length in clocks (1/4 … 16/1); fractions place steps
   between pulses using the measured clock period (`TickIn::clockPeriod`).
 - `Rng` is xorshift32. Engines must never call `rand()` or allocate memory.
 

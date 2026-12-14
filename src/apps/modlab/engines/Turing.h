@@ -3,8 +3,8 @@
 // TURING: a 16-bit shift register looping LENGTH steps. Each step recycles the
 // bit at LENGTH-1, flips it with probability FLIP %, and shifts it in. The low
 // 8 bits become the output (x step level x RANGE, then quantized). A step whose
-// new bit is 1 fires a 10 ms gate. RATE is the step length in clocks (1.0 = one
-// step per clock); fractions place steps between clock pulses.
+// new bit is 1 fires a 10 ms gate. RATE is the step length in clocks (1/1 = one
+// step per clock); fractions below 1/1 and 6/4 place steps between clock pulses.
 
 #include "../EngineCommon.h"
 
@@ -13,14 +13,16 @@ namespace modlab {
 enum TuringParam { TmProb, TmLength, TmRange, TmScale, TmRate };
 
 // RATE: step length in clocks, as a fraction num/den. The param is an index into this list.
-struct ClockRatio { uint8_t num, den; };
+// label is what the screen shows (1.5 clocks reads as 6/4).
+struct ClockRatio { uint8_t num, den; const char *label; };
 static const ClockRatio turingRates[] = {
-    { 1, 4 }, { 1, 3 }, { 1, 2 }, { 2, 3 }, { 3, 4 },
-    { 1, 1 },
-    { 3, 2 }, { 2, 1 }, { 3, 1 }, { 4, 1 }, { 6, 1 }, { 8, 1 }, { 12, 1 }, { 16, 1 },
+    { 1, 4, "1/4" }, { 1, 3, "1/3" }, { 1, 2, "1/2" }, { 2, 3, "2/3" }, { 3, 4, "3/4" },
+    { 1, 1, "1/1" },
+    { 3, 2, "6/4" }, { 2, 1, "2/1" }, { 3, 1, "3/1" }, { 4, 1, "4/1" }, { 6, 1, "6/1" },
+    { 8, 1, "8/1" }, { 12, 1, "12/1" }, { 16, 1, "16/1" },
 };
 static constexpr int TuringRateCount = int(sizeof(turingRates) / sizeof(turingRates[0]));
-static constexpr int TuringRateOne = 5;     // 1.0: one step per clock
+static constexpr int TuringRateOne = 5;     // 1/1: one step per clock
 
 // Index of a step length in turingRates, or -1.
 inline int turingRateIndex(int num, int den) {
@@ -123,12 +125,7 @@ inline void turingFormat(int index, int v, char *buf, int len) {
     case TmLength: snprintf(buf, len, "%d", v); return;
     case TmRange:  snprintf(buf, len, "%.1fV", v * 0.1); return;
     case TmScale:  snprintf(buf, len, "%s", scaleName(v)); return;
-    case TmRate: {
-        const ClockRatio &r = turingRates[clampi(v, 0, TuringRateCount - 1)];
-        if (r.num < r.den) snprintf(buf, len, "%d/%d", r.num, r.den);   // 1/4 .. 3/4
-        else snprintf(buf, len, "%.1f", double(r.num) / r.den);       // 1.0 .. 16.0
-        return;
-    }
+    case TmRate:   snprintf(buf, len, "%s", turingRates[clampi(v, 0, TuringRateCount - 1)].label); return;
     }
     snprintf(buf, len, "-");
 }

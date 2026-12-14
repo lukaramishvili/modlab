@@ -15,7 +15,7 @@ and has a matching gate pattern.
 | F2 | LENGTH | 2–16 steps | 8 | loop length |
 | F3 | RANGE | 0.1–5.0 V | 5.0 V | output span: 0 V to RANGE (1 V = 1 octave) |
 | F4 | SCALE | OFF, CHROM, MAJOR, MINOR, PENT, MPENT | MPENT | quantizer |
-| F5 | RATE | 1/4, 1/3, 1/2, 2/3, 3/4, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0 | 1.0 | step length in clocks: 1.0 = a step on every clock, 2.0 = every 2nd clock, 1/2 = two steps per clock |
+| F5 | RATE | 1/4, 1/3, 1/2, 2/3, 3/4, 1/1, 6/4, 2/1, 3/1, 4/1, 6/1, 8/1, 12/1, 16/1 | 1/1 | step length in clocks: 1/1 = a step on every clock, 2/1 = every 2nd clock, 1/2 = two steps per clock, 6/4 = one and a half clocks |
 
 Per-step **levels** (0–100 %, in 5 % steps, default 100 %): hold S1–S16 and
 turn the encoder. The screen shows bars for the loop while a step is held.
@@ -73,7 +73,7 @@ level is above 0, **red** = current step.
 
 - Advances on CLK IN rising edges, one step every RATE clocks. With no clock
   for 2 s it uses the internal 8 Hz clock.
-- RATE below 1.0, or with a half (1.5), needs steps **between** clock pulses.
+- RATE below 1/1, or 6/4, needs steps **between** clock pulses.
   They are placed at equal spacing using the measured clock period, and every
   clock pulse re-syncs them, so the pattern stays locked to the clock. While the
   period isn't known yet (the first pulse of a new clock), the in-between steps
@@ -96,7 +96,7 @@ level is above 0, **red** = current step.
 - **Locked hook:** find a loop you like, then turn FLIP to LOCK and it repeats exactly.
 - **Accent pattern:** RANGE 5 V, SCALE OFF into a VCA or filter for rhythmic
   random levels. Set some step levels to 0 % for rests in the movement.
-- **Half-time melody:** a second TURING channel at RATE 4.0 with a longer RANGE
+- **Half-time melody:** a second TURING channel at RATE 4/1 with a longer RANGE
   for a slow counter-line.
 - **Random gate pattern:** use only the gate output. FLIP sets how stable the rhythm is.
 
