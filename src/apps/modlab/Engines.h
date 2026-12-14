@@ -59,7 +59,7 @@ enum ScaleType { ScaleOff, ScaleChromatic, ScaleMajor, ScaleMinor, ScalePentaton
 static const ParamInfo turingParams[NumParams] = {
     { "FLIP",   0, 100, 10 },   // chance (%) to flip the recycled bit: 0 = locked loop
     { "LENGTH", 2, MaxSteps, 8 },
-    { "RANGE",  1, 50, 20 },    // 0.1 .. 5.0 V
+    { "RANGE",  1, 50, 50 },    // 0.1 .. 5.0 V
     { "SCALE",  0, ScaleLast - 1, ScaleMinorPent },
     { "DIV",    1, 16, 1 },     // clock divider
 };

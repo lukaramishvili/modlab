@@ -13,7 +13,7 @@ and has a matching gate pattern.
 |---|---|---|---|---|
 | F1 | FLIP | LOCK (0 %) – 100 % | 10 % | chance per step that the recycled bit is flipped |
 | F2 | LENGTH | 2–16 steps | 8 | loop length |
-| F3 | RANGE | 0.1–5.0 V | 2.0 V | output span: 0 V to RANGE (1 V = 1 octave) |
+| F3 | RANGE | 0.1–5.0 V | 5.0 V | output span: 0 V to RANGE (1 V = 1 octave) |
 | F4 | SCALE | OFF, CHROM, MAJOR, MINOR, PENT, MPENT | MPENT | quantizer |
 | F5 | DIV | /1–/16 | /1 | clock divider: advance every *n* clocks |
 
