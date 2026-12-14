@@ -20,6 +20,9 @@
 
 #include "Engines.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace modlab {
 
 // button indices (see apps/sequencer/ui/MatrixMap.h)
@@ -29,6 +32,9 @@ static constexpr int KeyShift = 30;
 inline int stepToKey(int step) { return step < 8 ? 8 + step : step - 8; }
 inline int keyToStep(int key) { return key < 8 ? key + 8 : key - 8; }
 
+static constexpr int UiIntervalMs = 20;     // the UI task runs this often
+static constexpr int InternalClockMs = 125; // fallback clock: 8 Hz (120 BPM 16ths)
+
 // shared between the engine task, the UI task and the clock/reset interrupts
 struct SharedState {
     Channel channels[NumChannels];
@@ -36,12 +42,21 @@ struct SharedState {
     volatile uint32_t clockPulses = 0;
     volatile uint32_t resetPulses = 0;
     volatile uint32_t lastExternalClock = 0;
+    volatile bool externalClockSeen = false;
+    volatile uint32_t externalPeriod = 0;   // ticks between the last two external clocks
+
+    // clock timing as the engine sees it (written by the engine task), for forecasts
+    volatile uint32_t lastClockTick = 0;
+    volatile uint32_t clockPeriod = 0;      // ticks; 0 = no clock expected
 
     void init(Dio &dio) {
         dio.clockInput.setHandler([this] (bool high) {
             if (high) {
+                uint32_t t = os::ticks();
+                externalPeriod = t - lastExternalClock;
+                lastExternalClock = t;
+                externalClockSeen = true;
                 clockPulses = clockPulses + 1;
-                lastExternalClock = os::ticks();
             }
         });
         dio.resetInput.setHandler([this] (bool high) {
@@ -70,12 +85,20 @@ public:
         uint32_t pulses = _s.clockPulses;
         int clocks = int(pulses - _seenPulses);
         _seenPulses = pulses;
-        if (now - _s.lastExternalClock > os::time::ms(2000)) {
-            if (now - _lastInternal >= os::time::ms(125)) {
+        uint32_t period;
+        bool external = _s.externalClockSeen && now - _s.lastExternalClock <= os::time::ms(2000);
+        if (!external) {
+            period = os::time::ms(InternalClockMs);
+            if (now - _lastInternal >= period) {
                 _lastInternal = now;
                 clocks += 1;
             }
+        } else {
+            uint32_t p = _s.externalPeriod;
+            period = p <= os::time::ms(2000) ? p : 0;
         }
+        if (clocks > 0) _s.lastClockTick = now;
+        _s.clockPeriod = period;
 
         uint32_t resets = _s.resetPulses;
         if (resets != _seenResets) {
@@ -120,9 +143,9 @@ public:
         Encoder::Event eev;
         while (_encoder.nextEvent(eev)) encoderEvent(eev);
 
-        // scope history, sampled at UI rate
-        _scope[_scopePos] = _s.channels[_selected].cv;
-        _scopePos = (_scopePos + 1) % ScopeLen;
+        // history of every channel, so switching channels shows the past at once
+        for (int i = 0; i < NumChannels; ++i) _history[i][_historyPos] = _s.channels[i].cv;
+        _historyPos = (_historyPos + 1) % HistoryLen;
 
         updateLeds();
         draw();
@@ -139,7 +162,6 @@ private:
         }
         if (key >= KeyTrack0 && key < KeyTrack0 + NumChannels) {
             _selected = key - KeyTrack0;
-            for (auto &v : _scope) v = 0.f;
         } else if (key >= KeyF0 && key < KeyF0 + NumParams) {
             _param = key - KeyF0;
         } else if (key < 16) {
@@ -209,14 +231,7 @@ private:
             c.setColor(Color::Bright);
             c.drawText(180, 20, info);
         } else {
-            c.setColor(Color::Low);
-            c.hline(0, 28, 256);
-            c.setColor(Color::Bright);
-            for (int x = 0; x < ScopeLen; ++x) {
-                float v = _scope[(_scopePos + x) % ScopeLen];
-                int y = 28 - int(v * 2.8f);  // +-5V -> +-14 px
-                c.point(x, y);
-            }
+            drawScope(ch);
         }
 
         // parameter row aligned with F1..F5
@@ -243,14 +258,76 @@ private:
         _lcd.draw(_frameBufferData);
     }
 
+    // Past on the left, now in the middle, the forecast on the right.
+    void drawScope(const Channel &ch) {
+        auto &c = _canvas;
+
+        // past: oldest at x = 0, the newest sample (now) at x = NowX
+        for (int x = 0; x <= NowX; ++x) {
+            _scope[x] = _history[_selected][(_historyPos + x) % HistoryLen];
+        }
+
+        // future: one column per UI frame ahead
+        ClockForecast clock;
+        uint32_t period = _s.clockPeriod;
+        if (period > 0) {
+            float ticksPerSecond = float(os::time::ms(1000));
+            clock.period = period / ticksPerSecond;
+            uint32_t since = (os::ticks() - _s.lastClockTick) % period;
+            clock.sinceLast = since / ticksPerSecond;
+        }
+        forecast(ch, clock, UiIntervalMs * 0.001f, &_scope[NowX + 1], ScopeW - NowX - 1);
+
+        // now marker: a dim checkerboard stripe with a solid line through its middle
+        c.setColor(Color::Low);
+        int stripeX = NowX - NowStripeHalf;
+        for (int y = 0; y < ScopeH; ++y) {
+            for (int x = y % 2; x < 2 * NowStripeHalf + 1; x += 2) {
+                c.point(stripeX + x, ScopeTop + y);
+            }
+        }
+        c.hline(0, ScopeMid, ScopeW);
+        c.setColor(Color::Medium);
+        c.vline(NowX, ScopeTop, ScopeH);
+
+        // trace, joined with vertical segments so steps stay visible.
+        // The past is solid; the forecast is dotted: every other pixel along the path.
+        auto yOf = [] (float v) { return ScopeMid - int(std::lround(v * 2.8f)); };  // +-5V -> +-14 px
+        int prevY = yOf(_scope[0]);
+        int dot = 0;
+        for (int x = 0; x < ScopeW; ++x) {
+            int y = yOf(_scope[x]);
+            if (x <= NowX) {
+                int y0 = std::min(y, prevY), y1 = std::max(y, prevY);
+                c.setColor(Color::Bright);
+                c.vline(x, y0, y1 - y0 + 1);
+            } else {
+                c.setColor(Color::MediumBright);
+                int dir = y > prevY ? 1 : -1;
+                for (int py = prevY + (y != prevY ? dir : 0); ; py += dir) {
+                    if (dot++ % 2 == 0) c.point(x, py);
+                    if (py == y) break;
+                }
+            }
+            prevY = y;
+        }
+    }
+
     SharedState &_s;
     ButtonLedMatrix &_blm;
     Encoder &_encoder;
     Lcd &_lcd;
 
-    static constexpr int ScopeLen = 256;
-    float _scope[ScopeLen] = {};
-    int _scopePos = 0;
+    static constexpr int ScopeW = 256;
+    static constexpr int ScopeTop = 11;
+    static constexpr int ScopeH = 34;
+    static constexpr int ScopeMid = 28;
+    static constexpr int NowX = ScopeW / 2;
+    static constexpr int NowStripeHalf = 6;       // stripe = 6 px, the now line, 6 px
+    static constexpr int HistoryLen = NowX + 1;   // samples from x = 0 to now
+    float _history[NumChannels][HistoryLen] = {};
+    int _historyPos = 0;
+    float _scope[ScopeW] = {};                     // the trace being drawn
 
     int _selected = 0;
     int _param = 0;

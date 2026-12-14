@@ -167,20 +167,22 @@ struct Channel {
     }
 
     // Called every millisecond. clocks = number of clock pulses since last call.
-    void tick(float dt, int clocks, Rng &rng) {
+    // predict = true runs a forecast on a copy: random events (Turing flips,
+    // S&H) are assumed not to happen, giving the most likely path.
+    void tick(float dt, int clocks, Rng &rng, bool predict = false) {
         switch (type) {
         case EngineType::Off:
             cv = 0.f;
             gate = false;
             break;
         case EngineType::Lfo:
-            tickLfo(dt, rng);
+            tickLfo(dt, rng, predict);
             break;
         case EngineType::Turing:
             for (int i = 0; i < clocks; ++i) {
                 if (++divCounter >= params[TmDiv]) {
                     divCounter = 0;
-                    stepTuring(rng);
+                    stepTuring(rng, predict);
                 }
             }
             if (gateTimer > 0) --gateTimer;
@@ -191,7 +193,7 @@ struct Channel {
         }
     }
 
-    void tickLfo(float dt, Rng &rng) {
+    void tickLfo(float dt, Rng &rng, bool predict) {
         float prev = phase;
         phase += lfoRateHz(params[LfoRate]) * dt;
         if (phase >= 1.f) phase -= std::floor(phase);
@@ -218,7 +220,7 @@ struct Channel {
             y = p < w ? 1.f : -1.f;
             break;
         case ShapeSampleHold:
-            if (wrapped) sampleHold = rng.unit() * 2.f - 1.f;
+            if (wrapped && !predict) sampleHold = rng.unit() * 2.f - 1.f;
             y = sampleHold;
             break;
         }
@@ -227,10 +229,10 @@ struct Channel {
         gate = p < w;
     }
 
-    void stepTuring(Rng &rng) {
+    void stepTuring(Rng &rng, bool predict) {
         int len = params[TmLength];
         int bit = (reg >> (len - 1)) & 1;
-        if (rng.unit() * 100.f < params[TmProb]) bit ^= 1;
+        if (!predict && rng.unit() * 100.f < params[TmProb]) bit ^= 1;
         reg = uint16_t((reg << 1) | bit);
 
         step = (step + 1) % len;
@@ -243,5 +245,34 @@ struct Channel {
         if (reg & 1) gateTimer = 10;                           // 10 ms trigger
     }
 };
+
+// ---------------------------------------------------------------------------
+// Forecast: the channel's expected output over the next seconds (for display)
+// ---------------------------------------------------------------------------
+
+// When the next clocks are expected, measured from now.
+struct ClockForecast {
+    float period = 0.f;     // seconds between clocks; 0 = no clock expected
+    float sinceLast = 0.f;  // seconds since the last clock, in [0, period)
+};
+
+// Number of clocks expected in (t0, t1] seconds from now.
+inline int clocksBetween(const ClockForecast &clock, float t0, float t1) {
+    if (clock.period <= 0.f) return 0;
+    // clock n >= 1 is expected at n * period - sinceLast
+    int a = int(std::floor((t0 + clock.sinceLast) / clock.period));
+    int b = int(std::floor((t1 + clock.sinceLast) / clock.period));
+    return b > a ? b - a : 0;
+}
+
+// Runs a copy of the channel forward: out[k] is the expected output (volts)
+// at (k + 1) * dt seconds from now. The channel itself is not changed.
+inline void forecast(Channel ch, const ClockForecast &clock, float dt, float *out, int count) {
+    Rng unused;
+    for (int k = 0; k < count; ++k) {
+        ch.tick(dt, clocksBetween(clock, k * dt, (k + 1) * dt), unused, true);
+        out[k] = ch.cv;
+    }
+}
 
 } // namespace modlab

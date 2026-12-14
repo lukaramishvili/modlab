@@ -62,7 +62,7 @@ static os::PeriodicTask<2048> engineTask("engine", 2, os::time::ms(1), [] () {
     engine.update();
 });
 
-static os::PeriodicTask<4096> uiTask("ui", 1, os::time::ms(20), [] () {
+static os::PeriodicTask<4096> uiTask("ui", 1, os::time::ms(UiIntervalMs), [] () {
     ui.update();
 });
 

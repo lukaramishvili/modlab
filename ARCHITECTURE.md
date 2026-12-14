@@ -143,6 +143,12 @@ The entry files are the only platform-specific code.
   and gates.
 - `UiTask::update()` (every 20 ms): drains button and encoder events, updates
   LEDs, and draws the screen (header, scope or step view, 5-parameter row).
+- The scope keeps history for **all 8 channels**, so switching channels shows
+  the past at once. "Now" is the stripe in the middle: the left half is the
+  past, the right half (dimmer) is a **forecast** from `forecast()` in
+  `Engines.h`. It runs a copy of the channel ahead, using the clock timing the
+  engine publishes (`clockPeriod`, `lastClockTick`), and assumes random events
+  (Turing flips, S&H) don't happen, so it shows the most likely path.
 
 UI controls: T1–T8 select a channel. F1–F5 select a parameter. Turning the
 encoder edits it (SHIFT gives ×10). Holding the encoder while turning changes
@@ -285,9 +291,9 @@ Planned direction. Items are ordered roughly by dependency, not by priority.
    probability gates, sample & hold of CV inputs, step sequencer-lite.
 3. **Engine refactor before the 4th type.** Today each engine is a branch in
    `Channel::tick` / `paramInfo` / `formatParam`. Move each engine into its
-   own class with a common interface (`params()`, `tick()`, `format()`,
-   `reset()`), stored in place in `Channel` (a union or `std::variant`; no
-   heap).
+   own descriptor (params, format, tick, reset) with its own state struct in a
+   union inside `Channel`: data passed in, no class hierarchy, no heap. Plan:
+   [doc/modlab/engine-refactor.md](doc/modlab/engine-refactor.md).
 4. **Cross-modulation.** Any channel's output becomes a modulation source for
    any parameter of another channel. A suggested design:
    - a small mod matrix of `{sourceChannel, targetChannel, targetParam, amount}` slots;

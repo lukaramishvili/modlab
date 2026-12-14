@@ -33,7 +33,7 @@ struct ModLabApp {
 
     void update() {
         engine.update();
-        if (++uiDivider >= 20) {
+        if (++uiDivider >= UiIntervalMs) {
             uiDivider = 0;
             ui.update();
         }
