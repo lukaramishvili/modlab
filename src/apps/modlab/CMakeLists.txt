@@ -23,7 +23,10 @@ if(${PLATFORM} STREQUAL "sim")
         # The simulator's Frontend (with SoLoud's ~100 KB Soloud object) lives on
         # main()'s stack. Emscripten >= 3.1.27 defaults to a 64 KB stack, which
         # overflows silently and crashes the next malloc. 5 MB was the old default.
-        set_target_properties(modlab PROPERTIES LINK_FLAGS "-s ALLOW_MEMORY_GROWTH=1 -s STACK_SIZE=5MB")
+        # web/webmidi.js: Web MIDI output, called from ModLabSim.cpp
+        set_target_properties(modlab PROPERTIES
+            LINK_FLAGS "-s ALLOW_MEMORY_GROWTH=1 -s STACK_SIZE=5MB --pre-js ${CMAKE_CURRENT_SOURCE_DIR}/web/webmidi.js"
+            LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/webmidi.js)
     endif()
     add_custom_command(TARGET modlab COMMAND ${CMAKE_COMMAND} -E create_symlink ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/sim/assets ${CMAKE_BINARY_DIR}/assets)
 endif()

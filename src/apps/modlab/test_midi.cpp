@@ -2,6 +2,7 @@
 #include "ChannelMidi.h"
 #include "MidiPage.h"
 #include <cstring>
+#include "MidiSchedule.h"
 #include <cassert>
 #include <cstdio>
 #include <vector>
@@ -341,6 +342,70 @@ int main() {
         assert(n.sent[0].m.data[0] == (0x90 | 3) && n.sent[0].m.data[2] == 42);
         assert(n.sent[1].m.data[0] == (0x80 | 3) && n.sent[1].m.data[1] == n.sent[0].m.data[1]);
         printf("MIDI page: modes, limits, CC names, channel and CC routing ok\n");
+    }
+
+    // Browser scheduling (MidiSchedule): the simulator runs in frame-sized bursts
+    // of 1 ms ticks; scheduled times must restore the even spacing.
+    {
+        assert(MidiSchedule::isRelease(0x81, 60, 0));
+        assert(MidiSchedule::isRelease(0x91, 60, 0));
+        assert(!MidiSchedule::isRelease(0x91, 60, 100));
+        assert(MidiSchedule::isRelease(0xb3, 123, 0));
+        assert(!MidiSchedule::isRelease(0xb3, 1, 64));
+
+        MidiSchedule sched;
+        Rng rng;
+        const double start = 5000.0;        // page time when simulator tick 0 ran
+        uint32_t tick = 0;
+        double frame = start;
+        std::vector<double> sent;           // scheduled times of the messages (one every 125 ticks)
+        double maxAhead = 0.0;
+        while (tick < 10000) {
+            frame += 16.7 + (rng.unit() - 0.5) * 8.0;          // jittery animation frames
+            double now = frame;
+            uint32_t until = uint32_t(frame - start);           // the front-end catches up to here
+            for (; tick < until; ++tick) {
+                now += 0.005;                                   // running a tick takes a little time
+                sched.observe(tick, now);
+                if (tick % 125 == 0) {
+                    double at = sched.at(tick, now, false);
+                    assert(at >= now);
+                    maxAhead = std::max(maxAhead, at - now);
+                    sent.push_back(at);
+                }
+            }
+        }
+        // tick t runs once the page clock passes start + t + 1, so the offset
+        // settles just above start + 1 ms: a constant, which spacing ignores
+        assert(sched.offset() >= start + 1.0 && sched.offset() < start + 2.0);
+        double worst = 0.0;
+        for (size_t i = 2; i < sent.size(); ++i) {            // after the first frame
+            worst = std::max(worst, std::fabs(sent[i] - sent[i - 1] - 125.0));
+        }
+        assert(worst < 1.0);
+        assert(maxAhead <= MidiSchedule::LatencyMs + 1.0);
+        printf("browser schedule: %zu messages, spacing error %.3f ms, at most %.1f ms ahead\n",
+               sent.size(), worst, maxAhead);
+
+        // A hidden tab: no frames for 2 s, then a catch-up. Stale messages are
+        // dropped, except releases, which go out at once.
+        frame += 2000.0;
+        double now = frame;
+        uint32_t until = uint32_t(frame - start);
+        int dropped = 0, kept = 0, releases = 0;
+        for (; tick < until; ++tick) {
+            now += 0.005;
+            sched.observe(tick, now);
+            if (tick % 125 == 0) {
+                double at = sched.at(tick, now, false);
+                if (at < 0) ++dropped; else ++kept;
+                double rel = sched.at(tick, now, true);
+                assert(rel >= now);
+                ++releases;
+            }
+        }
+        assert(dropped >= 14 && kept <= 2);
+        printf("hidden tab catch-up: %d stale dropped, %d kept, %d releases sent\n", dropped, kept, releases);
     }
 
     printf("all MIDI tests passed\n");

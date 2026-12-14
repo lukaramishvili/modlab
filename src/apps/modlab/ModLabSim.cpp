@@ -8,6 +8,7 @@
 #include "ModLabCore.h"
 #include "ModLabStorage.h"
 #include "SnapshotJson.h"
+#include "MidiSchedule.h"
 
 #include "sim/Simulator.h"
 #include "sim/frontend/Frontend.h"
@@ -15,6 +16,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 using namespace modlab;
 
@@ -30,6 +35,32 @@ struct PageKeyObserver : sim::TargetInputHandler {
     }
 };
 static PageKeyObserver pageKey;
+
+#ifdef __EMSCRIPTEN__
+// Browser: MIDI out through Web MIDI (web/webmidi.js). The simulator runs in
+// frame-sized bursts of 1 ms ticks; MidiSchedule turns each message's tick
+// back into an evenly spaced send time.
+EM_JS(void, modlabWebMidiSend, (double at, int b0, int b1, int b2, int length), {
+    if (Module['modlabMidiSend']) Module['modlabMidiSend'](at, b0, b1, b2, length);
+});
+
+struct WebMidiOutput : sim::TargetOutputHandler, sim::TargetTickHandler {
+    MidiSchedule schedule;
+    void setTick(uint32_t tick) override {
+        schedule.observe(tick, emscripten_get_now());
+    }
+    void writeMidiOutput(sim::MidiEvent event) override {
+        if (event.kind != sim::MidiEvent::Message || event.port != 0) return;
+        const auto &m = event.message;
+        uint8_t d0 = m.length() > 1 ? m.raw()[1] : 0;
+        uint8_t d1 = m.length() > 2 ? m.raw()[2] : 0;
+        uint32_t tick = uint32_t(sim::Simulator::instance().ticks());
+        double at = schedule.at(tick, emscripten_get_now(), MidiSchedule::isRelease(m.status(), d0, d1));
+        if (at >= 0.0) modlabWebMidiSend(at, m.status(), d0, d1, m.length());
+    }
+};
+static WebMidiOutput webMidi;   // lives as long as the simulator, like pageKey
+#endif
 
 struct ModLabApp {
     ButtonLedMatrix blm;
@@ -136,6 +167,10 @@ static int runSimulator(int argc, char *argv[]) {
     });
 
     sim.registerTargetInputObserver(&pageKey);
+#ifdef __EMSCRIPTEN__
+    sim.registerTargetOutputObserver(&webMidi);
+    sim.registerTargetTickObserver(&webMidi);
+#endif
 
     sim::Frontend frontend(sim);
 

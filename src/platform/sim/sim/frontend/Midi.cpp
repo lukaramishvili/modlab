@@ -129,6 +129,10 @@ void Midi::Port::open() {
 }
 
 void Midi::Port::openVirtualOutput() {
+#ifdef __EMSCRIPTEN__
+    // no MIDI backend in the browser: RtMidi is a dummy there
+    return;
+#endif
     if (_virtualOutName.empty() || _virtualOutputTried) {
         return;
     }
