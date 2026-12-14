@@ -209,11 +209,19 @@ On channel *d*, SHIFT + F*x* opens the picker panel (§5) for parameter *x*:
   any F button cancels. In level 2, T*n* switches channel.
 - Assigning a new source sets the amount to **+50 %** (the full add zone).
 
-## 7. Source side: SHIFT + T*n* (the destination picker)
+## 7. Source side: SHIFT + T3 (the destination picker)
 
-On channel *s*, SHIFT + T*n* opens the picker panel (§5) with channel *n*'s 5
-parameters as tiles, each with a **knob icon** at its current value and its
-name as the title:
+SHIFT + T3, printed **ROUTING** on the panel, opens the destination picker
+for the selected channel *s*: the panel's SHIFT + T prints stay what they
+say (SHIFT + T1 PROJECT = save, SHIFT + T4 MIDI OUTPUT = the MIDI page).
+SHIFT + T3 again, or SHIFT, closes it.
+
+- The heading says **"SEND CH*s* TO CH*n*"**. It opens on the next channel
+  (*s* + 1); **T1–T8 choose the destination channel *n*** while it's open, as
+  they switch channel on the MIDI page. T*s* itself is allowed (a channel
+  modulating its own parameters).
+- The panel (§5) shows channel *n*'s 5 parameters as tiles, each with a
+  **knob icon** at its current value and its name as the title:
 
 - Hover as in §5: a 10–20 % background with small rounded corners.
 - A corner mark shows each parameter's current source tag (e.g. "1C").
@@ -258,7 +266,7 @@ name as the title:
    effective-value line.
 5. UI: the picker panel and icons (§5), then the source picker (SHIFT + F*x*):
    tiles, mini-scopes, two levels, T*n* jump.
-6. UI: destination picker (SHIFT + T*n*).
+6. UI: destination picker (SHIFT + T3, T1–T8 choose the channel).
 7. Forecast with effective params; docs (ARCHITECTURE §4 and roadmap, README
    controls, mode pages); headless screenshots of both pickers.
 
@@ -266,16 +274,12 @@ Size: about 600–800 lines including tests. Time: about 1.5–2 hours.
 
 ## 11. Open points
 
-- **SHIFT + T*n* clashes with the panel's printed SHIFT pages.** SHIFT + T4
-  now opens the MIDI page (printed MIDI OUTPUT), and the panel prints other
-  pages under the T buttons. The destination picker needs another way in,
-  e.g. opening it from the source side's MIDI-page-like channel page, or
-  hold T*n* + press F*x* to send the current channel straight to channel
-  *n*'s parameter *x*.
 - **TURING BIT:** which register bit. Fixed bit 3 to start; it could follow
   LENGTH or become a choice later.
-- **Source side:** assign only CV in version 1, or let SHIFT + T*n* first ask
+- **Source side:** assign only CV in version 1, or let SHIFT + T3 first ask
   which of this channel's outputs to send.
 - **GLIDE as a target:** GLIDE is a channel setting, not one of the 5
   parameters, so it has no slot yet. A later "channel" slot could add it.
-- **Saving:** slots save with the channel once state saving exists.
+- **Saving:** the slots are channel data, so the SD card saves them with the
+  patch ([sd-card-storage.md](sd-card-storage.md)): add them to `patchKey`
+  (Storage.h) and to the snapshot JSON.

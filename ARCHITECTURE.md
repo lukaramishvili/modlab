@@ -380,7 +380,7 @@ Planned direction. Items are ordered roughly by dependency, not by priority.
 4. **Cross-modulation.** Any channel's output becomes a modulation source for
    any parameter of another channel. **Current plan (supersedes the sketch
    below):** [doc/modlab/features/cross-modulation.md](doc/modlab/features/cross-modulation.md):
-   one slot per parameter, SHIFT + F*x* / SHIFT + T*n* pickers, a two-zone
+   one slot per parameter, SHIFT + F*x* / SHIFT + T3 (ROUTING) pickers, a two-zone
    amount dial, engine taps and parameter links. The original sketch:
    - a small mod matrix of `{sourceChannel, targetChannel, targetParam, amount}` slots;
    - the engine computes all channels in a fixed order, and sources read the

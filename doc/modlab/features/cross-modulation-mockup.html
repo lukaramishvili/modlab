@@ -27,13 +27,14 @@ canvas{display:block;image-rendering:pixelated}
 <body>
 <main>
 <h1>Cross-modulation pickers</h1>
-<p>A mock-up of the planned ModLab screen at 4&times;, before any firmware is written. SHIFT + F opens the source picker for a parameter of the current channel. SHIFT + T sends the current channel to another channel's parameter. Turn and click the encoder with the buttons, or scroll and click on the screen. Plan: <a style="color:#E0A040" href="cross-modulation.md">cross-modulation.md</a>.</p>
+<p>A mock-up of the planned ModLab screen at 4&times;, before any firmware is written. SHIFT + F opens the source picker for a parameter of the current channel. SHIFT + T3 (ROUTING on the panel) sends the current channel to a parameter of another channel, chosen with T1&ndash;T8. Turn and click the encoder with the buttons, or scroll and click on the screen. Plan: <a style="color:#E0A040" href="cross-modulation.md">cross-modulation.md</a>.</p>
 <div class="bezel"><button id="screenBtn" aria-label="Module screen: scroll to turn the encoder, click to press it"><canvas id="screen" width="256" height="64" style="width:1024px;height:256px"></canvas></button></div>
 <div id="msg"></div>
 <div style="display:flex;flex-direction:column;gap:10px">
 <div class="row"><span>Channel</span><span id="chs" style="display:contents"></span></div>
 <div class="row"><span>SHIFT +</span><span id="fs" style="display:contents"></span></div>
-<div class="row"><span id="tLabel">SHIFT +</span><span id="ts" style="display:contents"></span></div>
+<div class="row"><span>SHIFT +</span><button class="b" id="routing"><span>T3</span><small>ROUTING</small></button></div>
+<div class="row"><span id="tLabel">T (choose)</span><span id="ts" style="display:contents"></span></div>
 <div class="row"><span>Encoder</span>
 <button class="b" style="min-width:120px" id="turnL">&lsaquo; Turn left</button>
 <button class="b" style="min-width:120px" id="turnR">Turn right &rsaquo;</button>
@@ -177,7 +178,12 @@ class Mock {
  pressT(i){
   const s=this.state;
   if(s.mode==='src1'||s.mode==='src2'){ this.setState({mode:'src2', srcCh:i, hover:0, first:0, msg:'T'+(i+1)+': CH'+(i+1)+"'s sources. Click one to assign it."}); return; }
-  this.setState({mode:'dst', dstCh:i, hover:0, first:0, msg:'SHIFT + T'+(i+1)+': send CH'+(s.cur+1)+' CV to a parameter of CH'+(i+1)+'. Click a parameter to assign or remove.'});
+  if(s.mode!=='dst'){ this.setState({msg:'Press SHIFT + T3 (ROUTING) first; then T1–T8 choose the channel to send to.'}); return; }
+  this.setState({dstCh:i, hover:0, first:0, msg:'T'+(i+1)+': send CH'+(s.cur+1)+' CV to a parameter of CH'+(i+1)+'. Click a parameter to assign or remove.'});
+ }
+ openRouting(){
+  const s=this.state, n=(s.cur+1)%8;
+  this.setState({mode:'dst', dstCh:n, hover:0, first:0, msg:'SHIFT + T3 (ROUTING): send CH'+(s.cur+1)+' CV to a parameter of CH'+(n+1)+'. T1–T8 choose the channel; click a parameter to assign or remove.'});
  }
  turn(d){
   const s=this.state; if(!s.mode)return; const n=this.items(s).length; if(!n)return;
@@ -212,9 +218,11 @@ function render(){
  document.getElementById('msg').textContent=s.msg;
  buttons('chs',CH.map((ch,i)=>({label:'CH'+(i+1),sub:ch.eng,on:s.cur===i,pick:()=>app.setCur(i)})));
  buttons('fs',[0,1,2,3,4].map(i=>({label:'F'+(i+1),sub:c.params[i]?c.params[i][0]:'\u2014',on:inSrc&&s.sel===i,pick:()=>app.openSrc(i)})));
- document.getElementById('tLabel').textContent=inSrc?'T (jump to)':'SHIFT +';
+ document.getElementById('tLabel').textContent=inSrc?'T (jump to)':'T (choose)';
+ document.getElementById('routing').className='b'+(s.mode==='dst'?' on':'');
  buttons('ts',CH.map((ch,i)=>({label:'T'+(i+1),sub:ch.eng,on:(s.mode==='dst'&&s.dstCh===i)||(s.mode==='src2'&&s.srcCh===i),pick:()=>app.pressT(i)})));
 }
+document.getElementById('routing').onclick=()=>app.openRouting();
 document.getElementById('turnL').onclick=()=>app.turn(-1);
 document.getElementById('turnR').onclick=()=>app.turn(1);
 document.getElementById('press').onclick=()=>app.press();
