@@ -17,8 +17,9 @@ It replaces the sequencer with a small, personal **modulation workstation**:
 - The UI is deliberately **ModLab's own**. It does not reuse the sequencer's
   pages, tracks or ergonomics.
 
-Channels also send **MIDI** from MIDI OUT (TURING notes, LFO CC 1; the
-desktop simulator sends to a virtual "ModLab" port):
+Channels also send **MIDI** from MIDI OUT (by default TURING notes, LFO CC 1;
+each channel's MIDI page, SHIFT + T4, sets mode, MIDI channel, CC and
+velocity: `MidiPage.h`; the desktop simulator sends to a virtual "ModLab" port):
 [doc/modlab/features/desktop-midi-out.md](doc/modlab/features/desktop-midi-out.md).
 
 Non-goals for now: sequencing, MIDI input and clock, projects/patterns, USB. Adding ModLab
@@ -118,6 +119,7 @@ ModLabCore.h      SharedState + EngineTask + UiTask. Uses the driver API only.
 ModLab.cpp        STM32 entry: constructs drivers, RTOS tasks, reads calibration, DAC type.
 ModLabSim.cpp     simulator entry (desktop + browser): constructs sim drivers, steps tasks.
 MidiOut.h         pure C++: per-channel MidiSource -> MIDI messages within a byte budget
+MidiPage.h        pure C++: the MIDI page's settings (MODE/CHAN/CC/VEL), standard CC names
 ChannelMidi.h     Channel -> MidiSource (the only place that knows both)
 test_engines.cpp  desktop unit tests, incl. a golden checksum of 60 s of output
 test_midi.cpp     desktop unit tests for MidiOut.h

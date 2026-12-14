@@ -8,6 +8,7 @@
 // is forgiving where that helps hand-written states for the docs: unknown
 // keys are skipped, and missing ones keep sensible defaults (see readSnapshotJson).
 
+#include "MidiPage.h"
 #include "Snapshot.h"
 
 #include <cstdarg>
@@ -166,8 +167,9 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len) {
     w.putFloat(snap.clock.sinceLast);
     w.put(" },\n");
     const UiSnapshot &ui = snap.ui;
-    w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"heldTrack\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s },\n",
-          ui.channel, ui.param, ui.heldStep, ui.heldTrack, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false");
+    w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"heldTrack\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s, \"midiPage\": %s, \"midiField\": %d },\n",
+          ui.channel, ui.param, ui.heldStep, ui.heldTrack, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false",
+          ui.midiPage ? "true" : "false", ui.midiField);
     w.put("  \"channels\": [\n");
     for (int i = 0; i < NumChannels; ++i) {
         const Channel &ch = snap.channels[i];
@@ -176,7 +178,9 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len) {
         for (int k = 0; k < NumParams; ++k) w.put(k ? ", %d" : "%d", ch.params[k]);
         w.put("],\n      \"steps\": [");
         for (int k = 0; k < MaxSteps; ++k) w.put(k ? ", %d" : "%d", ch.stepLevel[k]);
-        w.put("],\n      \"glide\": %d,\n      \"cv\": ", ch.glide);
+        w.put("],\n      \"glide\": %d,\n", ch.glide);
+        w.put("      \"midi\": { \"mode\": \"%s\", \"channel\": %d, \"cc\": %d, \"velocity\": %d },\n      \"cv\": ",
+              midiModeName(ch.midiMode), ch.midiChannel + 1, ch.midiCc, ch.midiVelocity);
         w.putFloat(ch.cv);
         w.put(",\n      \"rawCv\": ");
         w.putFloat(ch.rawCv);
@@ -237,6 +241,7 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history) {
             Rng seed;
             seed.s ^= uint32_t(index + 1) * 0x85ebca6bu;
             ch = Channel();
+            ch.midiChannel = uint8_t(index);        // CH n -> MIDI channel n, as on the module
             ch.setType(EngineType(t), seed);
             hasType = true;
         } else if (!r.skip()) {
@@ -275,6 +280,30 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history) {
             }
         } else if (std::strcmp(name, "glide") == 0) {
             if (!r.integer(ch.glide, -100, 100)) return false;
+        } else if (std::strcmp(name, "midi") == 0) {
+            if (!r.beginObject()) return false;
+            while (r.key(f1, name, sizeof(name))) {
+                int v;
+                if (std::strcmp(name, "mode") == 0) {
+                    char mode[8];
+                    if (!r.string(mode, sizeof(mode))) return false;
+                    int m = 0;
+                    while (m < int(MidiMode::Last) && std::strcmp(midiModeName(MidiMode(m)), mode) != 0) ++m;
+                    if (m == int(MidiMode::Last)) return r.fail("midi mode must be OFF, NOTE or CC");
+                    ch.midiMode = MidiMode(m);
+                } else if (std::strcmp(name, "channel") == 0) {
+                    if (!r.integer(v, 1, 16)) return false;
+                    ch.midiChannel = uint8_t(v - 1);
+                } else if (std::strcmp(name, "cc") == 0) {
+                    if (!r.integer(v, midiFields[MfCc].min, midiFields[MfCc].max)) return false;
+                    ch.midiCc = uint8_t(v);
+                } else if (std::strcmp(name, "velocity") == 0) {
+                    if (!r.integer(v, 1, 127)) return false;
+                    ch.midiVelocity = uint8_t(v);
+                } else if (!r.skip()) {
+                    return false;
+                }
+            }
         } else if (std::strcmp(name, "cv") == 0) {
             if (!r.real(ch.cv)) return false;
             if (!hasRawCv) ch.rawCv = ch.cv;
@@ -409,6 +438,8 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         else if (std::strcmp(name, "heldTrack") == 0) r.integer(ui.heldTrack, -1, NumChannels - 1);
                         else if (std::strcmp(name, "encoderHeld") == 0) r.boolean(ui.encoderHeld);
                         else if (std::strcmp(name, "shiftHeld") == 0) r.boolean(ui.shiftHeld);
+                        else if (std::strcmp(name, "midiPage") == 0) r.boolean(ui.midiPage);
+                        else if (std::strcmp(name, "midiField") == 0) r.integer(ui.midiField, 0, MidiFieldCount - 1);
                         else r.skip();
                                     }
                 }

@@ -80,6 +80,7 @@ suspending it first).
 | `ui.channel` | selected channel 0–7 (T1–T8): the one on screen |
 | `ui.param` | selected parameter 0–4 (F1–F5): highlighted in the bottom row |
 | `ui.heldStep` | a held step button 0–15 shows the **step view** instead of the scope (engines with steps); `-1` = none |
+| `ui.midiPage`, `ui.midiField` | the MIDI page is open (SHIFT + T4), and its selected setting 0–3 (F1–F4) |
 | `ui.heldTrack` | a held T button 0–7 shows that channel's GLIDE in the header (even when off); `-1` = none |
 | `ui.encoderHeld`, `ui.shiftHeld` | encoder pressed (turning changes the type), SHIFT pressed (×10). Nothing on screen depends on them today; the module image draws them pressed |
 | `channels` | up to 8, CH1 first |
@@ -87,6 +88,7 @@ suspending it first).
 | `channels[].params` | the 5 raw integer params, F1–F5 order, each in its `ParamInfo` min…max (see `doc/modlab/modes/`) |
 | `channels[].steps` | 16 step levels, 0–100 % |
 | `channels[].glide` | GLIDE, −100 … +100 %: < 0 slows rises, > 0 slows falls |
+| `channels[].midi` | the MIDI page: `mode` `"OFF"`/`"NOTE"`/`"CC"`, `channel` 1–16, `cc` 0–119, `velocity` 1–127. Left out: the engine's natural mode, MIDI channel = the channel's number, CC 1, velocity 100 |
 | `channels[].cv`, `.gate` | last outputs: volts after GLIDE (the header shows it), gate |
 | `channels[].rawCv` | the engine's own output before GLIDE |
 | `channels[].state` | the engine's internal state by field name (from `<engine>StateFields`). OFF has none |

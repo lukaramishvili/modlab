@@ -8,7 +8,8 @@
 //   Hold S1..S16 + turn encoder   per-step level (Turing channels)
 //   Clock in          advances Turing channels (internal 8 Hz if no clock for 2 s)
 //   Reset in          resets all channels
-//   MIDI out          TURING channels play notes, LFOs send CC 1 (MIDI channel = channel)
+//   SHIFT + T4        MIDI page: mode (OFF/NOTE/CC), MIDI channel, CC number, velocity
+//   MIDI out          by default TURING channels play notes, LFOs send CC 1 (MIDI channel = channel)
 
 #include "drivers/ShiftRegister.h"
 #include "drivers/System.h"

@@ -9,6 +9,8 @@
 #include "core/utils/StringBuilder.h"
 
 #include "Engines.h"
+#include "MidiOut.h"
+#include "MidiPage.h"
 #include "Snapshot.h"
 
 #include <algorithm>
@@ -22,6 +24,7 @@ static constexpr int KeyTrack0 = 16;
 static constexpr int KeyF0 = 32;
 static constexpr int KeyShift = 30;
 static constexpr int KeyPage = 31;
+static constexpr int KeyMidiPage = KeyTrack0 + 3;   // SHIFT + T4, "MIDI OUTPUT" on the panel
 static constexpr int NumLeds = 32;          // buttons 0..31 have an LED; F1..F5 (32..36) don't
 inline int stepToKey(int step) { return step < 8 ? 8 + step : step - 8; }
 inline int keyToStep(int key) { return key < 8 ? key + 8 : key - 8; }
@@ -65,6 +68,11 @@ public:
         c.setColor(Color::None);
         c.fill();
         c.setFont(Font::Tiny);
+
+        if (ui.midiPage) {
+            drawMidiPage(c, ch, ui);
+            return;
+        }
 
         // header
         c.setColor(Color::Bright);
@@ -120,6 +128,180 @@ public:
     }
 
 private:
+    // ---- MIDI page (SHIFT + T4): one tile per setting, icon above title + value ----
+
+    // 15 x 15 pixel icons: '#' = paint (MediumBright), 'o' = line (Bright),
+    // '.' = black, ' ' = leave the background
+    static void drawIcon(Canvas &c, int x, int y, const char *const *rows) {
+        for (int j = 0; j < 15; ++j) {
+            for (int i = 0; i < 15 && rows[j][i]; ++i) {
+                char p = rows[j][i];
+                if (p == ' ') continue;
+                c.setColor(p == '#' ? Color::MediumBright : p == 'o' ? Color::Bright : Color::None);
+                c.point(x + i, y + j);
+            }
+        }
+    }
+
+    // a jack: hollow circle in a painted rounded square; unplugged = a slash through it
+    static void drawJack(Canvas &c, int x, int y, bool unplugged) {
+        static const char *const jack[15] = {
+            " ############# ", "###############", "#####ooooo#####", "####o.....o####",
+            "###o.......o###", "##o.........o##", "##o.........o##", "##o.........o##",
+            "##o.........o##", "##o.........o##", "###o.......o###", "####o.....o####",
+            "#####ooooo#####", "###############", " ############# ",
+        };
+        drawIcon(c, x, y, jack);
+        if (unplugged) {
+            c.setColor(Color::None);
+            c.line(x + 2, y + 14, x + 14, y + 2);
+            c.setColor(Color::Bright);
+            c.line(x + 1, y + 13, x + 13, y + 1);
+        }
+    }
+
+    static void drawNoteIcon(Canvas &c, int x, int y) {
+        static const char *const note[15] = {
+            "       oo      ", "       ooo     ", "       o ooo   ", "       o   oo  ",
+            "       o    o  ", "       o    o  ", "       o   o   ", "       o       ",
+            "       o       ", "       o       ", "   ooooo       ", "  oooooo       ",
+            "  ooooo        ", "   ooo         ", "               ",
+        };
+        drawIcon(c, x, y, note);
+    }
+
+    // a knob: dark disc, bright rim, pointer from -135 deg (0) to +135 deg (1)
+    static void drawKnob(Canvas &c, int x, int y, float v) {
+        for (int j = 0; j < 15; ++j) {
+            for (int i = 0; i < 15; ++i) {
+                float d = std::sqrt(float((i - 7) * (i - 7) + (j - 7) * (j - 7)));
+                if (d > 7.3f) continue;
+                c.setColor(d > 6.3f ? Color::MediumBright : Color::MediumLow);
+                c.point(x + i, y + j);
+            }
+        }
+        float a = (-135.f + 270.f * clampf(v, 0.f, 1.f)) * 3.14159265f / 180.f;
+        c.setColor(Color::Bright);
+        for (float r = 0.f; r <= 5.5f; r += 0.5f) {
+            c.point(x + 7 + int(std::lround(std::sin(a) * r)), y + 7 - int(std::lround(std::cos(a) * r)));
+        }
+    }
+
+    // MIDI's 5-pin DIN socket: a ring, five pins on the upper arc, the key notch below
+    static void drawDinIcon(Canvas &c, int x, int y) {
+        for (int j = 0; j < 15; ++j) {
+            for (int i = 0; i < 15; ++i) {
+                float d = std::sqrt(float((i - 7) * (i - 7) + (j - 7) * (j - 7)));
+                if (d > 7.3f) continue;
+                c.setColor(d > 5.8f ? Color::MediumBright : Color::None);
+                c.point(x + i, y + j);
+            }
+        }
+        static const int pins[5][2] = { { 3, 7 }, { 4, 4 }, { 7, 3 }, { 10, 4 }, { 11, 7 } };
+        c.setColor(Color::Bright);
+        for (const auto &p : pins) c.point(x + p[0], y + p[1]);
+        c.fillRect(x + 6, y + 12, 3, 2);
+    }
+
+    // velocity: five rising bars, lit up to the velocity
+    static void drawVelocityIcon(Canvas &c, int x, int y, int velocity) {
+        for (int b = 0; b < 5; ++b) {
+            int h = 3 + b * 3;
+            bool lit = velocity * 5 > b * 127;
+            c.setColor(lit ? Color::Bright : Color::MediumLow);
+            c.fillRect(x + b * 3, y + 15 - h, 2, h);
+        }
+    }
+
+    static void roundFill(Canvas &c, int x, int y, int w, int h) {
+        c.fillRect(x + 2, y, w - 4, 1);
+        c.fillRect(x + 1, y + 1, w - 2, 1);
+        c.fillRect(x, y + 2, w, h - 4);
+        c.fillRect(x + 1, y + h - 2, w - 2, 1);
+        c.fillRect(x + 2, y + h - 1, w - 4, 1);
+    }
+
+    void drawMidiPage(Canvas &c, const Channel &ch, const UiSnapshot &ui) {
+        bool engineOff = ch.type == EngineType::Off;
+        bool notes = ch.midiMode == MidiMode::Note && midiCanNote(ch);
+        bool sending = !engineOff && ch.midiMode != MidiMode::Off;
+        int field = clampi(ui.midiField, 0, MidiFieldCount - 1);
+
+        // header: page and channel on the left, what the selected setting means on the right
+        c.setColor(Color::Bright);
+        c.fillRect(0, 0, ScreenW, 10);
+        c.setBlendMode(BlendMode::Sub);
+        FixedStringBuilder<32> title("MIDI OUT  CH%d %s", ui.channel + 1, ch.desc().name);
+        c.drawText(2, 7, title);
+        char ccName[32];
+        midiCcName(ch.midiCc, ccName, sizeof(ccName));
+        FixedStringBuilder<48> info;
+        if (engineOff) info("CHANNEL IS OFF");
+        else if (field == MfMode) {
+            if (ch.midiMode == MidiMode::Off) info("SENDS NOTHING");
+            else if (notes) info("A NOTE PER FIRED STEP");
+            else info("CV -5..+5V = 0..127");
+        } else if (field == MfChannel) info("MIDI CHANNEL %d", ch.midiChannel + 1);
+        else if (field == MfCc) info("CC %d %s", ch.midiCc, ccName);
+        else info("NOTE VELOCITY %d", ch.midiVelocity);
+        c.drawText(ScreenW - 2 - c.textWidth(info), 7, info);
+        c.setBlendMode(BlendMode::Set);
+
+        // tiles, one per F button
+        static constexpr int colW = 51;
+        static const char *const names[NumParams] = { "MODE", "CHAN", "CC", "VEL", "OUT" };
+        for (int i = 0; i < NumParams; ++i) {
+            int x = i * colW;
+            bool sel = i == field;
+            bool active = i < MidiFieldCount ? !engineOff && midiFieldActive(ch, i) : sending;
+            if (sel) {
+                c.setColor(Color::Low);
+                roundFill(c, x + 1, 12, colW - 2, 52);
+            }
+            int ix = x + (colW - 15) / 2, iy = 16;
+            char value[16] = "-";
+            if (active) {
+                switch (i) {
+                case MfMode:
+                    if (ch.midiMode == MidiMode::Off) drawJack(c, ix, iy, true);
+                    else if (notes) drawNoteIcon(c, ix, iy);
+                    else drawKnob(c, ix, iy, voltsToCc(ch.cv) / 127.f);
+                    break;
+                case MfChannel: drawDinIcon(c, ix, iy); break;
+                case MfCc: drawKnob(c, ix, iy, voltsToCc(ch.cv) / 127.f); break;
+                case MfVelocity: drawVelocityIcon(c, ix, iy, ch.midiVelocity); break;
+                default: break;
+                }
+                if (i < MidiFieldCount) {
+                    formatMidiField(ch, i, value, sizeof(value));
+                } else if (notes) {
+                    // the note it plays now; lit while the gate is high
+                    midiNoteName(voltsToNote(ch.rawCv), value, sizeof(value));
+                    c.setFont(Font::Small);
+                    c.setColor(ch.gate ? Color::Bright : Color::Medium);
+                    c.drawTextCentered(x, iy + 3, colW - 1, 10, value);
+                    c.setFont(Font::Tiny);
+                    std::snprintf(value, sizeof(value), "%s", ch.gate ? "ON" : "");
+                } else {
+                    // CC meter: the value being sent, 0..127
+                    int v = voltsToCc(ch.cv);
+                    c.setColor(Color::MediumLow);
+                    c.drawRect(x + 9, iy + 4, colW - 19, 7);
+                    c.setColor(Color::Bright);
+                    c.fillRect(x + 10, iy + 5, (colW - 21) * v / 127, 5);
+                    std::snprintf(value, sizeof(value), "%d", v);
+                }
+            } else if (i == MfMode) {
+                drawJack(c, ix, iy, true);
+                std::snprintf(value, sizeof(value), "%s", engineOff ? "-" : "OFF");
+            }
+            c.setColor(sel ? Color::Bright : (active ? Color::MediumBright : Color::Medium));
+            c.drawTextCentered(x, 37, colW - 1, 8, names[i]);
+            c.setColor(active || i == MfMode ? Color::Bright : Color::Medium);
+            c.drawTextCentered(x, 47, colW - 1, 8, value);
+        }
+    }
+
     static constexpr int ScopeW = ScreenW;
     static constexpr int ScopeTop = 11;
     static constexpr int ScopeH = 34;

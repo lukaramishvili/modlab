@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "caption": "The MIDI page of CH1 LFO: CC 74, its standard name in the header, the value being sent on the right",
+  "run": 3,
+  "panel": {"press": ["F3"], "turn": "cw", "patch": ["MIDI OUT", "CV1"]},
+  "ui": { "channel": 0, "midiPage": true, "midiField": 2 },
+  "channels": [ { "type": "LFO", "midi": { "mode": "CC", "channel": 1, "cc": 74 } }, { "type": "TURING" } ]
+}

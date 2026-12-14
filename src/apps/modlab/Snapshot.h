@@ -28,6 +28,8 @@ struct UiSnapshot {
     int heldTrack = -1;         // T button held (shows and edits that channel's GLIDE), -1 = none
     bool encoderHeld = false;   // encoder pressed: turning changes the engine type
     bool shiftHeld = false;     // SHIFT pressed: x10 editing
+    bool midiPage = false;      // the MIDI page is open (SHIFT + T4)
+    int midiField = 0;          // its selected setting, 0..3 (F1..F4, MidiPage.h)
 };
 
 // Front panel names, for doc images ("panel" in the JSON).

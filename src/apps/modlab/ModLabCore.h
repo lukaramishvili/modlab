@@ -46,6 +46,10 @@ struct SharedState {
     volatile uint32_t lastClockTick = 0;
     volatile uint32_t clockPeriod = 0;      // ticks; 0 = no clock expected
 
+    SharedState() {
+        for (int i = 0; i < NumChannels; ++i) channels[i].midiChannel = uint8_t(i);   // CH n -> MIDI channel n
+    }
+
     void init(Dio &dio) {
         dio.clockInput.setHandler([this] (bool high) {
             if (high) {
@@ -232,6 +236,8 @@ public:
         _param = clampi(ui.param, 0, NumParams - 1);
         _heldStep = clampi(ui.heldStep, -1, MaxSteps - 1);
         _encoderHeld = ui.encoderHeld;
+        _midiPage = ui.midiPage;
+        _midiField = clampi(ui.midiField, 0, MidiFieldCount - 1);
         for (auto &h : _held) h = false;
         _held[KeyShift] = ui.shiftHeld;
         if (_heldStep >= 0) _held[stepToKey(_heldStep)] = true;
@@ -251,11 +257,18 @@ private:
             if (key < 16 && keyToStep(key) == _heldStep) _heldStep = -1;
             return;
         }
-        if (key >= KeyTrack0 && key < KeyTrack0 + NumChannels) {
+        if (key == KeyMidiPage && _held[KeyShift]) {
+            // SHIFT + T4 (printed MIDI OUTPUT on the panel): open / close the MIDI page
+            _midiPage = !_midiPage;
+        } else if (key >= KeyTrack0 && key < KeyTrack0 + NumChannels) {
             _selected = key - KeyTrack0;
         } else if (key >= KeyF0 && key < KeyF0 + NumParams) {
-            _param = key - KeyF0;
-        } else if (key < 16) {
+            if (_midiPage) {
+                if (key - KeyF0 < MidiFieldCount) _midiField = key - KeyF0;
+            } else {
+                _param = key - KeyF0;
+            }
+        } else if (key < 16 && !_midiPage) {
             _heldStep = keyToStep(key);
         }
     }
@@ -279,6 +292,9 @@ private:
             cmd.channel = uint8_t(_selected);
             cmd.value = int16_t(delta);
             _s.commands.push(cmd);
+        } else if (_midiPage) {
+            // MIDI page: the selected setting of the selected channel
+            editMidiField(ch, _midiField, delta * (_held[KeyShift] ? 10 : 1));
         } else if (heldTrack() >= 0) {
             // hold T1..T8 + turn: that channel's GLIDE (CCW slows rises, CW slows falls)
             _s.channels[heldTrack()].editGlide(delta * 5);
@@ -305,6 +321,8 @@ private:
         ui.heldTrack = heldTrack();
         ui.encoderHeld = _encoderHeld;
         ui.shiftHeld = _held[KeyShift];
+        ui.midiPage = _midiPage;
+        ui.midiField = _midiField;
         return ui;
     }
 
@@ -327,6 +345,8 @@ private:
     int _param = 0;
     int _heldStep = -1;
     bool _encoderHeld = false;
+    bool _midiPage = false;          // SHIFT + T4
+    int _midiField = 0;
     bool _held[64] = {};
 
     float _brightness = 1.f;

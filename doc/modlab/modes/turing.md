@@ -82,7 +82,9 @@ level is above 0, **red** = current step.
 
 ## MIDI out
 
-- **Notes** on MIDI channel *n*, velocity 100, one at a time.
+- **Notes** on MIDI channel *n*, velocity 100, one at a time, by default. The
+  MIDI page (SHIFT + T4, see [README](README.md)) sets the MIDI channel and
+  velocity, or switches to a CC following the CV, or OFF.
 - A step that fires the gate plays a note-on; the note lasts **until the next
   step** (not the 10 ms gate). A step that doesn't fire ends the previous note,
   so rests stay rests.

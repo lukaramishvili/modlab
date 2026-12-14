@@ -8,10 +8,14 @@
 // MidiSource per channel (what the engine did), so this file stays
 // independent of the engine code:
 //
-//   Notes (TURING) -> note-on on MIDI channel n when a step fires its gate,
-//                     note-off when the next step starts
-//   Cc (LFO)       -> CC 1 on MIDI channel n (on change, at most every 20 ms)
-//   None (OFF)     -> nothing
+//   Notes -> note-on when a step fires its gate, note-off when the next step
+//            starts (engines with MidiNotes: TURING)
+//   Cc    -> a CC following the output, on change, at most every 20 ms (any engine)
+//   None  -> nothing
+//
+// Each source says its MIDI channel, CC number and velocity: the channel's
+// MIDI page (MidiPage.h). Without them a source sends on MIDI channel n
+// (its own index), CC 1, velocity 100.
 //
 // A token bucket keeps the output under the MIDI wire rate, so the hardware
 // driver's 64-byte TX buffer never fills (its send() busy-waits when full).
@@ -44,6 +48,9 @@ struct MidiSource {
     float cv = 0.f;         // output in volts (quantized pitch for Notes)
     bool stepped = false;   // Notes: a step happened this tick
     bool fired = false;     // Notes: that step fired the gate
+    int8_t channel = -1;    // MIDI channel 0..15; -1 = the source's own index
+    uint8_t cc = 1;         // Cc: controller number
+    uint8_t velocity = 100; // Notes
 };
 
 struct MidiMsg {
@@ -58,19 +65,20 @@ public:
     static constexpr int CcIntervalMs = 20;     // per channel
     static constexpr int CcStaggerMs = 2;       // channel i starts its CC slots at i * 2 ms
     static constexpr int Velocity = 100;
-    static constexpr int LfoCc = 1;             // mod wheel
+    static constexpr int LfoCc = 1;             // the default CC: mod wheel
     static constexpr int QueueSize = 64;        // note messages waiting for budget
 
     MidiOut() { reset(); }
 
-    // Forget everything and queue All Notes Off (CC 123) on channels 1-8.
+    // Forget everything and queue All Notes Off (CC 123) on all 16 MIDI
+    // channels (any of them can be chosen on a MIDI page).
     void reset() {
         for (auto &v : _voices) v = Voice();
         _head = _count = 0;
         _budget = BudgetCap;
         _started = false;
         _ccCursor = 0;
-        for (int i = 0; i < MidiChannels; ++i) push(cc(i, 123, 0));
+        for (int i = 0; i < 16; ++i) push(cc(i, 123, 0));
     }
 
     // Release every held note (RST IN). The next steps play normally.
@@ -95,10 +103,13 @@ public:
         for (int i = 0; i < numChannels; ++i) {
             const auto &src = sources[i];
             auto &v = _voices[i];
-            if (src.engine != v.lastEngine || src.mode != v.lastMode) {
-                releaseNote(i);
+            uint8_t channel = uint8_t(src.channel < 0 ? i : src.channel & 0x0f);
+            if (src.engine != v.lastEngine || src.mode != v.lastMode || channel != v.channel || src.cc != v.ccNumber) {
+                releaseNote(i);          // on the channel it was played on
                 v.lastEngine = src.engine;
                 v.lastMode = src.mode;
+                v.channel = channel;
+                v.ccNumber = src.cc;
                 v.lastCc = -1;
                 v.ccValue = -1;
             }
@@ -111,7 +122,7 @@ public:
                 // keep room for one note-off per channel, so offs are never lost
                 if (QueueSize - _count > MidiChannels) {
                     int note = voltsToNote(src.cv);
-                    push(msg(0x90 | i, note, Velocity));
+                    push(msg(0x90 | v.channel, note, midiClamp(src.velocity, 1, 127)));
                     v.heldNote = int8_t(note);
                 }
             } else if (src.mode == MidiSource::Cc) {
@@ -138,7 +149,7 @@ public:
             auto &v = _voices[i];
             if (v.ccValue < 0 || v.ccValue == v.lastCc) continue;
             if (int32_t(_lastMs - v.nextCcMs) < 0) continue;
-            out[n++] = cc(i, LfoCc, v.ccValue);
+            out[n++] = cc(v.channel, v.ccNumber, v.ccValue);
             _budget -= 3;
             v.lastCc = v.ccValue;
             v.nextCcMs = _lastMs + CcIntervalMs;
@@ -158,6 +169,8 @@ private:
         uint32_t nextCcMs = 0;
         uint8_t lastEngine = 0;
         MidiSource::Mode lastMode = MidiSource::None;
+        uint8_t channel = 0;                    // MIDI channel in use (a held note is on it)
+        uint8_t ccNumber = LfoCc;
     };
 
     static MidiMsg msg(int status, int d0, int d1) {
@@ -168,7 +181,7 @@ private:
     void releaseNote(int channel) {
         auto &v = _voices[channel];
         if (v.heldNote >= 0) {
-            push(msg(0x80 | channel, v.heldNote, 0));
+            push(msg(0x80 | v.channel, v.heldNote, 0));
             v.heldNote = -1;
         }
     }

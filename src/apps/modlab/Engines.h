@@ -107,6 +107,10 @@ inline const EngineDesc &engineDesc(EngineType type) {
 // GLIDE's time base while no clock period is known: the internal 8 Hz clock.
 static constexpr float DefaultClockPeriod = 0.125f;
 
+// What a channel sends on MIDI OUT (set on its MIDI page, see MidiPage.h).
+// Note only for engines with MidiNotes; CC for any engine.
+enum class MidiMode : uint8_t { Off, Note, Cc, Last };
+
 struct Channel {
     // patch data: edited by the UI, saved later; independent of the engine's internals
     EngineType type = EngineType::Off;
@@ -114,6 +118,10 @@ struct Channel {
     uint8_t stepLevel[MaxSteps];     // 0..100 %, used by engines with HasSteps
     int glide = 0;                   // -100..+100 %, any engine: <0 slows rises, >0 slows falls;
                                      // |glide| = glide time as a share of one step
+    MidiMode midiMode = MidiMode::Cc;
+    uint8_t midiChannel = 0;         // 0..15 = MIDI channels 1..16 (SharedState gives channel n MIDI channel n)
+    uint8_t midiCc = 1;              // 0..119 (120..127 are channel mode messages)
+    uint8_t midiVelocity = 100;      // 1..127, notes
 
     // engine-owned state (written by the engine task only)
     EngineState state;
@@ -136,6 +144,8 @@ struct Channel {
     void setType(EngineType t, Rng &rng) {
         type = t;
         for (int i = 0; i < NumParams; ++i) params[i] = desc().params[i].def;
+        // MIDI: the engine's natural mode (notes if it plays notes), unless MIDI is off
+        if (midiMode != MidiMode::Off) midiMode = (desc().flags & MidiNotes) ? MidiMode::Note : MidiMode::Cc;
         std::memset(&state, 0, sizeof(state));
         desc().init(state, rng.next());
     }

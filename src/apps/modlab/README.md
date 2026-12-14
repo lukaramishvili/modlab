@@ -18,6 +18,7 @@ simulator. It has **not been run on real hardware yet**.
 | Turn encoder | mouse wheel | edit the selected parameter (hold SHIFT for x10) |
 | Hold encoder + turn | hold Space + wheel | change engine type: OFF / LFO / TURING |
 | Hold S1..S8 / S9..S16 + turn | hold A..K / Z..M,COMMA + wheel | per-step level, 0-100 % (Turing) |
+| SHIFT + T4 | Left Shift + R | open / close the MIDI page: F1 MODE (OFF/NOTE/CC), F2 MIDI channel, F3 CC number (with its standard name), F4 velocity |
 | Hold T1..T8 + turn | hold Q..I + wheel | that channel's GLIDE: CCW slows rises, CW slows falls (5 % per detent) |
 | SHIFT | Left Shift | x10 editing |
 | Clock in / Reset in | F10 toggles a clock on CLK IN / F11 pulses RST IN | advance Turing / reset all |

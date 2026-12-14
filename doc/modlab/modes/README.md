@@ -50,11 +50,34 @@ with glide is planned as SLEW's `RAND` source.
   The middle shows a scope of the selected channel (about 5 s of history), or
   step levels while a step button is held. The bottom row shows the 5
   parameters, with the selected one inverted.
-- **MIDI out:** channel *n* sends on MIDI channel *n*, from the MIDI OUT jack
-  (the desktop simulator: a virtual MIDI port named "ModLab"; the browser
-  build sends nothing). What a mode sends is on its page. At start-up ModLab
-  sends All Notes Off on channels 1–8; changing a channel's mode or RST IN
-  ends its held note.
+- **MIDI out:** from the MIDI OUT jack (the desktop simulator: a virtual MIDI
+  port named "ModLab"; the browser build sends nothing). Each channel has a
+  **MIDI page**, see below. By default channel *n* sends on MIDI channel *n*:
+  TURING plays notes, the LFO sends CC 1. At start-up ModLab sends All Notes
+  Off on all 16 MIDI channels; changing a channel's mode, MIDI channel or
+  MIDI settings, or RST IN, ends its held note.
+
+### The MIDI page (SHIFT + T4)
+
+SHIFT + T4 (printed MIDI OUTPUT on the panel) opens the MIDI page of the
+selected channel; SHIFT + T4 again closes it. T1–T8 switch channel while it is
+open. One tile per setting, each with an icon above its name and value; F1–F4
+select a setting and the encoder changes it (SHIFT = ×10). The header says
+what the selected setting means.
+
+| F | Setting | Values |
+|---|---|---|
+| F1 | MODE | OFF, NOTE (modes that play notes: TURING; later a 303), CC (any mode) |
+| F2 | CHAN | MIDI channel 1–16 |
+| F3 | CC | controller 0–119, shown with its standard MIDI name ("CC 74 CUTOFF (BRIGHTNESS)"); 120–127 are channel mode messages and can't be chosen |
+| F4 | VEL | note velocity 1–127 |
+| F5 | OUT | live: the note playing (lit while the gate is high) or the CC value being sent |
+
+Changing a channel's mode picks its natural MIDI mode (NOTE if it plays
+notes, else CC) unless MIDI is OFF for that channel, which stays OFF.
+
+![MIDI page, TURING notes](../screens/midi-notes-screen.png)
+![MIDI page, LFO on CC 74](../screens/midi-cc-screen.png)
 - **LEDs:** a track LED is green when its channel is selected and red while
   that channel's gate is high. F1–F5 have no LEDs.
 

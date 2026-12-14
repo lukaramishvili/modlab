@@ -266,6 +266,12 @@ Size: about 600–800 lines including tests. Time: about 1.5–2 hours.
 
 ## 11. Open points
 
+- **SHIFT + T*n* clashes with the panel's printed SHIFT pages.** SHIFT + T4
+  now opens the MIDI page (printed MIDI OUTPUT), and the panel prints other
+  pages under the T buttons. The destination picker needs another way in,
+  e.g. opening it from the source side's MIDI-page-like channel page, or
+  hold T*n* + press F*x* to send the current channel straight to channel
+  *n*'s parameter *x*.
 - **TURING BIT:** which register bit. Fixed bit 3 to start; it could follow
   LENGTH or become a choice later.
 - **Source side:** assign only CV in version 1, or let SHIFT + T*n* first ask

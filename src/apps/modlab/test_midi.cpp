@@ -1,5 +1,7 @@
 // Desktop test for ModLab MIDI out. Build: g++ -std=c++17 -I<modlab dir> test_midi.cpp
 #include "ChannelMidi.h"
+#include "MidiPage.h"
+#include <cstring>
 #include <cassert>
 #include <cstdio>
 #include <vector>
@@ -63,12 +65,12 @@ int main() {
     assert(voltsToCc(9.f) == 127);
     printf("voltsToNote / voltsToCc ok\n");
 
-    // Start-up: All Notes Off (CC 123) on channels 1-8, exactly once
+    // Start-up: All Notes Off (CC 123) on all 16 channels, exactly once
     {
         Harness h;
         h.idle(100);
-        assert(h.sent.size() == 8);
-        for (int c = 0; c < 8; ++c) {
+        assert(h.sent.size() == 16);
+        for (int c = 0; c < 16; ++c) {
             const auto &m = h.sent[c].m;
             assert(m.data[0] == (0xb0 | c) && m.data[1] == 123 && m.data[2] == 0);
             assert(h.sent[c].ms == 1000);
@@ -228,6 +230,7 @@ int main() {
     {
         Rng rng;
         Channel chs[MidiChannels];
+        for (int c = 0; c < MidiChannels; ++c) chs[c].midiChannel = uint8_t(c);   // as SharedState does
         chs[0].setType(EngineType::Lfo, rng);
         chs[1].setType(EngineType::Turing, rng);
         assert(midiSourceOf(chs[0]).mode == MidiSource::Cc);
@@ -263,6 +266,81 @@ int main() {
         assert(playedNotes == firedNotes);
         assert(fired > 5 && ccs > 100);
         printf("end to end: %d TURING notes, %d LFO CCs, balanced\n", fired, ccs);
+    }
+
+    // MIDI page: modes per engine, field limits, names, routing
+    {
+        Rng rng;
+        Channel ch;
+        ch.midiChannel = 4;
+        ch.setType(EngineType::Turing, rng);
+        assert(ch.midiMode == MidiMode::Note);              // engines with notes start on NOTE
+        editMidiField(ch, MfMode, 1);
+        assert(ch.midiMode == MidiMode::Cc);
+        editMidiField(ch, MfMode, 5);
+        assert(ch.midiMode == MidiMode::Cc);                // stops at the end
+        editMidiField(ch, MfMode, -2);
+        assert(ch.midiMode == MidiMode::Off);
+        ch.setType(EngineType::Lfo, rng);
+        assert(ch.midiMode == MidiMode::Off);               // OFF survives an engine change
+        editMidiField(ch, MfMode, 1);
+        assert(ch.midiMode == MidiMode::Cc);                // the LFO has no NOTE
+        editMidiField(ch, MfMode, -1);
+        assert(ch.midiMode == MidiMode::Off);
+        editMidiField(ch, MfMode, 1);
+        ch.setType(EngineType::Turing, rng);
+        assert(ch.midiMode == MidiMode::Note);
+        ch.setType(EngineType::Lfo, rng);
+        assert(ch.midiMode == MidiMode::Cc);                // NOTE never stays on an engine without notes
+
+        editMidiField(ch, MfChannel, 100);  assert(ch.midiChannel == 15);
+        editMidiField(ch, MfChannel, -100); assert(ch.midiChannel == 0);
+        editMidiField(ch, MfCc, 500);       assert(ch.midiCc == 119);   // never a channel mode message
+        editMidiField(ch, MfCc, -500);      assert(ch.midiCc == 0);
+        editMidiField(ch, MfVelocity, -500); assert(ch.midiVelocity == 1);
+
+        char buf[32];
+        midiCcName(1, buf, sizeof(buf));   assert(std::strcmp(buf, "MOD WHEEL") == 0);
+        midiCcName(74, buf, sizeof(buf));  assert(std::strcmp(buf, "CUTOFF (BRIGHTNESS)") == 0);
+        midiCcName(17, buf, sizeof(buf));  assert(std::strcmp(buf, "GENERAL PURPOSE 2") == 0);
+        midiCcName(81, buf, sizeof(buf));  assert(std::strcmp(buf, "GENERAL PURPOSE 6") == 0);
+        midiCcName(39, buf, sizeof(buf));  assert(std::strcmp(buf, "LSB OF CC 7") == 0);
+        midiCcName(3, buf, sizeof(buf));   assert(std::strcmp(buf, "UNDEFINED") == 0);
+        midiNoteName(60, buf, sizeof(buf)); assert(std::strcmp(buf, "C4") == 0);
+        midiNoteName(61, buf, sizeof(buf)); assert(std::strcmp(buf, "C#4") == 0);
+        midiNoteName(0, buf, sizeof(buf));  assert(std::strcmp(buf, "C-1") == 0);
+
+        // the settings reach the wire: CC 74 on MIDI channel 10
+        ch.midiChannel = 9;
+        ch.midiCc = 74;
+        Harness h;
+        h.idle(50);
+        h.clear();
+        MidiSource src[MidiChannels];
+        for (int ms = 0; ms < 200; ++ms) {
+            ch.tick(0.001f, 0, &rng);
+            src[2] = midiSourceOf(ch);
+            h.tick(src);
+        }
+        assert(!h.sent.empty());
+        for (const auto &s : h.sent) assert(s.m.data[0] == (0xb0 | 9) && s.m.data[1] == 74);
+
+        // a held note ends on its own MIDI channel when the channel is changed; velocity is used
+        Harness n;
+        n.idle(50);
+        n.clear();
+        MidiSource t[MidiChannels];
+        t[0].mode = MidiSource::Notes; t[0].engine = 2; t[0].channel = 3; t[0].velocity = 42;
+        t[0].stepped = t[0].fired = true;
+        n.tick(t);
+        t[0].stepped = t[0].fired = false;
+        t[0].channel = 7;
+        n.tick(t);
+        n.idle(10);
+        assert(n.sent.size() == 2);
+        assert(n.sent[0].m.data[0] == (0x90 | 3) && n.sent[0].m.data[2] == 42);
+        assert(n.sent[1].m.data[0] == (0x80 | 3) && n.sent[1].m.data[1] == n.sent[0].m.data[1]);
+        printf("MIDI page: modes, limits, CC names, channel and CC routing ok\n");
     }
 
     printf("all MIDI tests passed\n");

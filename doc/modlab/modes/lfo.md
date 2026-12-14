@@ -56,7 +56,9 @@ Phase runs from 0 to 1 per cycle. All shapes are bipolar (−1…+1) before DEPT
 
 ## MIDI out
 
-- **CC 1** (mod wheel) on MIDI channel *n*: −5 V → 0, 0 V → 64, +5 V → 127.
+- A **CC** following the output: −5 V → 0, 0 V → 64, +5 V → 127. By default
+  CC 1 (mod wheel) on MIDI channel *n*; the CC number, MIDI channel or OFF are
+  set on the MIDI page (SHIFT + T4, see [README](README.md)).
 - Sent only when the value changes, at most every 20 ms (50 per second).
 - The gate sends nothing.
 
