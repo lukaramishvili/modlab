@@ -101,6 +101,10 @@ to a real entry.
 
 Both pickers (§6, §7) use the same panel.
 
+**Interactive mock-up:** [cross-modulation-mockup.html](cross-modulation-mockup.html),
+a standalone page (open it in a browser) with the panel, both pickers and
+all icons, drawn at 4× with the module's 16 grey levels.
+
 ### Panel
 
 - A panel of **246 × 54 px at (5, 5)**: the whole screen minus 5 px on every

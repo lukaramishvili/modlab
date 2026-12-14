@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ModLab: cross-modulation picker mock-up</title>
+<!-- Mock-up of the planned pickers (doc/modlab/features/cross-modulation.md).
+     Standalone: open this file in a browser. Not firmware: the real screen
+     is drawn by src/apps/modlab. -->
+<style>
+body{margin:0;background:#15161A;color:#E9E7E2;font:15px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:1084px;padding:40px 48px;display:flex;flex-direction:column;gap:22px}
+h1{margin:0;font-size:32px;font-weight:600}h2{margin:12px 0 0;font-size:20px;font-weight:600}
+p{margin:0;color:#A4A7B0;max-width:900px}
+.bezel{background:#0B0C0E;border:1px solid #2C2E35;border-radius:14px;padding:20px 23px;align-self:flex-start}
+.bezel button{display:block;padding:0;border:0;background:none;cursor:pointer}
+canvas{display:block;image-rendering:pixelated}
+#msg{min-height:22px;color:#E0A040}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.row>span{width:104px;font-size:13px;font-weight:600;color:#A4A7B0}
+.b{height:44px;min-width:64px;padding:0 12px;border-radius:8px;border:1px solid #3A3D45;background:#23252B;color:#E9E7E2;font:500 14px system-ui,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.b small{font-size:11px;color:#A4A7B0}
+.b.on{background:#E0A040;border-color:#E0A040;color:#1A1206;font-weight:600}.b.on small{color:#3B2A0A}
+.b:focus-visible{outline:2px solid #E0A040;outline-offset:2px}
+.labels{display:grid;grid-template-columns:repeat(10,96px);font-size:13px;color:#A4A7B0}
+</style>
+</head>
+<body>
+<main>
+<h1>Cross-modulation pickers</h1>
+<p>A mock-up of the planned ModLab screen at 4&times;, before any firmware is written. SHIFT + F opens the source picker for a parameter of the current channel. SHIFT + T sends the current channel to another channel's parameter. Turn and click the encoder with the buttons, or scroll and click on the screen. Plan: <a style="color:#E0A040" href="cross-modulation.md">cross-modulation.md</a>.</p>
+<div class="bezel"><button id="screenBtn" aria-label="Module screen: scroll to turn the encoder, click to press it"><canvas id="screen" width="256" height="64" style="width:1024px;height:256px"></canvas></button></div>
+<div id="msg"></div>
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="row"><span>Channel</span><span id="chs" style="display:contents"></span></div>
+<div class="row"><span>SHIFT +</span><span id="fs" style="display:contents"></span></div>
+<div class="row"><span id="tLabel">SHIFT +</span><span id="ts" style="display:contents"></span></div>
+<div class="row"><span>Encoder</span>
+<button class="b" style="min-width:120px" id="turnL">&lsaquo; Turn left</button>
+<button class="b" style="min-width:120px" id="turnR">Turn right &rsaquo;</button>
+<button class="b" style="min-width:120px" id="press">Click</button>
+<button class="b" style="min-width:120px" id="close">SHIFT (close)</button></div>
+</div>
+<h2>The icons, 15 &times; 15 px at 6&times;</h2>
+<canvas id="gal" width="160" height="15" style="width:960px;height:90px"></canvas>
+<div class="labels"><span>NONE</span><span>CV out</span><span>GATE</span><span>LFO PHASE</span><span>LFO QUAD</span><span>TURING RAW</span><span>TURING BIT</span><span>Knob 0 %</span><span>Knob 50 %</span><span>Knob 100 %</span></div>
+<p>Grey is the "paint" (level 10 of 15), white the lines. Live: GATE lights while high, BIT shows the register, the PHASE dot and QUAD curves move, a knob points at its parameter's value. A small square in a tile's top-right corner marks the current source; in the destination picker the corner shows each parameter's source tag.</p>
+</main>
+<script>
+const FONT={A:'010101111101101',B:'110101110101110',C:'011100100100011',D:'110101101101110',E:'111100110100111',F:'111100110100100',G:'011100101101011',H:'101101111101101',I:'111010010010111',J:'001001001101010',K:'101101110101101',L:'100100100100111',M:'101111111101101',N:'110101101101101',O:'010101101101010',P:'110101110100100',Q:'010101101110011',R:'110101110101101',S:'011100010001110',T:'111010010010010',U:'101101101101111',V:'101101101101010',W:'101101111111101',X:'101101010101101',Y:'101101010010010',Z:'111001010100111','0':'111101101101111','1':'010110010010111','2':'110001010100111','3':'110001010001110','4':'101101111001001','5':'111100110001110','6':'011100111101111','7':'111001010010010','8':'111101111101111','9':'111101111001110',' ':'000000000000000','%':'101001010100101','/':'001001010100100','.':'000000000000010','+':'000010111010000','-':'000000111000000','>':'100010001010100',':':'000010000010000'};
+const INSETS={1:[1],2:[2,1],3:[3,1,1]};
+const JACK=[' ############# ','###############','#####ooooo#####','####o.....o####','###o.......o###','##o.........o##','##o.........o##','##o.........o##','##o.........o##','##o.........o##','###o.......o###','####o.....o####','#####ooooo#####','###############',' ############# '];
+const CH=[
+ {eng:'LFO',params:[['SHAPE','SINE',0],['RATE','1.0HZ',0.5],['DEPTH','5.0V',1],['OFFSET','0.0V',0.5],['WIDTH','50%',0.5]]},
+ {eng:'TURING',params:[['FLIP','10%',0.1],['LENGTH','8',0.43],['RANGE','5.0V',1],['SCALE','MPENT',0.83],['RATE','1/1',0.38]]},
+ {eng:'LFO',params:[['SHAPE','TRI',0.2],['RATE','0.3HZ',0.35],['DEPTH','2.5V',0.5],['OFFSET','+1.0V',0.6],['WIDTH','50%',0.5]]},
+ {eng:'TURING',params:[['FLIP','30%',0.3],['LENGTH','5',0.21],['RANGE','2.0V',0.4],['SCALE','MAJOR',0.5],['RATE','2/1',0.54]]},
+ {eng:'OFF',params:[]},{eng:'OFF',params:[]},{eng:'OFF',params:[]},{eng:'OFF',params:[]}
+];
+function hash(n){n=(n^61)^(n>>>16);n=n+(n<<3);n=n^(n>>>4);n=Math.imul(n,0x27d4eb2d);n=n^(n>>>15);return (n>>>0)/4294967296;}
+function sig(c,t){
+ const o={cv:0,gate:0,phase:0,quad:0,raw:0,bits:[0,0,0,0]};
+ if(c===0||c===2){const f=c===0?0.5:0.3;const ph=((t*f)%1+1)%1;o.phase=ph;o.cv=c===0?Math.sin(2*Math.PI*ph):1-4*Math.abs(ph-0.5);o.quad=c===0?Math.cos(2*Math.PI*ph):1-4*Math.abs(((ph+0.25)%1)-0.5);o.gate=ph<0.5?1:0;}
+ else if(c===1||c===3){const r=c===1?4:2,len=c===1?8:5,seed=c===1?11:40;const st=Math.floor(t*r);const idx=((st%len)+len)%len;o.raw=hash(idx+seed);o.cv=Math.round(o.raw*8)/8*2-1;for(let b=0;b<4;b++)o.bits[b]=hash(((((st-b)%len)+len)%len)+seed)>0.5?1:0;o.gate=o.bits[0]&&((t*r)%1)<0.35?1:0;}
+ return o;
+}
+function FB(w,h){this.w=w;this.h=h;this.d=new Uint8Array(w*h);this.clip=[0,0,w,h];}
+FB.prototype.clear=function(){this.d.fill(0);this.clip=[0,0,this.w,this.h];};
+FB.prototype.px=function(x,y,l){x=Math.round(x);y=Math.round(y);const c=this.clip;if(x<c[0]||y<c[1]||x>=c[2]||y>=c[3])return;this.d[y*this.w+x]=l;};
+FB.prototype.fill=function(x,y,w,h,l){for(let j=0;j<h;j++)for(let i=0;i<w;i++)this.px(x+i,y+j,l);};
+FB.prototype.line=function(x0,y0,x1,y1,l){x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;for(;;){this.px(x0,y0,l);if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx;}if(e2<=dx){e+=dx;y0+=sy;}}};
+FB.prototype.tw=function(s){return s.length*4-1;};
+FB.prototype.text=function(s,x,y,l){s=String(s).toUpperCase();for(let k=0;k<s.length;k++){const g=FONT[s[k]];if(g)for(let j=0;j<5;j++)for(let i=0;i<3;i++)if(g[j*3+i]==='1')this.px(x+k*4+i,y+j,l);}};
+FB.prototype.textC=function(s,cx,y,l){this.text(s,cx-Math.floor(this.tw(String(s))/2),y,l);};
+FB.prototype.inRound=function(px,py,x,y,w,h,r){if(px<x||py<y||px>=x+w||py>=y+h)return false;const k=Math.min(py-y,y+h-1-py);if(k<r){const ins=INSETS[r][k];return px>=x+ins&&px<x+w-ins;}return true;};
+FB.prototype.roundFill=function(x,y,w,h,r,l){for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)if(this.inRound(i,j,x,y,w,h,r))this.px(i,j,l);};
+FB.prototype.roundStroke=function(x,y,w,h,r,l){for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)if(this.inRound(i,j,x,y,w,h,r)&&(!this.inRound(i-1,j,x,y,w,h,r)||!this.inRound(i+1,j,x,y,w,h,r)||!this.inRound(i,j-1,x,y,w,h,r)||!this.inRound(i,j+1,x,y,w,h,r)))this.px(i,j,l);};
+FB.prototype.dim=function(f){for(let i=0;i<this.d.length;i++)this.d[i]=Math.round(this.d[i]*f);};
+function blit(fb,el,cache){const ctx=el.getContext('2d');if(!cache.img||cache.img.width!==fb.w)cache.img=ctx.createImageData(fb.w,fb.h);const a=cache.img.data;for(let i=0;i<fb.d.length;i++){const v=fb.d[i]/15;a[i*4]=Math.round(8+v*228);a[i*4+1]=Math.round(8+v*232);a[i*4+2]=Math.round(10+v*236);a[i*4+3]=255;}ctx.putImageData(cache.img,0,0);}
+function jack(fb,x,y){for(let j=0;j<15;j++)for(let i=0;i<15;i++){const ch=JACK[j][i];if(ch==='#')fb.px(x+i,y+j,10);else if(ch==='o')fb.px(x+i,y+j,15);else if(ch==='.')fb.px(x+i,y+j,0);}}
+function knob(fb,x,y,v){for(let j=0;j<15;j++)for(let i=0;i<15;i++){const dx=i-7,dy=j-7,d=Math.sqrt(dx*dx+dy*dy);if(d<=7.3)fb.px(x+i,y+j,d>6.3?12:4);}const a=(-135+270*v)*Math.PI/180;for(let r=0;r<=5.5;r+=0.5)fb.px(x+7+Math.sin(a)*r,y+7-Math.cos(a)*r,15);}
+function icon(fb,kind,x,y,it,t){
+ const s=sig(it.ch==null?0:it.ch,t);
+ if(kind==='none'){jack(fb,x,y);fb.line(x+2,y+14,x+14,y+2,0);fb.line(x+1,y+13,x+13,y+1,15);}
+ else if(kind==='cv')jack(fb,x,y);
+ else if(kind==='gate'){const l=s.gate?15:6;fb.line(x,y+11,x+3,y+11,l);fb.line(x+4,y+11,x+4,y+3,l);fb.line(x+4,y+3,x+10,y+3,l);fb.line(x+10,y+3,x+10,y+11,l);fb.line(x+10,y+11,x+14,y+11,l);if(s.gate)fb.fill(x+5,y+4,5,7,6);}
+ else if(kind==='phase'){fb.line(x,y+13,x+13,y+1,9);fb.line(x+14,y+1,x+14,y+13,9);const px=Math.round(s.phase*13);fb.fill(x+px-1,y+13-Math.round(px*12/13)-1,3,3,15);}
+ else if(kind==='quad'){let p1=null,p2=null;for(let i=0;i<15;i++){const a=2*Math.PI*(i/14+s.phase);const y1=y+7-Math.round(5*Math.sin(a)),y2=y+7-Math.round(5*Math.cos(a));if(p2)fb.line(x+i-1,p2,x+i,y2,7);if(p1)fb.line(x+i-1,p1,x+i,y1,15);p1=y1;p2=y2;}}
+ else if(kind==='raw'){const P=[[0,9],[2,6],[4,8],[6,3],[8,5],[10,11],[12,7],[14,4]];for(let i=1;i<P.length;i++)fb.line(x+P[i-1][0],y+P[i-1][1],x+P[i][0],y+P[i][1],15);}
+ else if(kind==='bit'){for(let b=0;b<4;b++){const bx=x+b*4,by=y+6;if(s.bits[3-b])fb.fill(bx,by,3,3,15);else{fb.fill(bx,by,3,3,6);fb.px(bx+1,by+1,0);}}}
+ else if(kind==='knob')knob(fb,x,y,it.v);
+}
+function miniScope(fb,c,x,y,w,h,t){fb.roundStroke(x,y,w,h,1,4);let prev=null;for(let i=1;i<w-1;i++){const tt=t-(w-2-i)*0.06;const cv=CH[c].eng==='OFF'?0:sig(c,tt).cv;const yy=y+Math.floor(h/2)-Math.round(cv*(h/2-2));if(prev!=null)fb.line(x+i-1,prev,x+i,yy,CH[c].eng==='OFF'?6:13);else fb.px(x+i,yy,13);prev=yy;}}
+function sources(c){
+ const e=CH[c].eng,n=c+1;
+ const L=[{kind:'cv',ch:c,name:'CV',sub:'OUT',tag:n+'C'},{kind:'gate',ch:c,name:'GATE',sub:'OUT',tag:n+'G'}];
+ if(e==='LFO')L.push({kind:'phase',ch:c,name:'PHASE',sub:'TAP',tag:n+'P'},{kind:'quad',ch:c,name:'QUAD',sub:'TAP',tag:n+'Q'});
+ if(e==='TURING')L.push({kind:'raw',ch:c,name:'RAW',sub:'TAP',tag:n+'R'},{kind:'bit',ch:c,name:'BIT',sub:'TAP',tag:n+'B'});
+ CH[c].params.forEach((p,i)=>L.push({kind:'knob',ch:c,pi:i,v:p[2],name:p[0],sub:p[1],tag:n+'.'+p[0][0]}));
+ return L;
+}
+class Mock {
+ setState(p){ Object.assign(this.state,p); render(); }
+ state = {cur:1, sel:0, mode:null, hover:0, first:0, srcCh:0, dstCh:2, mods:{'1.0':'1C','2.1':'2B'}, msg:'CH2 FLIP is fed by CH1 CV: its tag "1C" shows in the selected column. Try SHIFT + F1.'};
+ cacheA = {}; cacheB = {};
+ start(){ this.t0 = performance.now(); const loop = () => { this.draw(); this.raf = requestAnimationFrame(loop); }; this.raf = requestAnimationFrame(loop); }
+ items(s){
+  if(s.mode==='src1') return [{kind:'none',name:'NONE',sub:''}].concat(CH.map((c,i)=>({kind:'ch',ch:i,name:'CH'+(i+1),sub:c.eng})));
+  if(s.mode==='src2') return sources(s.srcCh);
+  if(s.mode==='dst') return CH[s.dstCh].params.map((p,i)=>({kind:'knob',ch:s.dstCh,pi:i,v:p[2],name:p[0],sub:p[1]}));
+  return [];
+ }
+ pname(s){ const p=CH[s.cur].params[s.sel]; return p?p[0]:''; }
+ draw(){
+  const t=(performance.now()-this.t0)/1000, s=this.state;
+  const fb=this.fb||(this.fb=new FB(256,64)); fb.clear();
+  this.drawNormal(fb,s,t);
+  if(s.mode){ fb.dim(0.3); this.drawPanel(fb,s,t); }
+  if(this.screenEl) blit(fb,this.screenEl,this.cacheA);
+  if(this.galEl){
+   const g=this.gfb||(this.gfb=new FB(160,15)); g.clear();
+   const K=[['none',0],['cv',0],['gate',1],['phase',0],['quad',0],['raw',1],['bit',1],['knob',0,0],['knob',0,0.5],['knob',0,1]];
+   K.forEach((k,i)=>icon(g,k[0],i*16,0,{ch:k[1],v:k[2]},t));
+   blit(g,this.galEl,this.cacheB);
+  }
+ }
+ drawNormal(fb,s,t){
+  const c=CH[s.cur], now=sig(s.cur,t);
+  fb.text('CH'+(s.cur+1)+'  '+c.eng,2,2,15);
+  const v=(now.cv*(c.eng==='OFF'?0:5));const vs=(v>=0?'+':'-')+Math.abs(v).toFixed(2)+'V';fb.text(vs,253-fb.tw(vs),2,15);
+  fb.line(0,27,255,27,3);
+  let prev=null;
+  for(let x=0;x<256;x++){const cv=c.eng==='OFF'?0:sig(s.cur,t+(x-128)*0.02).cv;const y=27-Math.round(cv*14);
+   if(x<=128){if(prev!=null)fb.line(x-1,prev,x,y,15);}else if(x%2===0)fb.px(x,y,8);prev=y;}
+  for(let y=10;y<45;y++)if(y%2)fb.px(128,y,7);
+  if(c.eng==='OFF'){fb.textC('OFF',128,54,8);return;}
+  for(let i=0;i<5;i++){const x0=i*51+1,p=c.params[i],sel=i===s.sel,l=sel?0:12;
+   if(sel)fb.roundFill(x0,47,50,17,2,15);
+   fb.textC(p[0],x0+25,49,sel?0:8);fb.textC(p[1],x0+25,57,l);
+   const tag=s.mods[s.cur+'.'+i];if(sel&&tag)fb.text(tag,x0+48-fb.tw(tag),48,0);}
+ }
+ drawPanel(fb,s,t){
+  const items=this.items(s), n=items.length;
+  fb.roundFill(5,5,246,54,3,0); fb.roundStroke(5,5,246,54,3,9);
+  let head='';
+  if(s.mode==='src1')head='SOURCE FOR CH'+(s.cur+1)+' '+this.pname(s);
+  if(s.mode==='src2')head='SOURCE FOR CH'+(s.cur+1)+' '+this.pname(s)+' > CH'+(s.srcCh+1);
+  if(s.mode==='dst')head='SEND CH'+(s.cur+1)+' TO CH'+(s.dstCh+1);
+  fb.text(head,10,8,12);
+  if(n){const cnt=(s.hover+1)+'/'+n;fb.text(cnt,246-fb.tw(cnt),8,6);}
+  else{fb.textC('CH'+(s.dstCh+1)+' IS OFF: NO PARAMETERS',128,30,8);return;}
+  const curTag=s.mods[s.cur+'.'+s.sel];
+  fb.clip=[6,13,250,57];
+  for(let i=0;i<n;i++){
+   const tx=9+(i-s.first)*44, ty=14, it=items[i], hov=i===s.hover;
+   if(tx>249||tx+40<6)continue;
+   if(hov)fb.roundFill(tx,ty,40,42,2,3);
+   if(it.kind==='ch')miniScope(fb,it.ch,tx+4,ty+5,32,15,t);else icon(fb,it.kind,tx+13,ty+5,it,t);
+   fb.textC(it.name,tx+20,ty+26,hov?15:8);
+   if(it.sub)fb.textC(it.sub,tx+20,ty+34,hov?9:5);
+   let mark=false;
+   if(s.mode==='src1')mark=it.kind==='none'?!curTag:!!curTag&&curTag[0]===String(it.ch+1);
+   if(s.mode==='src2')mark=curTag===it.tag;
+   if(mark)fb.fill(tx+35,ty+1,3,3,15);
+   if(s.mode==='dst'){const tg=s.mods[s.dstCh+'.'+it.pi];if(tg)fb.text(tg,tx+38-fb.tw(tg),ty+2,12);}
+  }
+  fb.clip=[0,0,256,64];
+  const w=n*3-1,x0=128-Math.floor(w/2);
+  for(let i=0;i<n;i++)fb.px(x0+i*3,57,i===s.hover?15:5);
+ }
+ setCur(i){ this.setState({cur:i, mode:null, msg:'Current channel: CH'+(i+1)+' ('+CH[i].eng+').'}); }
+ openSrc(i){
+  const s=this.state;
+  if(CH[s.cur].eng==='OFF'){ this.setState({mode:null, msg:'CH'+(s.cur+1)+' is OFF: it has no parameters to modulate.'}); return; }
+  const tag=s.mods[s.cur+'.'+i], h=tag?parseInt(tag[0],10):0;
+  this.setState({sel:i, mode:'src1', hover:h, first:Math.max(0,h-4), msg:'SHIFT + F'+(i+1)+': choose a source for CH'+(s.cur+1)+' '+CH[s.cur].params[i][0]+'. Click a channel, or press T1–T8 to jump straight to its sources.'});
+ }
+ pressT(i){
+  const s=this.state;
+  if(s.mode==='src1'||s.mode==='src2'){ this.setState({mode:'src2', srcCh:i, hover:0, first:0, msg:'T'+(i+1)+': CH'+(i+1)+"'s sources. Click one to assign it."}); return; }
+  this.setState({mode:'dst', dstCh:i, hover:0, first:0, msg:'SHIFT + T'+(i+1)+': send CH'+(s.cur+1)+' CV to a parameter of CH'+(i+1)+'. Click a parameter to assign or remove.'});
+ }
+ turn(d){
+  const s=this.state; if(!s.mode)return; const n=this.items(s).length; if(!n)return;
+  const h=Math.max(0,Math.min(n-1,s.hover+d)); let f=s.first; if(h<f)f=h; if(h>f+4)f=h-4;
+  this.setState({hover:h, first:f});
+ }
+ press(){
+  const s=this.state; if(!s.mode)return;
+  const it=this.items(s)[s.hover], key=s.cur+'.'+s.sel, name='CH'+(s.cur+1)+' '+this.pname(s);
+  if(!it){ this.setState({mode:null}); return; }
+  const m=Object.assign({},s.mods);
+  if(s.mode==='src1'){
+   if(it.kind==='none'){ delete m[key]; this.setState({mods:m, mode:null, msg:name+': source removed.'}); }
+   else this.setState({mode:'src2', srcCh:it.ch, hover:0, first:0, msg:'CH'+(it.ch+1)+"'s sources. Click one to assign it to "+name+'.'});
+   return;
+  }
+  if(s.mode==='src2'){ m[key]=it.tag; this.setState({mods:m, mode:null, msg:name+' ← CH'+(it.ch+1)+' '+it.name+', amount +50 %. Its tag "'+it.tag+'" shows in the selected column.'}); return; }
+  const k=s.dstCh+'.'+it.pi, tag=(s.cur+1)+'C', dn='CH'+(s.dstCh+1)+' '+it.name; let msg;
+  if(m[k]===tag){ delete m[k]; msg=dn+': CH'+(s.cur+1)+' CV removed.'; }
+  else { msg=m[k]?dn+': '+m[k]+' replaced by '+tag+'.':dn+' ← CH'+(s.cur+1)+' CV, amount +50 %.'; m[k]=tag; }
+  this.setState({mods:m, mode:null, msg:msg});
+ }
+ wheel = (e) => { this.acc=(this.acc||0)+e.deltaY; if(Math.abs(this.acc)>=30){ this.turn(this.acc>0?1:-1); this.acc=0; } };
+}
+
+const app=new Mock();
+app.screenEl=document.getElementById('screen');
+app.galEl=document.getElementById('gal');
+function buttons(id,list){const el=document.getElementById(id);el.innerHTML='';list.forEach(b=>{const x=document.createElement('button');x.className='b'+(b.on?' on':'');x.innerHTML='<span></span><small></small>';x.children[0].textContent=b.label;x.children[1].textContent=b.sub;x.onclick=b.pick;el.appendChild(x);});}
+function render(){
+ const s=app.state,c=CH[s.cur],inSrc=s.mode==='src1'||s.mode==='src2';
+ document.getElementById('msg').textContent=s.msg;
+ buttons('chs',CH.map((ch,i)=>({label:'CH'+(i+1),sub:ch.eng,on:s.cur===i,pick:()=>app.setCur(i)})));
+ buttons('fs',[0,1,2,3,4].map(i=>({label:'F'+(i+1),sub:c.params[i]?c.params[i][0]:'\u2014',on:inSrc&&s.sel===i,pick:()=>app.openSrc(i)})));
+ document.getElementById('tLabel').textContent=inSrc?'T (jump to)':'SHIFT +';
+ buttons('ts',CH.map((ch,i)=>({label:'T'+(i+1),sub:ch.eng,on:(s.mode==='dst'&&s.dstCh===i)||(s.mode==='src2'&&s.srcCh===i),pick:()=>app.pressT(i)})));
+}
+document.getElementById('turnL').onclick=()=>app.turn(-1);
+document.getElementById('turnR').onclick=()=>app.turn(1);
+document.getElementById('press').onclick=()=>app.press();
+document.getElementById('screenBtn').onclick=()=>app.press();
+document.getElementById('screenBtn').addEventListener('wheel',e=>{e.preventDefault();app.wheel(e);},{passive:false});
+document.getElementById('close').onclick=()=>app.setState({mode:null,msg:app.state.mode?'Closed.':app.state.msg});
+render();app.start();
+</script>
+</body>
+</html>
