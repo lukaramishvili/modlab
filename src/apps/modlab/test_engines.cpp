@@ -1,5 +1,6 @@
 // Desktop test for ModLab engines. Build: g++ -std=c++17 -I<modlab dir> test_engines.cpp
 #include "Engines.h"
+#include "CommandQueue.h"
 #include <cassert>
 #include <cstring>
 #include <cstdio>
@@ -178,6 +179,21 @@ int main() {
             assert(t.cv == predicted[k]);
         }
         printf("Turing locked forecast: exact over 3 s\n");
+    }
+
+    // Command queue: FIFO order, drops when full, keeps working after wrap-around
+    {
+        CommandQueue<4> q;
+        Command c, out;
+        c.kind = Command::StepEngineType;
+        for (int round = 0; round < 3; ++round) {
+            for (int i = 0; i < 4; ++i) { c.channel = uint8_t(i); c.value = int16_t(round); assert(q.push(c)); }
+            c.channel = 9;
+            assert(!q.push(c));                           // full
+            for (int i = 0; i < 4; ++i) { assert(q.pop(out)); assert(out.channel == i && out.value == round); }
+            assert(!q.pop(out));                          // empty
+        }
+        printf("Command queue: FIFO, full and wrap-around ok\n");
     }
 
     printf("all engine tests passed\n");

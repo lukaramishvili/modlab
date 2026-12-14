@@ -19,6 +19,7 @@
 #include "model/Settings.h"   // reuse the sequencer's calibration stored in flash
 
 #include "Engines.h"
+#include "CommandQueue.h"
 
 #include <algorithm>
 #include <cmath>
@@ -38,7 +39,8 @@ static constexpr int InternalClockMs = 125; // fallback clock: 8 Hz (120 BPM 16t
 // shared between the engine task, the UI task and the clock/reset interrupts
 struct SharedState {
     Channel channels[NumChannels];
-    Rng rng;
+    Rng rng;                                // engine task only (and init, before the tasks run)
+    CommandQueue<16> commands;              // UI -> engine, applied at the start of a tick
     volatile uint32_t clockPulses = 0;
     volatile uint32_t resetPulses = 0;
     volatile uint32_t lastExternalClock = 0;
@@ -81,6 +83,8 @@ public:
     void update() {
         uint32_t now = os::ticks();
 
+        applyCommands();
+
         // external clock, or internal 8 Hz (120 BPM 16ths) fallback
         uint32_t pulses = _s.clockPulses;
         int clocks = int(pulses - _seenPulses);
@@ -117,6 +121,21 @@ public:
     }
 
 private:
+    void applyCommands() {
+        Command cmd;
+        while (_s.commands.pop(cmd)) {
+            if (cmd.channel >= NumChannels) continue;
+            auto &ch = _s.channels[cmd.channel];
+            switch (cmd.kind) {
+            case Command::StepEngineType: {
+                int t = clampi(int(ch.type) + cmd.value, 0, int(EngineType::Last) - 1);
+                if (t != int(ch.type)) ch.setType(EngineType(t), _s.rng);
+                break;
+            }
+            }
+        }
+    }
+
     SharedState &_s;
     Dac &_dac;
     GateOutput &_gateOutput;
@@ -176,8 +195,12 @@ private:
 
         int delta = event == Encoder::Right ? 1 : -1;
         if (_encoderHeld) {
-            int t = clampi(int(ch.type) + delta, 0, int(EngineType::Last) - 1);
-            if (t != int(ch.type)) ch.setType(EngineType(t), _s.rng);
+            // applied by the engine task between ticks (see CommandQueue.h)
+            Command cmd;
+            cmd.kind = Command::StepEngineType;
+            cmd.channel = uint8_t(_selected);
+            cmd.value = int16_t(delta);
+            _s.commands.push(cmd);
         } else if (_heldStep >= 0) {
             ch.stepLevel[_heldStep] = uint8_t(clampi(ch.stepLevel[_heldStep] + delta * 5, 0, 100));
         } else {
