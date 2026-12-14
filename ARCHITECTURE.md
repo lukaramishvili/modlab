@@ -285,9 +285,12 @@ Planned direction. Items are ordered roughly by dependency, not by priority.
      the UI keeps showing the base value;
    - CV inputs 1–4 become sources too;
    - the UI shows modulated parameters (e.g. a marker or live bar in their column).
-5. **Tempo-synced LFO** (rate as clock division) and clock-related features.
-6. **Saving state.** Do **not** use flash sector 3 (calibration). Options: a
+5. **Look-ahead slew ("time travel" glide):** clock-synced glides that start
+   early and land exactly on the step, by predicting the source's future
+   values. Design notes: [doc/modlab/lookahead-slew.md](doc/modlab/lookahead-slew.md).
+6. **Tempo-synced LFO** (rate as clock division) and clock-related features.
+7. **Saving state.** Do **not** use flash sector 3 (calibration). Options: a
    file on the SD card (the sequencer's FileManager can be a model), or a
    dedicated spare flash sector with its own version and hash.
-7. Later, separately: possibly port engines as track types into the mebitek
+8. Later, separately: possibly port engines as track types into the mebitek
    sequencer as a plugin-like addition.
