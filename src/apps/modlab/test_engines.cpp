@@ -1,12 +1,70 @@
 // Desktop test for ModLab engines. Build: g++ -std=c++17 -I<modlab dir> test_engines.cpp
 #include "Engines.h"
 #include <cassert>
+#include <cstring>
 #include <cstdio>
 #include <set>
 
 using namespace modlab;
 
+// Golden test: 60 s of 8 varied channels, ticked exactly like EngineTask does
+// (shared Rng, channels in order, 1 ms ticks, clock every 125 ms), with
+// parameter edits and a reset along the way. Every cv and gate goes into a
+// checksum. Refactors must keep it identical. If a change is *meant* to alter
+// outputs, update GoldenChecksum in the same commit and say why.
+static constexpr uint64_t GoldenChecksum = 0xe24cc024524e2b8bull;
+
+static void tickChannel(Channel &ch, int clocks, Rng &rng) {
+    ch.tick(0.001f, clocks, rng);
+}
+
+static uint64_t goldenRun() {
+    Rng rng;
+    Channel chs[NumChannels];
+    for (int i = 0; i < 6; ++i) {                 // every LFO shape
+        chs[i].setType(EngineType::Lfo, rng);
+        chs[i].params[LfoShape] = i;
+        chs[i].params[LfoRate] = 40 + i * 13;
+        chs[i].params[LfoDepth] = 10 + i * 8;
+        chs[i].params[LfoOffset] = -20 + i * 7;
+        chs[i].params[LfoWidth] = 15 + i * 14;
+    }
+    chs[6].setType(EngineType::Turing, rng);      // evolving, divided, quantized
+    chs[6].params[TmProb] = 30;
+    chs[6].params[TmLength] = 11;
+    chs[6].params[TmScale] = ScaleMajor;
+    chs[6].params[TmDiv] = 3;
+    for (int s = 0; s < MaxSteps; ++s) chs[6].stepLevel[s] = uint8_t((s * 37) % 101);
+    chs[7].setType(EngineType::Turing, rng);      // locked, unquantized, full range
+    chs[7].params[TmProb] = 0;
+    chs[7].params[TmLength] = 16;
+    chs[7].params[TmRange] = 50;
+    chs[7].params[TmScale] = ScaleOff;
+
+    uint64_t h = 1469598103934665603ull;          // FNV-1a
+    auto mix = [&h] (uint32_t v) {
+        for (int b = 0; b < 4; ++b) { h ^= (v >> (b * 8)) & 0xff; h *= 1099511628211ull; }
+    };
+    for (int ms = 0; ms < 60000; ++ms) {
+        int clocks = ms % 125 == 0 ? 1 : 0;
+        if (ms == 20000) { chs[0].params[LfoShape] = ShapeSampleHold; chs[7].params[TmScale] = ScaleMinorPent; }
+        if (ms == 30000) for (auto &ch : chs) ch.reset();
+        if (ms == 40000) { chs[6].params[TmLength] = 5; chs[3].params[LfoRate] = 127; }
+        for (auto &ch : chs) {
+            tickChannel(ch, clocks, rng);
+            uint32_t bits; std::memcpy(&bits, &ch.cv, 4);
+            mix(bits);
+            mix(ch.gate ? 1 : 0);
+        }
+    }
+    return h;
+}
+
 int main() {
+    uint64_t golden = goldenRun();
+    printf("golden checksum: 0x%016llx\n", (unsigned long long)golden);
+    assert(golden == GoldenChecksum);
+
     Rng rng;
 
     // LFO: 1 Hz sine, 5V depth -> should hit about +-5V over one second
