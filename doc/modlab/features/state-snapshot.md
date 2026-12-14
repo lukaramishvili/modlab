@@ -1,7 +1,8 @@
 # State snapshots
 
-Status: **implemented** (`Snapshot.h`, `SnapshotJson.h`, hooks in
-`ModLabCore.h` and `ModLabSim.cpp`). Not saved on the module itself yet.
+Status: **implemented** (`Snapshot.h`, `SnapshotJson.h`, `Screen.h`, hooks in
+`ModLabCore.h` and `ModLabSim.cpp`, doc renderer `doc_screens.cpp`). Not
+saved on the module itself yet.
 
 ## 1. Goal
 
@@ -21,14 +22,19 @@ internals, the scope history, the UI selection and the clock phase.
 | `Snapshot.h` | `ModuleSnapshot`: plain data, platform independent |
 | `EngineCommon.h` `StateField`, each engine's `<engine>StateFields[]`, `EngineDesc::stateFields` | names, kinds and offsets of every engine state field, so engine state is saved by name |
 | `SnapshotJson.h` | `writeSnapshotJson()` / `readSnapshotJson()`, no heap. Used by the simulator, the tests and the screenshot generator, not the firmware |
+| `Snapshot.h` `runSnapshot()` | runs a snapshot forward like the engine task (for `"run"`) |
+| `Screen.h` | the screen, drawn from state alone (channel, `UiSnapshot`, history, clock). `UiTask` and the doc renderer both use it |
+| `doc_screens.cpp`, `./doc-screens.sh` | renders `doc/modlab/screens/*.json` to PNGs; `--check` for CI. See [../screens/README.md](../screens/README.md) |
 | `ModLabCore.h` | `captureModule(shared, ui, snap)`, `restoreModule(snap, shared, engine, ui)`, `UiTask::redraw()` |
 | `ModLabSim.cpp` | PAGE (Left Alt) saves `modlab-state-<n>.json` in the current directory and prints it (in the browser it only prints, to the console). `MODLAB_STATE=<file>` loads a snapshot at start |
 
-**Rendering a snapshot** (what the screenshot generator does): build the
-module as `ModLabSim.cpp` does, then `readSnapshotJson` → `restoreModule` →
-`ui.redraw()`, and read the screen (`Simulator::screenshot()` writes a PNG)
-**before** running any more engine ticks. `redraw()` draws the LEDs and the
-screen without reading input or moving the scope history.
+**Rendering a snapshot** (what `doc_screens.cpp` does): `readSnapshotJson`,
+`runSnapshot` if it has `"run"`, then `Screen::draw()` with the selected
+channel, `snap.ui`, its history and `snap.clock` into a 256×64 canvas. No
+drivers, no simulator, no clock reads, so the result is the same on every
+machine. In a running simulator, `restoreModule` then `ui.redraw()` shows a
+snapshot; `redraw()` draws the LEDs and the screen without reading input or
+moving the scope history.
 
 Capture and restore copy all channels at once. Call them between task
 updates, never while the engine task can run (on the module that means
@@ -42,13 +48,15 @@ suspending it first).
   "version": 1,
   "rng": 2654435769,
   "clock": { "period": 0.125, "sinceLast": 0.087 },
-  "ui": { "channel": 1, "param": 4, "heldStep": -1, "encoderHeld": false, "shiftHeld": false },
+  "ui": { "channel": 1, "param": 4, "heldStep": -1, "heldTrack": -1, "encoderHeld": false, "shiftHeld": false },
   "channels": [
     {
       "type": "LFO",
       "params": [0, 60, 50, 0, 50],
       "steps": [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100],
+      "glide": 0,
       "cv": 2.93892622,
+      "rawCv": 2.93892622,
       "gate": true,
       "state": { "phase": 0.1, "sampleHold": 0 },
       "history": [0, 0.0314107, "... 129 samples in all ..."]
@@ -61,6 +69,7 @@ suspending it first).
 
 | Key | Meaning |
 |---|---|
+| `run` | only read, never written: seconds (0–60) to run the module forward after loading, so a hand-written patch shows a live scope. Uses `clock`, or the internal 8 Hz clock when there is none |
 | `format`, `version` | `"modlab-state"`, `1`. `version` is required. A file from a newer version is refused |
 | `rng` | the engine task's xorshift32 state (1 … 2³²−1). Random events after loading follow from it |
 | `clock.period` | seconds between clocks as the engine measures them; `0` = no clock expected. With no external clock the module runs at 0.125 s (8 Hz) |
@@ -68,12 +77,15 @@ suspending it first).
 | `ui.channel` | selected channel 0–7 (T1–T8): the one on screen |
 | `ui.param` | selected parameter 0–4 (F1–F5): highlighted in the bottom row |
 | `ui.heldStep` | a held step button 0–15 shows the **step view** instead of the scope (engines with steps); `-1` = none |
+| `ui.heldTrack` | a held T button 0–7 shows that channel's GLIDE in the header (even when off); `-1` = none |
 | `ui.encoderHeld`, `ui.shiftHeld` | encoder pressed (turning changes the type), SHIFT pressed (×10). Nothing on screen depends on them today |
 | `channels` | up to 8, CH1 first |
 | `channels[].type` | engine name as in `engineTable`: `"OFF"`, `"LFO"`, `"TURING"`. **Required** |
 | `channels[].params` | the 5 raw integer params, F1–F5 order, each in its `ParamInfo` min…max (see `doc/modlab/modes/`) |
 | `channels[].steps` | 16 step levels, 0–100 % |
-| `channels[].cv`, `.gate` | last outputs: volts, gate. The header shows `cv` |
+| `channels[].glide` | GLIDE, −100 … +100 %: < 0 slows rises, > 0 slows falls |
+| `channels[].cv`, `.gate` | last outputs: volts after GLIDE (the header shows it), gate |
+| `channels[].rawCv` | the engine's own output before GLIDE |
 | `channels[].state` | the engine's internal state by field name (from `<engine>StateFields`). OFF has none |
 | `channels[].history` | exactly 129 scope samples in volts: the left half of the scope, oldest (x = 0) first, the last one is "now" (x = 128). One sample per UI frame (20 ms) |
 
@@ -87,21 +99,22 @@ The doc screenshots can come from states written by hand. Reading is
 forgiving where that helps, and strict where a mistake would be silent:
 
 - Missing keys keep defaults. Channels not listed are OFF. A channel's
-  `params` are its engine's defaults, `steps` are 100 %, `cv` 0, `history`
-  flat at its `cv`, and the engine state is freshly initialised with a fixed
+  `params` are its engine's defaults, `steps` are 100 %, `glide` 0, `cv` 0,
+  `rawCv` = `cv`, `history` flat at its `cv`, and the engine state is freshly initialised with a fixed
   seed per channel, so the same file always renders the same. `state` fields
   that are given override the fresh ones. The `ui` defaults are CH1, F1,
   nothing held. `clock` defaults to no clock, and `rng` to the power-on value.
 - Unknown keys are skipped, so a file can carry notes such as `"caption"`.
 - Refused, with a message and a character offset: syntax errors, an unknown
   `type`, a channel without `type`, a param outside its range, a step level
-  outside 0–100, a `history` that is not 129 samples, more than 8 channels,
+  outside 0–100, a `glide` outside ±100, a `history` that is not 129 samples,
+  a `run` outside 0–60, more than 8 channels,
   `clock.sinceLast` outside `[0, period)`, an `rng` of 0.
 
-The smallest useful file:
+The smallest useful file (`run` gives the scope 6 s of trace):
 
 ```json
-{ "version": 1, "ui": { "channel": 1 },
+{ "version": 1, "run": 6, "ui": { "channel": 1 },
   "channels": [ { "type": "LFO" }, { "type": "TURING", "params": [10, 12, 30, 5, 7] } ] }
 ```
 
@@ -114,5 +127,8 @@ that: it runs every engine type, reloads the module from JSON, and ticks it
 next to the original. A renamed or removed field breaks
 older files only softly: an unknown name is skipped and a missing one keeps
 its fresh value.
+
+It also needs a doc screenshot: `./doc-screens.sh` fails until some state in
+`doc/modlab/screens/` shows the new engine on the selected channel.
 
 Changing the meaning of existing keys bumps `SnapshotVersion`.

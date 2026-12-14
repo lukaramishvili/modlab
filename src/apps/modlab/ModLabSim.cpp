@@ -103,6 +103,7 @@ struct ModLabApp {
             std::fprintf(stderr, "modlab: %s: %s at character %d\n", path, error, offset);
             return;
         }
+        if (snap->run > 0.f) runSnapshot(*snap, int(std::lround(snap->run * 1000.f)));
         restoreModule(*snap, state, engine, ui);
         ui.redraw();
         std::printf("modlab: state loaded from %s\n", path);

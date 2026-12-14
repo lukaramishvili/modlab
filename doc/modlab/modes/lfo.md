@@ -5,6 +5,11 @@ Status: **implemented** (`lfoTick` in `src/apps/modlab/engines/Lfo.h`).
 A free-running low-frequency oscillator with 6 shapes, a bipolar output and a
 gate. Not synced to the clock yet (see Plans).
 
+![CH1 LFO at its defaults: 0.36 Hz sine, 5 V depth](../screens/lfo-default.png)
+
+*The default patch. Past on the left, now at the stripe, the expected path
+dotted on the right. RATE (F2) is selected.*
+
 ## Parameters
 
 | Key | Name | Range | Default | Meaning |
@@ -35,6 +40,10 @@ Phase runs from 0 to 1 per cycle. All shapes are bipolar (−1…+1) before DEPT
 | SAW- | top | falling ramp, then jumps up | no |
 | SQUARE | high | high while phase < WIDTH (pulse width) | yes |
 | S&H | — | new random level once per cycle, held. A free-running random stepper | no |
+
+![LFO S&H at 2.2 Hz: a new random level each cycle](../screens/lfo-sample-hold.png)
+
+*S&H: the forecast stays flat, because it can't know the next random level.*
 
 ## Output and gate
 

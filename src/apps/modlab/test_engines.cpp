@@ -342,6 +342,8 @@ int main() {
         a.channels[1].params[LfoShape] = ShapeSampleHold;
         a.channels[2].params[TmRate] = turingRateIndex(1, 3);
         a.channels[5].params[TmProb] = 40;
+        a.channels[5].glide = -35;
+        a.channels[1].glide = 60;
         for (int s = 0; s < MaxSteps; ++s) a.channels[5].stepLevel[s] = uint8_t(s * 6);
         for (int ms = 0; ms < 3337; ++ms) {
             for (int i = 0; i < NumChannels; ++i) {
@@ -355,7 +357,7 @@ int main() {
         a.rng = r.s;
         a.clock.period = 0.125f;
         a.clock.sinceLast = 0.087f;
-        a.ui.channel = 2; a.ui.param = 4; a.ui.heldStep = 3; a.ui.shiftHeld = true;
+        a.ui.channel = 2; a.ui.param = 4; a.ui.heldStep = 3; a.ui.heldTrack = 5; a.ui.shiftHeld = true;
 
         int len = writeSnapshotJson(a, json, sizeof(json));
         assert(len > 0 && len < int(sizeof(json)));
@@ -366,7 +368,8 @@ int main() {
         assert(ok);
         assert(writeSnapshotJson(b, json2, sizeof(json2)) == len);
         assert(std::strcmp(json, json2) == 0);
-        assert(b.ui.channel == 2 && b.ui.param == 4 && b.ui.heldStep == 3 && b.ui.shiftHeld && !b.ui.encoderHeld);
+        assert(b.ui.channel == 2 && b.ui.param == 4 && b.ui.heldStep == 3 && b.ui.heldTrack == 5 && b.ui.shiftHeld && !b.ui.encoderHeld);
+        assert(b.channels[5].glide == -35 && b.channels[1].rawCv == a.channels[1].rawCv);
         assert(b.clock.period == a.clock.period && b.clock.sinceLast == a.clock.sinceLast);
         assert(std::memcmp(a.history, b.history, sizeof(a.history)) == 0);
 
@@ -405,7 +408,7 @@ int main() {
         const Channel &t = s.channels[1];
         assert(t.type == EngineType::Turing && t.params[TmLength] == 4 && t.state.turing.step == 2);
         assert(t.state.turing.reg != 0);                          // freshly seeded
-        assert(t.stepLevel[15] == 100 && t.cv == 1.5f && s.history[1][0] == 1.5f);
+        assert(t.stepLevel[15] == 100 && t.cv == 1.5f && t.rawCv == 1.5f && t.glide == 0 && s.history[1][0] == 1.5f);
         assert(s.channels[2].type == EngineType::Off);
         assert(s.clock.period == 0.f);
 
@@ -421,6 +424,7 @@ int main() {
             "{ \"version\": 1, \"rng\": 0 }",
             "{ \"version\": 1 } trailing",
             "{ \"version\": 1, \"ui\": { \"channel\": 8 } }",
+            "{ \"version\": 1, \"channels\": [ { \"type\": \"LFO\", \"glide\": 101 } ] }",
             "{ \"version\": 1 \"ui\": {} }",                                            // missing comma
         };
         for (const char *j : bad) {
@@ -428,6 +432,21 @@ int main() {
             assert(!readSnapshotJson(j, s, &error));
             assert(error);
         }
+        // "run": the patch runs forward like the engine task, deterministically
+        const char *running = "{ \"version\": 1, \"run\": 3, \"channels\": [ { \"type\": \"LFO\", \"params\": [0, 90, 50, 0, 50] }, { \"type\": \"TURING\" } ] }";
+        static ModuleSnapshot r1, r2;
+        assert(readSnapshotJson(running, r1) && readSnapshotJson(running, r2) && r1.run == 3.f);
+        runSnapshot(r1, 3000);
+        runSnapshot(r2, 3000);
+        assert(std::memcmp(r1.history, r2.history, sizeof(r1.history)) == 0 && r1.rng == r2.rng);
+        assert(r1.clock.period == 0.125f && r1.clock.sinceLast < 0.125f);
+        assert(r1.history[0][ScopeHistoryLen - 1] == r1.channels[0].cv);
+        float lo = 10.f, hi = -10.f;                              // 2.2 Hz sine: the history swings
+        for (int k = 0; k < ScopeHistoryLen; ++k) { lo = std::min(lo, r1.history[0][k]); hi = std::max(hi, r1.history[0][k]); }
+        assert(lo < -4.f && hi > 4.f);
+        assert(r1.channels[1].state.turing.clocked && r1.channels[1].currentStep() >= 0);
+        assert(!readSnapshotJson("{ \"version\": 1, \"run\": -1 }", r1));
+
         printf("Snapshot JSON: defaults for hand-written files, %d malformed inputs refused\n", int(sizeof(bad) / sizeof(bad[0])));
     }
 

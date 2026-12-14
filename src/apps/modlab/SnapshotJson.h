@@ -166,8 +166,8 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len) {
     w.putFloat(snap.clock.sinceLast);
     w.put(" },\n");
     const UiSnapshot &ui = snap.ui;
-    w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s },\n",
-          ui.channel, ui.param, ui.heldStep, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false");
+    w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"heldTrack\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s },\n",
+          ui.channel, ui.param, ui.heldStep, ui.heldTrack, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false");
     w.put("  \"channels\": [\n");
     for (int i = 0; i < NumChannels; ++i) {
         const Channel &ch = snap.channels[i];
@@ -176,8 +176,10 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len) {
         for (int k = 0; k < NumParams; ++k) w.put(k ? ", %d" : "%d", ch.params[k]);
         w.put("],\n      \"steps\": [");
         for (int k = 0; k < MaxSteps; ++k) w.put(k ? ", %d" : "%d", ch.stepLevel[k]);
-        w.put("],\n      \"cv\": ");
+        w.put("],\n      \"glide\": %d,\n      \"cv\": ", ch.glide);
         w.putFloat(ch.cv);
+        w.put(",\n      \"rawCv\": ");
+        w.putFloat(ch.rawCv);
         w.put(",\n      \"gate\": %s,\n      \"state\": {", ch.gate ? "true" : "false");
         for (int f = 0; f < desc.stateFieldCount; ++f) {
             const StateField &field = desc.stateFields[f];
@@ -247,6 +249,7 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history) {
 
     r.p = objectStart;
     bool hasHistory = false;
+    bool hasRawCv = false;
     const EngineDesc &desc = ch.desc();
     first = true;
     r.beginObject();
@@ -270,8 +273,14 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history) {
                 if (!r.integer(level, 0, 100)) return false;
                 ch.stepLevel[k++] = uint8_t(level);
             }
+        } else if (std::strcmp(name, "glide") == 0) {
+            if (!r.integer(ch.glide, -100, 100)) return false;
         } else if (std::strcmp(name, "cv") == 0) {
             if (!r.real(ch.cv)) return false;
+            if (!hasRawCv) ch.rawCv = ch.cv;
+        } else if (std::strcmp(name, "rawCv") == 0) {
+            if (!r.real(ch.rawCv)) return false;
+            hasRawCv = true;
         } else if (std::strcmp(name, "gate") == 0) {
             if (!r.boolean(ch.gate)) return false;
         } else if (std::strcmp(name, "state") == 0) {
@@ -311,7 +320,8 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history) {
 // *error to a message and *errorOffset to the character where it happened.
 // Missing keys keep defaults: channels not listed are OFF, a channel's params
 // are its engine's defaults, step levels 100 %, history flat at its cv, engine
-// state freshly initialised (with a fixed seed). "type" is required per channel.
+// state freshly initialised (with a fixed seed), GLIDE off, rawCv = cv.
+// "type" is required per channel.
 inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char **error = nullptr, int *errorOffset = nullptr) {
     using namespace snapshotjson;
     snap = ModuleSnapshot();
@@ -334,6 +344,8 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                     if (v < 1 || v > 4294967295.0 || v != double(uint32_t(v))) r.fail("rng must be 1..4294967295");
                     else snap.rng = uint32_t(v);
                 }
+            } else if (std::strcmp(name, "run") == 0) {
+                if (r.real(snap.run) && !(snap.run >= 0.f && snap.run <= 60.f)) r.fail("run must be 0..60 seconds");
             } else if (std::strcmp(name, "clock") == 0) {
                 if (r.beginObject()) {
                     while (r.key(f1, name, sizeof(name))) {
@@ -349,6 +361,7 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         if (std::strcmp(name, "channel") == 0) r.integer(ui.channel, 0, NumChannels - 1);
                         else if (std::strcmp(name, "param") == 0) r.integer(ui.param, 0, NumParams - 1);
                         else if (std::strcmp(name, "heldStep") == 0) r.integer(ui.heldStep, -1, MaxSteps - 1);
+                        else if (std::strcmp(name, "heldTrack") == 0) r.integer(ui.heldTrack, -1, NumChannels - 1);
                         else if (std::strcmp(name, "encoderHeld") == 0) r.boolean(ui.encoderHeld);
                         else if (std::strcmp(name, "shiftHeld") == 0) r.boolean(ui.shiftHeld);
                         else r.skip();

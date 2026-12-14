@@ -15,7 +15,6 @@
 
 #include "core/gfx/FrameBuffer.h"
 #include "core/gfx/Canvas.h"
-#include "core/utils/StringBuilder.h"
 
 #include "model/Settings.h"   // reuse the sequencer's calibration stored in flash
 
@@ -23,6 +22,7 @@
 #include "CommandQueue.h"
 #include "ChannelMidi.h"
 #include "Snapshot.h"
+#include "Screen.h"
 
 #include <algorithm>
 #include <cmath>
@@ -36,8 +36,6 @@ static constexpr int KeyShift = 30;
 inline int stepToKey(int step) { return step < 8 ? 8 + step : step - 8; }
 inline int keyToStep(int key) { return key < 8 ? key + 8 : key - 8; }
 
-static constexpr int UiIntervalMs = 20;     // the UI task runs this often
-static constexpr int InternalClockMs = 125; // fallback clock: 8 Hz (120 BPM 16ths)
 
 // shared between the engine task, the UI task and the clock/reset interrupts
 struct SharedState {
@@ -228,12 +226,7 @@ public:
     }
 
     void capture(ModuleSnapshot &snap) const {
-        UiSnapshot &ui = snap.ui;
-        ui.channel = _selected;
-        ui.param = _param;
-        ui.heldStep = _heldStep;
-        ui.encoderHeld = _encoderHeld;
-        ui.shiftHeld = _held[KeyShift];
+        snap.ui = uiState();
         for (int i = 0; i < NumChannels; ++i) {
             for (int k = 0; k < HistoryLen; ++k) snap.history[i][k] = _history[i][(_historyPos + k) % HistoryLen];
         }
@@ -248,6 +241,7 @@ public:
         for (auto &h : _held) h = false;
         _held[KeyShift] = ui.shiftHeld;
         if (_heldStep >= 0) _held[stepToKey(_heldStep)] = true;
+        if (ui.heldTrack >= 0 && ui.heldTrack < NumChannels) _held[KeyTrack0 + ui.heldTrack] = true;
         _historyPos = 0;
         for (int i = 0; i < NumChannels; ++i) {
             for (int k = 0; k < HistoryLen; ++k) _history[i][k] = snap.history[i][k];
@@ -318,115 +312,21 @@ private:
         }
     }
 
-    void draw() {
-        auto &c = _canvas;
-        const auto &ch = _s.channels[_selected];
-
-        c.setBlendMode(BlendMode::Set);
-        c.setColor(Color::None);
-        c.fill();
-        c.setFont(Font::Tiny);
-
-        // header
-        c.setColor(Color::Bright);
-        c.fillRect(0, 0, 256, 10);
-        c.setBlendMode(BlendMode::Sub);
-        FixedStringBuilder<32> title("CH%d  %s", _selected + 1, ch.desc().name);
-        c.drawText(2, 7, title);
-        // GLIDE: shown while set, and while a T button is held (to edit it)
-        if (ch.glide != 0 || heldTrack() >= 0) {
-            FixedStringBuilder<24> glide;
-            if (ch.glide == 0) glide("GLIDE OFF");
-            else glide("GLIDE %s %d%%", ch.glide < 0 ? "RISE" : "FALL", std::abs(ch.glide));
-            c.drawText(100, 7, glide);
-        }
-        FixedStringBuilder<16> volts("%+.2fV", double(ch.cv));
-        c.drawText(256 - 2 - c.textWidth(volts), 7, volts);
-        c.setBlendMode(BlendMode::Set);
-
-        // scope / step view
-        if (_heldStep >= 0 && (ch.desc().flags & HasSteps)) {
-            for (int s = 0; s < ch.stepCount(); ++s) {
-                int h = ch.stepLevel[s] * 28 / 100;
-                c.setColor(s == _heldStep ? Color::Bright : Color::Medium);
-                c.fillRect(4 + s * 15, 42 - h, 12, h);
-            }
-            FixedStringBuilder<24> info("STEP %d  %d%%", _heldStep + 1, ch.stepLevel[_heldStep]);
-            c.setColor(Color::Bright);
-            c.drawText(180, 20, info);
-        } else {
-            drawScope(ch);
-        }
-
-        // parameter row aligned with F1..F5
-        static constexpr int colW = 51;
-        for (int i = 0; i < NumParams; ++i) {
-            int x = i * colW;
-            bool sel = i == _param;
-            if (sel) {
-                c.setColor(Color::Bright);
-                c.fillRect(x, 46, colW - 1, 18);
-                c.setBlendMode(BlendMode::Sub);
-            } else {
-                c.setColor(Color::MediumBright);
-            }
-            const auto &info = ch.paramInfo(i);
-            char value[16];
-            ch.formatParam(i, value, sizeof(value));
-            c.drawTextCentered(x, 47, colW - 1, 8, info.name);
-            c.setColor(Color::Bright);
-            c.drawTextCentered(x, 55, colW - 1, 8, value);
-            c.setBlendMode(BlendMode::Set);
-        }
-
-        _lcd.draw(_frameBufferData);
+    // What the screen depends on besides the channel itself.
+    UiSnapshot uiState() const {
+        UiSnapshot ui;
+        ui.channel = _selected;
+        ui.param = _param;
+        ui.heldStep = _heldStep;
+        ui.heldTrack = heldTrack();
+        ui.encoderHeld = _encoderHeld;
+        ui.shiftHeld = _held[KeyShift];
+        return ui;
     }
 
-    // Past on the left, now in the middle, the forecast on the right.
-    void drawScope(const Channel &ch) {
-        auto &c = _canvas;
-
-        // past: oldest at x = 0, the newest sample (now) at x = NowX
-        for (int x = 0; x <= NowX; ++x) {
-            _scope[x] = _history[_selected][(_historyPos + x) % HistoryLen];
-        }
-
-        // future: one column per UI frame ahead
-        forecast(ch, _s.clockForecast(), UiIntervalMs * 0.001f, &_scope[NowX + 1], ScopeW - NowX - 1);
-
-        // now marker: a dim checkerboard stripe with a solid line through its middle
-        c.setColor(Color::Low);
-        int stripeX = NowX - NowStripeHalf;
-        for (int y = 0; y < ScopeH; ++y) {
-            for (int x = y % 2; x < 2 * NowStripeHalf + 1; x += 2) {
-                c.point(stripeX + x, ScopeTop + y);
-            }
-        }
-        c.hline(0, ScopeMid, ScopeW);
-        c.setColor(Color::Medium);
-        c.vline(NowX, ScopeTop, ScopeH);
-
-        // trace, joined with vertical segments so steps stay visible.
-        // The past is solid; the forecast is dotted: every other pixel along the path.
-        auto yOf = [] (float v) { return ScopeMid - int(std::lround(v * 2.8f)); };  // +-5V -> +-14 px
-        int prevY = yOf(_scope[0]);
-        int dot = 0;
-        for (int x = 0; x < ScopeW; ++x) {
-            int y = yOf(_scope[x]);
-            if (x <= NowX) {
-                int y0 = std::min(y, prevY), y1 = std::max(y, prevY);
-                c.setColor(Color::Bright);
-                c.vline(x, y0, y1 - y0 + 1);
-            } else {
-                c.setColor(Color::MediumBright);
-                int dir = y > prevY ? 1 : -1;
-                for (int py = prevY + (y != prevY ? dir : 0); ; py += dir) {
-                    if (dot++ % 2 == 0) c.point(x, py);
-                    if (py == y) break;
-                }
-            }
-            prevY = y;
-        }
+    void draw() {
+        _screen.draw(_canvas, _s.channels[_selected], uiState(), _history[_selected], _historyPos, _s.clockForecast());
+        _lcd.draw(_frameBufferData);
     }
 
     SharedState &_s;
@@ -434,17 +334,10 @@ private:
     Encoder &_encoder;
     Lcd &_lcd;
 
-    static constexpr int ScopeW = 256;
-    static constexpr int ScopeTop = 11;
-    static constexpr int ScopeH = 34;
-    static constexpr int ScopeMid = 28;
-    static constexpr int NowX = ScopeW / 2;
-    static constexpr int NowStripeHalf = 6;       // stripe = 6 px, the now line, 6 px
-    static constexpr int HistoryLen = NowX + 1;   // samples from x = 0 to now
-    static_assert(HistoryLen == ScopeHistoryLen, "Snapshot.h keeps the scope history");
-    float _history[NumChannels][HistoryLen] = {};
+    static constexpr int HistoryLen = ScopeHistoryLen;
+    float _history[NumChannels][HistoryLen] = {};  // ring buffers, _historyPos = oldest
     int _historyPos = 0;
-    float _scope[ScopeW] = {};                     // the trace being drawn
+    Screen _screen;
 
     int _selected = 0;
     int _param = 0;

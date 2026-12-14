@@ -12,7 +12,8 @@ changes.** It holds the hardware map, design, workarounds and roadmap.
   `CommandQueue.h` UI -> engine commands, `MidiOut.h` MIDI out (pure),
   `ChannelMidi.h` channel -> MIDI source, `ModLabCore.h` engine/UI tasks,
   `ModLab.cpp` hardware entry, `ModLabSim.cpp` simulator entry,
-  `Snapshot.h`/`SnapshotJson.h` whole-module state for doc screenshots.
+  `Snapshot.h`/`SnapshotJson.h` whole-module state, `Screen.h` the screen
+  drawn from state, `doc_screens.cpp` the doc screenshot renderer.
 - Everything else is inherited from mebitek/westlicht. Avoid editing it. If you
   must, add the change to ARCHITECTURE.md §7.
 
@@ -23,6 +24,9 @@ changes.** It holds the hardware map, design, workarounds and roadmap.
 cd src/apps/modlab && g++ -std=c++17 -I. test_engines.cpp -o /tmp/t && /tmp/t
 # MIDI out tests (MidiOut.h)
 cd src/apps/modlab && g++ -std=c++17 -I. test_midi.cpp -o /tmp/tm && /tmp/tm
+
+# doc screenshots: doc/modlab/screens/*.json -> PNGs (commit them); CI runs --check
+./doc-screens.sh
 
 # firmware -> build/stm32/release/src/apps/modlab/UPDATE.DAT
 mkdir -p build/stm32/release && cd build/stm32/release
@@ -66,7 +70,9 @@ publishes the simulator to https://lukaramishvili.github.io/modlab/
 - The web build needs `int main()` without arguments under `__EMSCRIPTEN__`,
   `ALLOW_MEMORY_GROWTH` and `STACK_SIZE=5MB`. Don't "simplify" these away.
 - When a mode's parameters or behaviour change, update its page in
-  `doc/modlab/modes/`.
+  `doc/modlab/modes/`. After any change to what the screen shows, run
+  `./doc-screens.sh` and commit the changed PNGs in the same commit (CI
+  checks). A new mode needs a state in `doc/modlab/screens/`.
 - Every firmware change must build for both `stm32` and `sim`. Add tests to
   `test_engines.cpp` for engine logic.
 

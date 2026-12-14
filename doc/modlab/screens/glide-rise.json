@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "caption": "Holding T2 shows GLIDE; RISE 60 % slews rising steps, falls stay instant",
+  "run": 6,
+  "ui": { "channel": 1, "heldTrack": 1 },
+  "channels": [ { "type": "LFO" }, { "type": "TURING", "params": [10, 8, 50, 5, 7], "glide": -60, "state": { "reg": 46277 } } ]
+}

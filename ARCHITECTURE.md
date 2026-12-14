@@ -111,6 +111,8 @@ Engines.h         engine table (EngineDesc per EngineType), EngineState union, C
 CommandQueue.h    lock-free UI -> engine command queue
 Snapshot.h        ModuleSnapshot: the whole module state as plain data (for doc screenshots)
 SnapshotJson.h    ModuleSnapshot <-> JSON (simulator, tests, screenshot generator; not in the firmware)
+Screen.h          the screen drawn from state alone; used by UiTask and the doc renderer
+doc_screens.cpp   doc screenshot renderer (desktop only, built by ./doc-screens.sh)
 ModLabCore.h      SharedState + EngineTask + UiTask. Uses the driver API only.
 ModLab.cpp        STM32 entry: constructs drivers, RTOS tasks, reads calibration, DAC type.
 ModLabSim.cpp     simulator entry (desktop + browser): constructs sim drivers, steps tasks.
@@ -178,7 +180,8 @@ Engines are **data passed in, not class hierarchies**:
   driver's 64-byte TX buffer never fills and `send()` never blocks the tick.
   RST IN also releases held notes.
 - `UiTask::update()` (every 20 ms): drains button and encoder events, updates
-  LEDs, and draws the screen (header, scope or step view, 5-parameter row).
+  LEDs, and draws the screen (header, scope or step view, 5-parameter row)
+  with `Screen` (`Screen.h`), which depends only on state, not drivers or time.
 - The scope keeps history for **all 8 channels**, so switching channels shows
   the past at once. "Now" is the stripe in the middle: the left half is the
   past, the right half (dimmer) is a **forecast** from `forecast()` in
@@ -195,7 +198,7 @@ engine, on rises (CCW) or falls (CW), timed as a share of one step
 (`EngineDesc::stepClocks` × clock period) so it settles by the next step.
 `Channel::rawCv` keeps the unglided output (MIDI notes use it).
 
-### Snapshots (`Snapshot.h`, `SnapshotJson.h`)
+### Snapshots and doc screenshots (`Snapshot.h`, `SnapshotJson.h`, `Screen.h`)
 
 `ModuleSnapshot` holds the whole module state: each channel (patch, engine
 state, outputs), the RNG, the clock phase, the UI selection and the scope
@@ -205,6 +208,14 @@ without advancing anything. Its JSON form is the input of the doc screenshot
 generator. In the simulator, PAGE (Left Alt) saves one and `MODLAB_STATE=<file>`
 loads one at start. The format and its defaults:
 [doc/modlab/features/state-snapshot.md](doc/modlab/features/state-snapshot.md).
+
+The doc images are generated from states in `doc/modlab/screens/*.json` by
+`./doc-screens.sh` (host compiler only, about a second) and **committed**. CI
+does not render images to commit: it runs `./doc-screens.sh --check`, which
+fails if a committed PNG differs from what the code draws, or if an engine has
+no screenshot. Images keep stable names, so doc links never change; git
+stores an unchanged image only once. See
+[doc/modlab/screens/README.md](doc/modlab/screens/README.md).
 
 ### Concurrency
 
@@ -245,7 +256,8 @@ F10 = toggle a running clock on CLK IN, F11 = pulse RST IN.
 | Firmware | `mkdir -p build/stm32/release && cd build/stm32/release && cmake -DCMAKE_TOOLCHAIN_FILE=./cmake/arm.cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=stm32 ../../.. && make -j modlab` → `src/apps/modlab/UPDATE.DAT` |
 | Browser build | `mkdir -p build/sim/www && cd build/sim/www && emcmake cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../.. && make -j modlab`, then serve `src/apps/modlab/` over HTTP and open `modlab.html` |
 | Desktop simulator | `mkdir -p build/sim/release && cd build/sim/release && cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../.. && make -j modlab && ./src/apps/modlab/modlab`. Needs SDL2 (`brew install sdl2`) and OpenGL 3.2. Run it from the build directory: it loads `./assets` |
-| CI | every push to `master` runs `modlab.yml`: firmware artifact `modlab-UPDATE.DAT`, WebAssembly build, deploy to GitHub Pages |
+| Doc screenshots | `./doc-screens.sh` renders `doc/modlab/screens/*.json` → PNGs; commit them with the change. `--check` only verifies |
+| CI | every push to `master` runs `modlab.yml`: firmware artifact `modlab-UPDATE.DAT`, WebAssembly build, deploy to GitHub Pages, doc screenshot check |
 | Live simulator | https://lukaramishvili.github.io/modlab/ |
 | Flash | `UPDATE.DAT` on a FAT32 SD card, power on holding the encoder, confirm |
 
@@ -272,6 +284,7 @@ Toolchains used and verified:
 | Firmware compiles, `UPDATE.DAT` layout (version tag at 0x400, vectors in app region) | ✅ checked |
 | Runs in a real browser (headless Chrome): screen, keys, encoder, step LEDs | ✅ checked on a local Emscripten 3.1.6 build. The CI build (3.1.74) crashed at start-up until the stack fix in `1c2860d0` |
 | CI (`modlab.yml`) firmware + web + Pages | ✅ green |
+| Doc screenshots: clang and gcc on macOS give byte-identical PNGs | ✅ checked. Ubuntu CI (glibc math) not yet run |
 | **Runs on real hardware** | ❌ **not yet tested** |
 | Desktop simulator window (macOS) | ✅ builds and runs |
 | Desktop simulator MIDI out (macOS) | ✅ a CoreMIDI listener on "ModLab" received TURING notes on ch 2 (balanced on/off) and CC 1 on ch 1 |

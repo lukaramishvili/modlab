@@ -1,7 +1,8 @@
 name: ModLab
 
 # Builds the ModLab firmware (UPDATE.DAT) and the browser simulator,
-# and publishes the simulator to GitHub Pages.
+# publishes the simulator to GitHub Pages, and checks that the doc
+# screenshots match the code.
 # One-time setup: repo Settings > Pages > Source: "GitHub Actions".
 
 on:
@@ -37,6 +38,16 @@ jobs:
       with:
         name: modlab-UPDATE.DAT
         path: build/stm32/release/src/apps/modlab/UPDATE.DAT
+
+  doc-screens:
+    name: Doc screenshots up to date
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    # renders doc/modlab/screens/*.json with the module's drawing code and
+    # fails if a committed PNG differs. Fix: run ./doc-screens.sh, commit the PNGs.
+    - name: Check
+      run: ./doc-screens.sh --check
 
   web:
     name: Browser simulator (WebAssembly)

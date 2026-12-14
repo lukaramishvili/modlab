@@ -58,6 +58,17 @@ with glide is planned as SLEW's `RAND` source.
 - **LEDs:** a track LED is green when its channel is selected and red while
   that channel's gate is high. F1–F5 have no LEDs.
 
+## GLIDE (every mode)
+
+Each channel has a GLIDE setting, −100 % to +100 %, applied after its mode:
+hold its T button and turn. CCW (RISE) slows rising changes, CW (FALL) slows
+falling ones; the other direction stays instant. The glide time is |GLIDE| %
+of one step: RATE × the clock period for TURING, one clock period for the
+other modes. So it settles before the next step at any tempo. The header shows GLIDE while it is set, and while
+the T button is held.
+
+![Holding T2 shows GLIDE; RISE 60 % slews rising steps](../screens/glide-rise.png)
+
 ## OFF
 
 The channel outputs 0 V with its gate low and sends no MIDI. It has no parameters. Use it to
@@ -67,4 +78,5 @@ free an output or to silence a channel without losing its per-step levels.
 
 See `ARCHITECTURE.md` (§8 conventions, §9 roadmap item 3: refactor engines
 into classes before adding the 4th). Every mode needs a page here with the
-same sections as [lfo.md](lfo.md).
+same sections as [lfo.md](lfo.md), and at least one screenshot: a state in
+[../screens/](../screens/README.md) and `./doc-screens.sh`.
