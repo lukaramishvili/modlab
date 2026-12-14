@@ -1,9 +1,10 @@
 name: CI
 
+# Upstream (mebitek) sequencer CI. Its setup steps no longer work on current
+# GitHub runners, so it only runs when started by hand (Actions > CI > Run workflow).
+# ModLab has its own workflow: modlab.yml
 on:
-  push:
-  pull_request:
-    branches: [ "master" ]
+  workflow_dispatch:
 
 jobs:
   stm32:
