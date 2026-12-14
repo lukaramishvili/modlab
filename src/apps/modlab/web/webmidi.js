@@ -22,7 +22,7 @@
         if (!port) return;
         try { if (port.clear) port.clear(); } catch (e) {}
         var later = performance.now() + AFTER_QUEUE_MS;
-        for (var ch = 0; ch < 8; ++ch) {
+        for (var ch = 0; ch < 16; ++ch) {          // a MIDI page can pick any of the 16
             try {
                 port.send([0xb0 | ch, 123, 0]);
                 port.send([0xb0 | ch, 123, 0], later);
@@ -38,7 +38,7 @@
         if (output && output !== next) allNotesOff(output);
         output = next;
         try { localStorage.setItem(STORAGE_KEY, output ? output.id : ''); } catch (e) {}
-        status.textContent = output ? 'sending on channels 1-8' : '';
+        status.textContent = output ? 'sending (channels per MIDI page, SHIFT + T4)' : '';
     }
 
     function fillPorts() {
