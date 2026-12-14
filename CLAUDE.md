@@ -19,6 +19,8 @@ changes.** It holds the hardware map, design, workarounds and roadmap.
 ```
 # engine tests (fast, run after every engine change)
 cd src/apps/modlab && g++ -std=c++17 -I. test_engines.cpp -o /tmp/t && /tmp/t
+# MIDI out tests (MidiOut.h)
+cd src/apps/modlab && g++ -std=c++17 -I. test_midi.cpp -o /tmp/tm && /tmp/tm
 
 # firmware -> build/stm32/release/src/apps/modlab/UPDATE.DAT
 mkdir -p build/stm32/release && cd build/stm32/release

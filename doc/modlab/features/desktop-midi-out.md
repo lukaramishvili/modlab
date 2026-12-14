@@ -1,6 +1,25 @@
 # MIDI out (desktop simulator first, then the module)
 
-Status: **plan, not implemented.**
+Status: **in progress** (branch `midi-out`).
+
+- Done: `MidiOut.h` + `test_midi.cpp` (§7 commit 1), the simulator's virtual
+  "ModLab" output port (commit 2).
+- Waiting for the engine refactor: wiring into `EngineTask` and the entry
+  points (commit 3), then the docs (commit 4). The refactor's `TickOut` is
+  where `stepped`/`fired` come from.
+
+`MidiOut` does not read `Channel`. It takes one `MidiSource` per channel
+(`mode` None/Notes/Cc, `engine` id, `cv`, `stepped`, `fired`), so it does not
+depend on the engine code. The wiring maps each engine's output to a
+`MidiSource` (TURING → Notes, LFO → Cc, OFF → None) and calls `releaseAll()`
+on RST IN.
+
+Queueing as built: note messages (and the start-up All Notes Off) leave in
+order through a 64-entry FIFO, note-offs of a tick before its note-ons; CCs
+are sent only when that FIFO is empty. A note-on is accepted only while the
+FIFO has room for one note-off per channel, so note-offs are never lost. Under
+an overload (for example an audio-rate clock on TURING) note-ons are dropped
+instead.
 
 ## 1. Goal
 

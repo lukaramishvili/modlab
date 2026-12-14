@@ -1,0 +1,228 @@
+// Desktop test for ModLab MIDI out. Build: g++ -std=c++17 -I<modlab dir> test_midi.cpp
+#include "MidiOut.h"
+#include <cassert>
+#include <cstdio>
+#include <vector>
+
+using namespace modlab;
+
+struct Sent { uint32_t ms; MidiMsg m; };
+
+// Runs MidiOut for one ms with the given sources, records what it emits.
+struct Harness {
+    MidiOut out;
+    uint32_t ms = 1000;
+    std::vector<Sent> sent;
+
+    void tick(const MidiSource *src) {
+        out.update(src, MidiChannels, ms);
+        MidiMsg buf[32];
+        int n = out.take(buf, 32);
+        for (int i = 0; i < n; ++i) sent.push_back({ ms, buf[i] });
+        ++ms;
+    }
+    void idle(int count) {
+        MidiSource none[MidiChannels];
+        for (int i = 0; i < count; ++i) tick(none);
+    }
+    void clear() { sent.clear(); }
+};
+
+static int status(const MidiMsg &m) { return m.data[0] & 0xf0; }
+static int chan(const MidiMsg &m) { return m.data[0] & 0x0f; }
+static bool isOn(const MidiMsg &m) { return status(m) == 0x90 && m.data[2] > 0; }
+static bool isOff(const MidiMsg &m) { return status(m) == 0x80 || (status(m) == 0x90 && m.data[2] == 0); }
+
+// Every note-on is followed by exactly one note-off for it before the next
+// note-on on that channel, and nothing is held at the end.
+static void checkNotesBalanced(const std::vector<Sent> &sent, const MidiOut &out) {
+    int held[16];
+    for (auto &h : held) h = -1;
+    for (const auto &s : sent) {
+        int c = chan(s.m);
+        if (isOn(s.m)) { assert(held[c] < 0); held[c] = s.m.data[1]; }
+        else if (isOff(s.m)) { assert(held[c] == s.m.data[1]); held[c] = -1; }
+    }
+    for (int c = 0; c < MidiChannels; ++c) assert(held[c] == out.heldNote(c));
+}
+
+int main() {
+    // voltsToNote: 0 V = C4 = 60, 1 V/oct, clamped
+    assert(voltsToNote(0.f) == 60);
+    assert(voltsToNote(1.f) == 72);
+    assert(voltsToNote(-1.f) == 48);
+    for (int s = -24; s <= 24; ++s) assert(voltsToNote(s / 12.f) == 60 + s);
+    assert(voltsToNote(-20.f) == 0);
+    assert(voltsToNote(20.f) == 127);
+
+    // voltsToCc: -5 V -> 0, 0 V -> 64, +5 V -> 127, clamped
+    assert(voltsToCc(-5.f) == 0);
+    assert(voltsToCc(0.f) == 64);
+    assert(voltsToCc(5.f) == 127);
+    assert(voltsToCc(-9.f) == 0);
+    assert(voltsToCc(9.f) == 127);
+    printf("voltsToNote / voltsToCc ok\n");
+
+    // Start-up: All Notes Off (CC 123) on channels 1-8, exactly once
+    {
+        Harness h;
+        h.idle(100);
+        assert(h.sent.size() == 8);
+        for (int c = 0; c < 8; ++c) {
+            const auto &m = h.sent[c].m;
+            assert(m.data[0] == (0xb0 | c) && m.data[1] == 123 && m.data[2] == 0);
+            assert(h.sent[c].ms == 1000);
+        }
+        printf("start-up All Notes Off ok\n");
+    }
+
+    // TURING on a steady clock: note-on per fired step, off at the next step,
+    // rests (steps that don't fire) only end the previous note
+    {
+        Harness h;
+        h.idle(10);
+        h.clear();
+        MidiSource src[MidiChannels];
+        src[1].mode = MidiSource::Notes;
+        src[1].engine = 2;
+        const bool fires[] = { true, true, false, true, false, false, true, true };
+        int ons = 0, offs = 0, expectedOns = 0;
+        for (int step = 0; step < 64; ++step) {
+            for (int ms = 0; ms < 125; ++ms) {
+                bool stepNow = ms == 0;
+                src[1].stepped = stepNow;
+                src[1].fired = stepNow && fires[step % 8];
+                src[1].cv = (step % 12) / 12.f;
+                if (src[1].fired) ++expectedOns;
+                h.tick(src);
+            }
+        }
+        for (const auto &s : h.sent) {
+            assert(chan(s.m) == 1);
+            if (isOn(s.m)) { ++ons; assert(s.m.data[2] == MidiOut::Velocity); }
+            if (isOff(s.m)) ++offs;
+        }
+        checkNotesBalanced(h.sent, h.out);
+        assert(ons == expectedOns);
+        assert(offs == ons - (h.out.heldNote(1) >= 0 ? 1 : 0));
+        // pitch: step 7 fires at cv 7/12 -> note 67
+        bool found67 = false;
+        for (const auto &s : h.sent) if (isOn(s.m) && s.m.data[1] == 67) found67 = true;
+        assert(found67);
+        printf("TURING notes: %d on, %d off, balanced\n", ons, offs);
+    }
+
+    // Type change, mode change to None (OFF) and releaseAll (RST IN) release a held note
+    {
+        for (int scenario = 0; scenario < 3; ++scenario) {
+            Harness h;
+            h.idle(10);
+            MidiSource src[MidiChannels];
+            src[3].mode = MidiSource::Notes;
+            src[3].engine = 2;
+            src[3].stepped = src[3].fired = true;
+            src[3].cv = 0.f;
+            h.tick(src);
+            src[3].stepped = src[3].fired = false;
+            h.tick(src);
+            assert(h.out.heldNote(3) == 60);
+            h.clear();
+            if (scenario == 0) { src[3].engine = 1; src[3].mode = MidiSource::Cc; }
+            if (scenario == 1) { src[3].engine = 0; src[3].mode = MidiSource::None; }
+            if (scenario == 2) h.out.releaseAll();
+            h.tick(src);
+            assert(h.out.heldNote(3) == -1);
+            assert(!h.sent.empty() && isOff(h.sent[0].m) && chan(h.sent[0].m) == 3 && h.sent[0].m.data[1] == 60);
+        }
+        printf("type change / OFF / reset release held notes\n");
+    }
+
+    // LFO: no CC while the value doesn't change; at most one CC per 20 ms per channel
+    {
+        Harness h;
+        h.idle(10);
+        h.clear();
+        MidiSource src[MidiChannels];
+        src[0].mode = MidiSource::Cc;
+        src[0].engine = 1;
+        src[0].cv = 1.f;
+        for (int ms = 0; ms < 200; ++ms) h.tick(src);
+        assert(h.sent.size() == 1);
+        assert(h.sent[0].m.data[0] == 0xb0 && h.sent[0].m.data[1] == MidiOut::LfoCc && h.sent[0].m.data[2] == voltsToCc(1.f));
+        h.clear();
+
+        // a fast ramp: changes every ms, but sent at most every 20 ms, newest value
+        for (int ms = 0; ms < 1000; ++ms) {
+            src[0].cv = -5.f + (ms % 500) * 0.02f;
+            h.tick(src);
+        }
+        assert(h.sent.size() >= 45 && h.sent.size() <= 51);
+        for (size_t i = 1; i < h.sent.size(); ++i) assert(h.sent[i].ms - h.sent[i - 1].ms >= 20);
+        printf("LFO CC: %zu CCs in 1 s of ramp\n", h.sent.size());
+    }
+
+    // CCs of the 8 channels are staggered, not all on one tick
+    {
+        Harness h;
+        MidiSource src[MidiChannels];
+        for (int c = 0; c < MidiChannels; ++c) { src[c].mode = MidiSource::Cc; src[c].engine = 1; }
+        for (int ms = 0; ms < 2000; ++ms) {
+            for (int c = 0; c < MidiChannels; ++c) src[c].cv = std::sin(ms * 0.01f + c) * 5.f;
+            h.tick(src);
+        }
+        int perTick[2000 + 1000] = {};
+        for (const auto &s : h.sent) if (status(s.m) == 0xb0 && s.m.data[1] == 1) perTick[s.ms - 1000]++;
+        int maxPerTick = 0;
+        for (int i = 100; i < 2000; ++i) maxPerTick = std::max(maxPerTick, perTick[i]);
+        assert(maxPerTick <= 2);
+        printf("8 LFOs: at most %d CC per tick after start-up\n", maxPerTick);
+    }
+
+    // Budget: all 8 channels busy (fast notes + LFOs). After the initial burst,
+    // bytes per window never exceed the refill rate, and no note-off is lost.
+    {
+        Harness h;
+        MidiSource src[MidiChannels];
+        for (int c = 0; c < 4; ++c) { src[c].mode = MidiSource::Notes; src[c].engine = 2; }
+        for (int c = 4; c < 8; ++c) { src[c].mode = MidiSource::Cc; src[c].engine = 1; }
+        const int Ms = 3000;
+        std::vector<int> bytes(Ms, 0);
+        for (int ms = 0; ms < Ms; ++ms) {
+            for (int c = 0; c < 4; ++c) {
+                bool step = ms % (5 + c) == 0;     // a 200 Hz-ish clock storm
+                src[c].stepped = step;
+                src[c].fired = step;
+                src[c].cv = ((ms / 7 + c) % 24) / 12.f;
+            }
+            for (int c = 4; c < 8; ++c) src[c].cv = std::sin(ms * 0.01f + c) * 5.f;
+            size_t before = h.sent.size();
+            h.tick(src);
+            for (size_t i = before; i < h.sent.size(); ++i) bytes[ms] += h.sent[i].m.length;
+        }
+        // any window of W ms carries at most cap + W * rate bytes
+        for (int w : { 1, 10, 100, 1000 }) {
+            for (int s = 0; s + w <= Ms; ++s) {
+                int sum = 0;
+                for (int i = s; i < s + w; ++i) sum += bytes[i];
+                assert(sum <= MidiOut::BudgetCap + w * MidiOut::BytesPerMs);
+            }
+        }
+        // after 1 s the sustained rate is at most 3 bytes/ms
+        int late = 0;
+        for (int i = 1000; i < Ms; ++i) late += bytes[i];
+        assert(late <= (Ms - 1000) * MidiOut::BytesPerMs + MidiOut::BudgetCap);
+
+        // stop and drain: every note-on got its note-off
+        for (auto &s : src) { s.stepped = s.fired = false; }
+        for (int i = 0; i < 1000; ++i) h.tick(src);
+        h.out.releaseAll();
+        h.idle(1000);
+        assert(h.out.queued() == 0);
+        checkNotesBalanced(h.sent, h.out);
+        for (int c = 0; c < MidiChannels; ++c) assert(h.out.heldNote(c) == -1);
+        printf("budget: %d bytes in the last 2 s (limit %d), notes balanced\n", late, (Ms - 1000) * MidiOut::BytesPerMs);
+    }
+
+    printf("all MIDI tests passed\n");
+    return 0;
+}

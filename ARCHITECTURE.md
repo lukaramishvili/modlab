@@ -108,7 +108,9 @@ CommandQueue.h    lock-free UI -> engine command queue
 ModLabCore.h      SharedState + EngineTask + UiTask. Uses the driver API only.
 ModLab.cpp        STM32 entry: constructs drivers, RTOS tasks, reads calibration, DAC type.
 ModLabSim.cpp     simulator entry (desktop + browser): constructs sim drivers, steps tasks.
+MidiOut.h         pure C++: channel outputs -> MIDI messages within a byte budget (not wired yet).
 test_engines.cpp  desktop unit tests, incl. a golden checksum of 60 s of output
+test_midi.cpp     desktop unit tests for MidiOut.h
 CMakeLists.txt    builds `modlab` for PLATFORM=stm32 (UPDATE.DAT) and PLATFORM=sim
 ```
 
@@ -210,6 +212,7 @@ F10 = toggle a running clock on CLK IN, F11 = pulse RST IN.
 | What | How |
 |---|---|
 | Engine unit tests | `cd src/apps/modlab && g++ -std=c++17 -I. test_engines.cpp -o /tmp/t && /tmp/t` |
+| MIDI unit tests | `cd src/apps/modlab && g++ -std=c++17 -I. test_midi.cpp -o /tmp/tm && /tmp/tm` |
 | Firmware | `mkdir -p build/stm32/release && cd build/stm32/release && cmake -DCMAKE_TOOLCHAIN_FILE=./cmake/arm.cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=stm32 ../../.. && make -j modlab` → `src/apps/modlab/UPDATE.DAT` |
 | Browser build | `mkdir -p build/sim/www && cd build/sim/www && emcmake cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../.. && make -j modlab`, then serve `src/apps/modlab/` over HTTP and open `modlab.html` |
 | Desktop simulator | `mkdir -p build/sim/release && cd build/sim/release && cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../.. && make -j modlab && ./src/apps/modlab/modlab`. Needs SDL2 (`brew install sdl2`) and OpenGL 3.2. Run it from the build directory: it loads `./assets` |
