@@ -49,12 +49,17 @@ with glide is planned as SLEW's `RAND` source.
   The middle shows a scope of the selected channel (about 5 s of history), or
   step levels while a step button is held. The bottom row shows the 5
   parameters, with the selected one inverted.
+- **MIDI out:** channel *n* sends on MIDI channel *n*, from the MIDI OUT jack
+  (the desktop simulator: a virtual MIDI port named "ModLab"; the browser
+  build sends nothing). What a mode sends is on its page. At start-up ModLab
+  sends All Notes Off on channels 1–8; changing a channel's mode or RST IN
+  ends its held note.
 - **LEDs:** a track LED is green when its channel is selected and red while
   that channel's gate is high. F1–F5 have no LEDs.
 
 ## OFF
 
-The channel outputs 0 V with its gate low. It has no parameters. Use it to
+The channel outputs 0 V with its gate low and sends no MIDI. It has no parameters. Use it to
 free an output or to silence a channel without losing its per-step levels.
 
 ## Adding a mode

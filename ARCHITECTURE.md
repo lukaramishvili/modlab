@@ -17,7 +17,11 @@ It replaces the sequencer with a small, personal **modulation workstation**:
 - The UI is deliberately **ModLab's own**. It does not reuse the sequencer's
   pages, tracks or ergonomics.
 
-Non-goals for now: sequencing, MIDI, projects/patterns, USB. Adding ModLab
+Channels also send **MIDI** from MIDI OUT (TURING notes, LFO CC 1; the
+desktop simulator sends to a virtual "ModLab" port):
+[doc/modlab/features/desktop-midi-out.md](doc/modlab/features/desktop-midi-out.md).
+
+Non-goals for now: sequencing, MIDI input and clock, projects/patterns, USB. Adding ModLab
 engines as track types inside the sequencer firmware is a possible later,
 separate project (see §9). It is not the current direction.
 
@@ -108,7 +112,8 @@ CommandQueue.h    lock-free UI -> engine command queue
 ModLabCore.h      SharedState + EngineTask + UiTask. Uses the driver API only.
 ModLab.cpp        STM32 entry: constructs drivers, RTOS tasks, reads calibration, DAC type.
 ModLabSim.cpp     simulator entry (desktop + browser): constructs sim drivers, steps tasks.
-MidiOut.h         pure C++: channel outputs -> MIDI messages within a byte budget (not wired yet).
+MidiOut.h         pure C++: per-channel MidiSource -> MIDI messages within a byte budget
+ChannelMidi.h     Channel -> MidiSource (the only place that knows both)
 test_engines.cpp  desktop unit tests, incl. a golden checksum of 60 s of output
 test_midi.cpp     desktop unit tests for MidiOut.h
 CMakeLists.txt    builds `modlab` for PLATFORM=stm32 (UPDATE.DAT) and PLATFORM=sim
@@ -126,13 +131,14 @@ Engines are **data passed in, not class hierarchies**:
   state struct (no initialisers: it lives in a union) and free functions
   `init(state, seed)`, `reset(state)`, `tick(state, TickIn, TickOut)`, `format(param, value)`.
 - `engineTable` in `Engines.h` has one `EngineDesc` per `EngineType`: name,
-  params, flags (`HasSteps`, `UsesClock`), those functions, plus
+  params, flags (`HasSteps`, `UsesClock`, `MidiNotes`), those functions, plus
   `currentStep()`/`stepCount()` for the step LEDs and step view. The UI only
   asks the table; nothing outside an engine's header checks for its type.
 - `TickIn` carries `dt`, raw `clocks`, the **effective params**, step levels,
   an `input` value (for future processors like slew) and `rng`.
   **`rng == nullptr` means a forecast:** random events don't happen.
-  `TickOut` returns `cv` (volts) and `gate`.
+  `TickOut` returns `cv` (volts), `gate`, and the step events `stepped` /
+  `fired` (a step happened / it fired the gate), which MIDI out turns into notes.
 - `Channel` holds the patch data (`type`, `params[5]`, `stepLevel[16]`), the
   `EngineState` union and the last outputs. `setType()` loads default params,
   zeroes the state and calls `init` with one `rng.next()` as the seed.
@@ -163,7 +169,11 @@ Engines are **data passed in, not class hierarchies**:
   params** (today a copy of the base params: the hook for cross-modulation),
   ticks all channels, converts volts with the **stored calibration**
   (`settings.calibration().cvOutput(i).voltsToValue(v)`), and writes the DAC
-  and gates.
+  and gates. Then `sendMidi()`: each channel becomes a `MidiSource`, `MidiOut`
+  decides the messages (notes for `MidiNotes` engines, CC 1 for the others),
+  and they go to the `Midi` driver. `MidiOut` keeps to 3 bytes/ms, so the
+  driver's 64-byte TX buffer never fills and `send()` never blocks the tick.
+  RST IN also releases held notes.
 - `UiTask::update()` (every 20 ms): drains button and encoder events, updates
   LEDs, and draws the screen (header, scope or step view, 5-parameter row).
 - The scope keeps history for **all 8 channels**, so switching channels shows
@@ -245,11 +255,13 @@ Toolchains used and verified:
 | CI (`modlab.yml`) firmware + web + Pages | ✅ green |
 | **Runs on real hardware** | ❌ **not yet tested** |
 | Desktop simulator window (macOS) | ✅ builds and runs |
+| Desktop simulator MIDI out (macOS) | ✅ a CoreMIDI listener on "ModLab" received TURING notes on ch 2 (balanced on/off) and CC 1 on ch 1 |
 
 First hardware run checklist: the screen shows "CH1 LFO" with a moving
 scope. CV1 swings. CV2/Gate 2 step at about 8 Hz with no clock and follow
-CLK IN when patched. Track LEDs blink with the gates. Check the LED colours
-and button mapping first if anything looks off.
+CLK IN when patched. Track LEDs blink with the gates. MIDI OUT plays notes on
+MIDI channel 2 into a synth, and CC 1 on channel 1 follows the LFO. Check the
+LED colours and button mapping first if anything looks off.
 
 ## 7. Changes made to inherited code (and why)
 

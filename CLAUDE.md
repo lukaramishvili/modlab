@@ -9,7 +9,8 @@ changes.** It holds the hardware map, design, workarounds and roadmap.
 
 - Our code: `src/apps/modlab/` only. `engines/<Name>.h` one engine each,
   `Engines.h` the engine table + `Channel`, `EngineCommon.h` shared types,
-  `CommandQueue.h` UI -> engine commands, `ModLabCore.h` engine/UI tasks,
+  `CommandQueue.h` UI -> engine commands, `MidiOut.h` MIDI out (pure),
+  `ChannelMidi.h` channel -> MIDI source, `ModLabCore.h` engine/UI tasks,
   `ModLab.cpp` hardware entry, `ModLabSim.cpp` simulator entry.
 - Everything else is inherited from mebitek/westlicht. Avoid editing it. If you
   must, add the change to ARCHITECTURE.md §7.

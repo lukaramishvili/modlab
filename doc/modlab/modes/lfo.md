@@ -45,6 +45,12 @@ Phase runs from 0 to 1 per cycle. All shapes are bipolar (−1…+1) before DEPT
   sync with the wave, so the LFO doubles as a slow clock or rhythmic gate. For
   SINE at WIDTH 50 %, the gate is high during the positive half of the wave.
 
+## MIDI out
+
+- **CC 1** (mod wheel) on MIDI channel *n*: −5 V → 0, 0 V → 64, +5 V → 127.
+- Sent only when the value changes, at most every 20 ms (50 per second).
+- The gate sends nothing.
+
 ## Clock and reset
 
 - Ignores CLK IN (free-running).

@@ -69,6 +69,19 @@ bits. A locked loop and its levels therefore line up and repeat together.
 LEDs while a TURING channel is selected: **green** = steps within LENGTH whose
 level is above 0, **red** = current step.
 
+## MIDI out
+
+- **Notes** on MIDI channel *n*, velocity 100, one at a time.
+- A step that fires the gate plays a note-on; the note lasts **until the next
+  step** (not the 10 ms gate). A step that doesn't fire ends the previous note,
+  so rests stay rests.
+- Fractional RATEs step between clock pulses, and each step plays its own
+  note. Until the clock period is known, the in-between steps arrive together
+  on the next pulse: they play as **one** note (the last pitch), sent if any
+  of them fired.
+- Pitch: `60 + volts × 12`, 1 V/oct with 0 V = C4 (60). The default RANGE of
+  5.0 V therefore spans five octaves above C4; lower RANGE for a narrower melody.
+
 ## Clock and reset
 
 - Advances on CLK IN rising edges, one step every RATE clocks. With no clock
