@@ -100,11 +100,15 @@ bootloader checks the **version tag** placed at offset 0x400 of the app
 ## 4. ModLab code structure
 
 ```
-Engines.h         pure C++: engines, parameter tables, quantizer.  No hardware, no OS.
+EngineCommon.h    shared by engines: sizes, Rng, ParamInfo, TickIn/TickOut, scales, quantizer
+engines/Lfo.h     one header per engine: params, state struct, init/reset/tick/format
+engines/Turing.h
+Engines.h         engine table (EngineDesc per EngineType), EngineState union, Channel, forecast()
+CommandQueue.h    lock-free UI -> engine command queue
 ModLabCore.h      SharedState + EngineTask + UiTask. Uses the driver API only.
 ModLab.cpp        STM32 entry: constructs drivers, RTOS tasks, reads calibration, DAC type.
 ModLabSim.cpp     simulator entry (desktop + browser): constructs sim drivers, steps tasks.
-test_engines.cpp  desktop unit tests for Engines.h
+test_engines.cpp  desktop unit tests, incl. a golden checksum of 60 s of output
 CMakeLists.txt    builds `modlab` for PLATFORM=stm32 (UPDATE.DAT) and PLATFORM=sim
 ```
 
@@ -112,16 +116,30 @@ The rule that keeps this maintainable: **the layers only depend downward.**
 Engines know nothing about drivers. Core knows drivers but not which platform.
 The entry files are the only platform-specific code.
 
-### Engines (`Engines.h`)
+### Engines (`engines/*.h`, `Engines.h`)
 
-- `Channel` holds one engine: `type`, `params[5]` (plain ints), `stepLevel[16]`,
-  plus runtime state (`phase`, `reg`, `step`, `cv` in volts, `gate`).
-- `Channel::tick(dt, clocks, rng)` runs once per millisecond with the number
-  of clock pulses since the last tick.
-- Parameters are **integers with a min/max/default** (`ParamInfo` tables
-  `lfoParams`, `turingParams`). They are converted to physical units at use
-  (`lfoRateHz()`, ×0.1 V, …) and to text in `formatParam()`. Integers make
-  encoder editing, display and future saving trivial.
+Engines are **data passed in, not class hierarchies**:
+
+- Each engine is a header in `engines/` with its `ParamInfo` table, a plain
+  state struct (no initialisers: it lives in a union) and free functions
+  `init(state, seed)`, `reset(state)`, `tick(state, TickIn, TickOut)`, `format(param, value)`.
+- `engineTable` in `Engines.h` has one `EngineDesc` per `EngineType`: name,
+  params, flags (`HasSteps`, `UsesClock`), those functions, plus
+  `currentStep()`/`stepCount()` for the step LEDs and step view. The UI only
+  asks the table; nothing outside an engine's header checks for its type.
+- `TickIn` carries `dt`, raw `clocks`, the **effective params**, step levels,
+  an `input` value (for future processors like slew) and `rng`.
+  **`rng == nullptr` means a forecast:** random events don't happen.
+  `TickOut` returns `cv` (volts) and `gate`.
+- `Channel` holds the patch data (`type`, `params[5]`, `stepLevel[16]`), the
+  `EngineState` union and the last outputs. `setType()` loads default params,
+  zeroes the state and calls `init` with one `rng.next()` as the seed.
+  `Channel::tick(dt, clocks, rng, effective)` builds the `TickIn`.
+- Parameters are **integers with a min/max/default**. They are converted to
+  physical units at use (`lfoRateHz()`, ×0.1 V, …) and to text by the engine's
+  `format`. Integers make encoder editing, display and future saving trivial.
+- **Adding an engine:** a header in `engines/`, an `EngineType` value, a
+  union member, a table row (a `static_assert` checks the count), and tests.
 - **LFO**: shape (sine/tri/saw±/square/S&H), rate 0.01–20 Hz (exponential),
   depth 0–5 V, offset ±5 V, width (skew / pulse width). Gate = phase < width.
 - **TURING**: a 16-bit shift register. Each step recycles the bit at
@@ -136,9 +154,11 @@ The entry files are the only platform-specific code.
 - `SharedState`: the 8 channels, RNG and clock/reset counters. `init(dio)`
   installs the clock/reset interrupt handlers and sets the default patch
   (CH1 LFO, CH2 TURING).
-- `EngineTask::update()` (every 1 ms): counts new clock pulses. If there has
-  been no external clock for 2 s, it uses an internal 8 Hz clock. It handles
-  reset, ticks all channels, converts volts with the **stored calibration**
+- `EngineTask::update()` (every 1 ms): applies queued UI commands, counts new
+  clock pulses. If there has been no external clock for 2 s, it uses an
+  internal 8 Hz clock. It handles reset, builds each channel's **effective
+  params** (today a copy of the base params: the hook for cross-modulation),
+  ticks all channels, converts volts with the **stored calibration**
   (`settings.calibration().cvOutput(i).voltsToValue(v)`), and writes the DAC
   and gates.
 - `UiTask::update()` (every 20 ms): drains button and encoder events, updates
@@ -163,11 +183,13 @@ only increment `volatile uint32_t` counters, which the engine compares with
 its last-seen values.
 
 UI→engine sharing relies on aligned 32-bit reads and writes being atomic on
-Cortex-M4. A parameter change is a single `int` store, which is safe. **Any
-multi-field change** (e.g. `setType()`, which resets params and state) can be
-observed half-done by the engine for one tick. That is acceptable today. When
-adding cross-modulation or presets, route structural changes through a small
-command queue that the engine applies at the start of its tick.
+Cortex-M4. A parameter or step level change is a single store, which is safe.
+**Any multi-field change goes through `SharedState::commands`**
+(`CommandQueue.h`, lock-free single producer/single consumer), which the
+engine applies at the start of its tick. Today that is the engine type change
+(`StepEngineType`, a ±1 delta), because `setType()` rewrites the params and
+the state union. Presets and cross-mod slot changes will use it too. The
+shared `Rng` is used by the engine task only.
 
 ### Simulator and browser (`ModLabSim.cpp`)
 
@@ -270,8 +292,12 @@ parameters change.
 ## 8. Conventions
 
 - All ModLab code goes in `src/apps/modlab/`, in `namespace modlab`.
-- Engines stay pure: no drivers, no OS, no heap, no exceptions. Every new
-  engine gets tests in `test_engines.cpp`.
+- Engines stay pure: no drivers, no OS, no heap, no exceptions, C++11. One
+  header per engine in `engines/`, plain state struct, free functions, one
+  `engineTable` row. Every new engine gets tests in `test_engines.cpp`.
+- The **golden checksum** in `test_engines.cpp` pins the output of the
+  existing engines. A refactor must keep it. A change meant to alter output
+  updates it in the same commit and says why.
 - Engine math in volts (`float`). Convert to DAC codes only in `EngineTask`,
   through calibration.
 - Parameters are `int` with `ParamInfo{name, min, max, def}`. Names are at
@@ -289,11 +315,11 @@ Planned direction. Items are ordered roughly by dependency, not by priority.
 2. **More modulator types.** Candidates: envelope (AD/ADSR on gate or clock),
    smooth random, slew/lag, clock divider/multiplier, Euclidean or
    probability gates, sample & hold of CV inputs, step sequencer-lite.
-3. **Engine refactor before the 4th type.** Today each engine is a branch in
-   `Channel::tick` / `paramInfo` / `formatParam`. Move each engine into its
-   own descriptor (params, format, tick, reset) with its own state struct in a
-   union inside `Channel`: data passed in, no class hierarchy, no heap. Plan:
-   [doc/modlab/engine-refactor.md](doc/modlab/engine-refactor.md).
+3. ~~**Engine refactor before the 4th type.**~~ Done: engine descriptors,
+   state union, `TickIn`/`TickOut`, command queue, effective params
+   ([doc/modlab/engine-refactor.md](doc/modlab/engine-refactor.md)). Still
+   open from that plan: per-channel RNG (§6 there), and a first new engine to
+   prove the structure.
 4. **Cross-modulation.** Any channel's output becomes a modulation source for
    any parameter of another channel. A suggested design:
    - a small mod matrix of `{sourceChannel, targetChannel, targetParam, amount}` slots;

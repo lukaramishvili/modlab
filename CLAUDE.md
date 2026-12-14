@@ -7,8 +7,10 @@ changes.** It holds the hardware map, design, workarounds and roadmap.
 
 ## Where things are
 
-- Our code: `src/apps/modlab/` only (`Engines.h` pure engines, `ModLabCore.h`
-  engine/UI tasks, `ModLab.cpp` hardware entry, `ModLabSim.cpp` simulator entry).
+- Our code: `src/apps/modlab/` only. `engines/<Name>.h` one engine each,
+  `Engines.h` the engine table + `Channel`, `EngineCommon.h` shared types,
+  `CommandQueue.h` UI -> engine commands, `ModLabCore.h` engine/UI tasks,
+  `ModLab.cpp` hardware entry, `ModLabSim.cpp` simulator entry.
 - Everything else is inherited from mebitek/westlicht. Avoid editing it. If you
   must, add the change to ARCHITECTURE.md §7.
 
@@ -48,7 +50,13 @@ publishes the simulator to https://lukaramishvili.github.io/modlab/
 - Always build the DAC with the hwconfig type (`getDacType()`). There are two
   DAC variants.
 - Never write flash sector 3 (0x0800C000). It holds the user's CV calibration.
-- Engines: no drivers, no OS calls, no heap, no `rand()`. Volts as `float`.
+- Engines: no drivers, no OS calls, no heap, no `rand()`, C++11. Volts as
+  `float`. Data passed in (`TickIn`/`TickOut`), no class hierarchies. New
+  engine = header in `engines/` + `EngineType` + union member + table row + tests.
+- Keep the golden checksum in `test_engines.cpp` unless the change is meant
+  to alter output (then update it and say why in the commit).
+- Multi-field UI -> engine changes (like engine type) go through
+  `SharedState::commands`, never direct from the UI task.
   Params as `int` with `ParamInfo`, names ≤ 6 characters, 5 per page.
 - The web build needs `int main()` without arguments under `__EMSCRIPTEN__`,
   `ALLOW_MEMORY_GROWTH` and `STACK_SIZE=5MB`. Don't "simplify" these away.
@@ -61,4 +69,4 @@ publishes the simulator to https://lukaramishvili.github.io/modlab/
 
 Builds, unit tests pass, runs in the browser, CI green. **Not yet tested on
 the real module.** Next up (see ARCHITECTURE.md §9): first hardware run, more
-modulator types (refactor engines into classes first), then cross-modulation.
+modulator types (the engine refactor is done), then cross-modulation.

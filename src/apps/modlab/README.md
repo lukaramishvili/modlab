@@ -36,7 +36,10 @@ Full reference for each mode, with shapes, scales and patch ideas:
 
 ## Files
 
-- `Engines.h`: LFO, Turing machine, quantizer. Pure C++, no hardware access.
+- `engines/Lfo.h`, `engines/Turing.h`: one engine each (params, state, tick, format).
+- `Engines.h`: the engine table, `Channel` and the scope forecast. Pure C++, no hardware access.
+- `EngineCommon.h`: shared types (`Rng`, `ParamInfo`, `TickIn`/`TickOut`) and the quantizer.
+- `CommandQueue.h`: UI -> engine commands applied between engine ticks.
 - `ModLabCore.h`: engine task + UI (buttons, LEDs, display), shared by both builds.
 - `ModLab.cpp`: module entry point (drivers, RTOS tasks, DAC type, calibration).
 - `ModLabSim.cpp`: simulator entry point (desktop and browser).

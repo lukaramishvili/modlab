@@ -1,6 +1,6 @@
 # LFO mode
 
-Status: **implemented** (`Channel::tickLfo` in `src/apps/modlab/Engines.h`).
+Status: **implemented** (`lfoTick` in `src/apps/modlab/engines/Lfo.h`).
 
 A free-running low-frequency oscillator with 6 shapes, a bipolar output and a
 gate. Not synced to the clock yet (see Plans).

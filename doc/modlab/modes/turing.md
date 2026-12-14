@@ -1,6 +1,6 @@
 # TURING mode
 
-Status: **implemented** (`Channel::stepTuring` in `src/apps/modlab/Engines.h`).
+Status: **implemented** (`turingStep` in `src/apps/modlab/engines/Turing.h`).
 
 A clocked shift-register sequencer in the spirit of the Music Thing Modular
 Turing Machine. It plays a loop of random values that you can lock, let

@@ -1,7 +1,10 @@
 # Engine refactor: one descriptor per engine, data passed in
 
-Status: **plan, not implemented.** Do this before adding a 4th engine type
-(ARCHITECTURE.md §9, item 3).
+Status: **implemented** (steps 1–6 below), December 2026. Differences from
+the plan: the table is `engineTable` with `engineDesc(type)`; descriptors point
+at the engines' `ParamInfo` arrays; `init` takes a seed (`rng.next()`, drawn
+by `Channel::setType`); the queue command is `StepEngineType` with a ±1 delta.
+Step 7 (a first new engine) and the per-channel RNG are still open.
 
 ## 1. Goals
 
