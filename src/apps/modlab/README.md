@@ -61,6 +61,19 @@ Local browser build (Emscripten), then serve the folder and open `modlab.html`:
     make -j modlab
     cd src/apps/modlab && python3 -m http.server
 
+Local desktop simulator (SDL2 and OpenGL; on macOS `brew install sdl2`).
+It is the quickest way to try a change, with no Emscripten needed. Run it
+from the build directory, because it loads `./assets`:
+
+    git submodule update --init --recursive
+    mkdir -p build/sim/release && cd build/sim/release
+    cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../..
+    make -j modlab
+    ./src/apps/modlab/modlab
+
+`-DCMAKE_POLICY_VERSION_MINIMUM=3.5` is needed with CMake 4, which refuses
+the inherited CMakeLists' old minimum versions. Older CMake ignores it.
+
 ## Flash (no programmer needed)
 
 1. Copy `UPDATE.DAT` to the root of a FAT32 SD card and insert it.

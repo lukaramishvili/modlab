@@ -183,7 +183,7 @@ F10 = toggle a running clock on CLK IN, F11 = pulse RST IN.
 | Engine unit tests | `cd src/apps/modlab && g++ -std=c++17 -I. test_engines.cpp -o /tmp/t && /tmp/t` |
 | Firmware | `mkdir -p build/stm32/release && cd build/stm32/release && cmake -DCMAKE_TOOLCHAIN_FILE=./cmake/arm.cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=stm32 ../../.. && make -j modlab` → `src/apps/modlab/UPDATE.DAT` |
 | Browser build | `mkdir -p build/sim/www && cd build/sim/www && emcmake cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../.. && make -j modlab`, then serve `src/apps/modlab/` over HTTP and open `modlab.html` |
-| Desktop simulator | same with plain `cmake` into `build/sim/release`, needs SDL2 and OpenGL 3.2 |
+| Desktop simulator | `mkdir -p build/sim/release && cd build/sim/release && cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../.. && make -j modlab && ./src/apps/modlab/modlab`. Needs SDL2 (`brew install sdl2`) and OpenGL 3.2. Run it from the build directory: it loads `./assets` |
 | CI | every push to `master` runs `modlab.yml`: firmware artifact `modlab-UPDATE.DAT`, WebAssembly build, deploy to GitHub Pages |
 | Live simulator | https://lukaramishvili.github.io/modlab/ |
 | Flash | `UPDATE.DAT` on a FAT32 SD card, power on holding the encoder, confirm |
@@ -198,6 +198,10 @@ Toolchains used and verified:
   `make tools_install` (GCC 6, 2017) should also work but was not tried.
 - **Emscripten**: CI pins **emsdk 3.1.74** (verified green). Ubuntu's packaged
   Emscripten 3.1.6 also works, with the workarounds in §7.
+- **Desktop simulator**: macOS (Apple clang), Homebrew SDL2 2.32, CMake 4.4.
+  CMake 4 refuses the inherited `cmake_minimum_required` versions (< 3.5), so
+  configure with **`-DCMAKE_POLICY_VERSION_MINIMUM=3.5`** rather than editing
+  inherited CMakeLists. Older CMake ignores the flag.
 
 ## 6. Verification status
 
@@ -208,7 +212,7 @@ Toolchains used and verified:
 | Runs in a real browser (headless Chrome): screen, keys, encoder, step LEDs | ✅ checked on a local Emscripten 3.1.6 build. The CI build (3.1.74) crashed at start-up until the stack fix in `1c2860d0` |
 | CI (`modlab.yml`) firmware + web + Pages | ✅ green |
 | **Runs on real hardware** | ❌ **not yet tested** |
-| Desktop simulator window | builds; not run (needs a real GPU or display) |
+| Desktop simulator window (macOS) | ✅ builds and runs |
 
 First hardware run checklist: the screen shows "CH1 LFO" with a moving
 scope. CV1 swings. CV2/Gate 2 step at about 8 Hz with no clock and follow

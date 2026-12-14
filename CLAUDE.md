@@ -27,7 +27,15 @@ make -j modlab
 mkdir -p build/sim/www && cd build/sim/www
 emcmake cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../..
 make -j modlab
+
+# desktop simulator (needs SDL2; run from the build dir, it loads ./assets)
+mkdir -p build/sim/release && cd build/sim/release
+cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../..
+make -j modlab && ./src/apps/modlab/modlab
 ```
+
+The desktop simulator is the fast local loop: no Emscripten needed. CMake 4
+needs `CMAKE_POLICY_VERSION_MINIMUM=3.5` for the inherited CMakeLists.
 
 Submodules: `git submodule update --init --recursive`. Pushing to `master`
 runs `.github/workflows/modlab.yml`, which builds the firmware artifact and
