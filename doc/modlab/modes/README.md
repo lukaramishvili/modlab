@@ -1,0 +1,64 @@
+# ModLab modes
+
+Each of ModLab's 8 channels runs one **mode** (engine). A channel drives
+**CV out n** and **Gate out n**.
+
+| Mode | Status | What it does | Page |
+|---|---|---|---|
+| OFF | implemented | output 0 V, gate low | (below) |
+| LFO | implemented | free-running low-frequency oscillator, 6 shapes | [lfo.md](lfo.md) |
+| TURING | implemented | clocked looping/random shift-register melody, quantized | [turing.md](turing.md) |
+| SLEW | **planned** | clock-synced glide of a CV input or a random source, with look-ahead | [slew.md](slew.md) |
+
+Random voltages today come from the LFO's **S&H** shape (free-running) and
+from the Turing machine with FLIP at 50 % (clocked). A clocked random source
+with glide is planned as SLEW's `RAND` source.
+
+## Common to all modes
+
+**Controls**
+
+| Module | Browser simulator | Action |
+|---|---|---|
+| T1–T8 | Q W E R T Y U I | select a channel |
+| F1–F5 | F1–F5 | select one of the 5 parameters shown at the bottom of the screen |
+| turn encoder | mouse wheel | change the selected parameter |
+| SHIFT + turn | Left Shift + wheel | change it in steps of 10 |
+| hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING |
+| hold S1–S16 + turn | hold A–K / Z–M, comma + wheel | per-step level (TURING only) |
+| CLK IN | F10 (toggles a running clock) | clock for clocked modes |
+| RST IN | F11 | reset all channels |
+
+**Behaviour**
+
+- **Changing mode resets that channel's parameters to the mode's defaults.**
+  Per-step levels are kept.
+- **Nothing is saved yet.** After power-off, channels return to the default
+  patch: CH1 LFO, CH2 TURING, the rest OFF.
+- **Output range:** −5 V to +5 V, hard-clipped. Volts are converted with the
+  module's stored CV calibration (1 V/oct accurate on hardware; default
+  calibration in the simulator).
+- **Clock:** rising edges on CLK IN. If no clock arrives for 2 s, ModLab
+  switches to an **internal clock of 8 Hz** (16th notes at 120 BPM). Only
+  clocked modes use it; the LFO is free-running.
+- **Reset:** a rising edge on RST IN resets every channel's phase, step
+  counter and clock divider (see each mode for details).
+- **Engine rate:** everything is computed every 1 ms. The screen and LEDs
+  update at 50 fps.
+- **Screen:** the header shows the channel, mode and current output voltage.
+  The middle shows a scope of the selected channel (about 5 s of history), or
+  step levels while a step button is held. The bottom row shows the 5
+  parameters, with the selected one inverted.
+- **LEDs:** a track LED is green when its channel is selected and red while
+  that channel's gate is high. F1–F5 have no LEDs.
+
+## OFF
+
+The channel outputs 0 V with its gate low. It has no parameters. Use it to
+free an output or to silence a channel without losing its per-step levels.
+
+## Adding a mode
+
+See `ARCHITECTURE.md` (§8 conventions, §9 roadmap item 3: refactor engines
+into classes before adding the 4th). Every mode needs a page here with the
+same sections as [lfo.md](lfo.md).

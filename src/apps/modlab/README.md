@@ -31,6 +31,9 @@ from an internal 8 Hz clock.
 
 On the module, the CV calibration stored by the sequencer firmware is used.
 
+Full reference for each mode, with shapes, scales and patch ideas:
+[doc/modlab/modes/](../../../doc/modlab/modes/README.md).
+
 ## Files
 
 - `Engines.h`: LFO, Turing machine, quantizer. Pure C++, no hardware access.

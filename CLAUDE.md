@@ -44,6 +44,8 @@ publishes the simulator to https://lukaramishvili.github.io/modlab/
   Params as `int` with `ParamInfo`, names ≤ 6 characters, 5 per page.
 - The web build needs `int main()` without arguments under `__EMSCRIPTEN__`,
   `ALLOW_MEMORY_GROWTH` and `STACK_SIZE=5MB`. Don't "simplify" these away.
+- When a mode's parameters or behaviour change, update its page in
+  `doc/modlab/modes/`.
 - Every firmware change must build for both `stm32` and `sim`. Add tests to
   `test_engines.cpp` for engine logic.
 

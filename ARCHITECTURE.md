@@ -205,7 +205,7 @@ Toolchains used and verified:
 |---|---|
 | Engine unit tests (LFO range, locked Turing loop, quantizer, step levels, divider) | ✅ pass |
 | Firmware compiles, `UPDATE.DAT` layout (version tag at 0x400, vectors in app region) | ✅ checked |
-| Runs in a real browser (headless Chrome): screen, keys, encoder, step LEDs | ✅ checked |
+| Runs in a real browser (headless Chrome): screen, keys, encoder, step LEDs | ✅ checked on a local Emscripten 3.1.6 build. The CI build (3.1.74) crashed at start-up until the stack fix in `1c2860d0` |
 | CI (`modlab.yml`) firmware + web + Pages | ✅ green |
 | **Runs on real hardware** | ❌ **not yet tested** |
 | Desktop simulator window | builds; not run (needs a real GPU or display) |
@@ -252,6 +252,10 @@ Inside ModLab, these are workarounds you might otherwise "clean up" by mistake:
 
 Known upstream issue (not ours): the stock `sequencer` target does not compile
 with GCC 13. It is not needed for ModLab and has not been investigated.
+
+User-facing reference for every mode (parameters, behaviour, patch ideas):
+[doc/modlab/modes/](doc/modlab/modes/README.md). Keep it in sync when
+parameters change.
 
 ## 8. Conventions
 

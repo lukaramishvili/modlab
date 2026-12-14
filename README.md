@@ -47,6 +47,7 @@ another's parameters. Later, maybe tempo-synced LFOs and saved state.
   changes to inherited code, workarounds, roadmap. Start here.
 - [CLAUDE.md](CLAUDE.md): short working guide for AI-assisted development (Claude Code).
 - [src/apps/modlab/README.md](src/apps/modlab/README.md): controls, parameters, build and flash.
+- [doc/modlab/modes/](doc/modlab/modes/README.md): reference for every mode (OFF, LFO, TURING, planned SLEW).
 - [doc/modlab/](doc/modlab/): design notes for planned features (e.g. [look-ahead slew](doc/modlab/lookahead-slew.md)).
 
 ---

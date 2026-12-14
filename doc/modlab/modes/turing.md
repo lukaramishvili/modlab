@@ -1,0 +1,104 @@
+# TURING mode
+
+Status: **implemented** (`Channel::stepTuring` in `src/apps/modlab/Engines.h`).
+
+A clocked shift-register sequencer in the spirit of the Music Thing Modular
+Turing Machine. It plays a loop of random values that you can lock, let
+mutate slowly, or let run fully random. The output is quantized to a scale
+and has a matching gate pattern.
+
+## Parameters
+
+| Key | Name | Range | Default | Meaning |
+|---|---|---|---|---|
+| F1 | FLIP | LOCK (0 %) – 100 % | 10 % | chance per step that the recycled bit is flipped |
+| F2 | LENGTH | 2–16 steps | 8 | loop length |
+| F3 | RANGE | 0.1–5.0 V | 2.0 V | output span: 0 V to RANGE (1 V = 1 octave) |
+| F4 | SCALE | OFF, CHROM, MAJOR, MINOR, PENT, MPENT | MPENT | quantizer |
+| F5 | DIV | /1–/16 | /1 | clock divider: advance every *n* clocks |
+
+Per-step **levels** (0–100 %, in 5 % steps, default 100 %): hold S1–S16 and
+turn the encoder. The screen shows bars for the loop while a step is held.
+
+## How it works
+
+The engine keeps a 16-bit shift register, filled with random bits when the
+mode is selected. On each step (each DIV-th clock):
+
+1. Take the bit at position LENGTH−1, the one about to fall off the loop.
+2. With probability FLIP %, invert it.
+3. Shift the register left and put that bit in at the bottom.
+4. Advance the step counter (0…LENGTH−1).
+5. **Value** = the lowest 8 bits as a number from 0 to 1, × the current step's level, × RANGE.
+6. **Quantize** to SCALE (1 V/oct, 0 V = C), or not at all if SCALE is OFF.
+7. **Gate:** if the new bit is 1, fire a 10 ms trigger.
+
+What FLIP does:
+
+| FLIP | Result |
+|---|---|
+| LOCK (0 %) | the same LENGTH-step loop repeats forever |
+| 1–20 % | the loop mutates slowly: mostly familiar, with occasional changes |
+| 50 % | fully random, no loop |
+| 100 % | every recycled bit flips: a loop of 2×LENGTH steps, its second half inverted |
+
+## Scales
+
+All scales are rooted on C (0 V). Each value goes to the nearest note in the scale.
+
+| Name | Notes |
+|---|---|
+| OFF | not quantized (smooth voltages) |
+| CHROM | all 12 semitones |
+| MAJOR | C D E F G A B |
+| MINOR | C D E♭ F G A♭ B♭ (natural minor) |
+| PENT | C D E G A |
+| MPENT | C E♭ F G B♭ |
+
+Transpose with your VCO's tune or an offset; there is no root setting yet.
+
+## Per-step levels
+
+The level scales the value **before** quantizing. A step at 50 % plays from
+the lower half of the range, so it's a "pitch ceiling" per step, not a
+volume. At 0 % the step always outputs 0 V (C).
+
+Levels belong to step *positions* 1–LENGTH of the loop, not to register
+bits. A locked loop and its levels therefore line up and repeat together.
+
+LEDs while a TURING channel is selected: **green** = steps within LENGTH whose
+level is above 0, **red** = current step.
+
+## Clock and reset
+
+- Advances on CLK IN rising edges, divided by DIV. With no clock for 2 s it
+  uses the internal 8 Hz clock.
+- RST IN resets the step counter and the divider. It does **not** rewind the
+  register, so a locked loop continues from where it is, re-aligned with step 1.
+
+## Known quirks
+
+- After a reset, the first step played uses the level of **S2**, not S1. The
+  counter advances before the value is computed. Fix when the engines are
+  refactored (ARCHITECTURE.md §9.3).
+- The gate is a fixed 10 ms trigger. There is no gate-length setting.
+- Output is always 0 V to RANGE (unipolar). Use your VCO's tuning to shift it.
+
+## Patch ideas
+
+- **Evolving bassline:** FLIP 5 %, LENGTH 8, RANGE 1.0 V, MPENT into a VCO.
+  The gate fires its envelope.
+- **Locked hook:** find a loop you like, then turn FLIP to LOCK and it repeats exactly.
+- **Accent pattern:** RANGE 5 V, SCALE OFF into a VCA or filter for rhythmic
+  random levels. Set some step levels to 0 % for rests in the movement.
+- **Half-time melody:** a second TURING channel at DIV /4 with a longer RANGE
+  for a slow counter-line.
+- **Random gate pattern:** use only the gate output. FLIP sets how stable the rhythm is.
+
+## Plans
+
+- **Look-ahead slew:** the register and pre-rolled random numbers make the
+  Turing machine predictable, so glides can land on the step. See
+  [../lookahead-slew.md](../lookahead-slew.md).
+- **Cross-modulation:** for example an LFO modulating FLIP or RANGE.
+- Possibly a ROOT/transpose setting, gate length, and bipolar output.
