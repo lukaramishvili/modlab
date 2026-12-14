@@ -1,7 +1,7 @@
 # ModLab: minimal custom firmware for the PER|FORMER
 
 ModLab turns the PER|FORMER into 8 simple CV/gate modulation channels.
-Each channel runs one engine: OFF, LFO or TURING. Out of the box, CV/Gate 1 is
+Each channel runs one engine: OFF, LFO, TURING, SLEW or RANDOM. Out of the box, CV/Gate 1 is
 an LFO and CV/Gate 2 is a Turing machine.
 
 It runs on the module and in the browser simulator, from the same code.
@@ -16,7 +16,7 @@ simulator. It has **not been run on real hardware yet**.
 | T1..T8 | Q W E R T Y U I | select channel (CV n / Gate n) |
 | F1..F5 | F1..F5 | select one of the 5 parameters at the bottom of the screen |
 | Turn encoder | mouse wheel | edit the selected parameter (hold SHIFT for x10) |
-| Hold encoder + turn | hold Space + wheel | change engine type: OFF / LFO / TURING |
+| Hold encoder + turn | hold Space + wheel | change engine type: OFF / LFO / TURING / SLEW / RANDOM |
 | Hold S1..S8 / S9..S16 + turn | hold A..K / Z..M,COMMA + wheel | per-step level, 0-100 % (Turing) |
 | SHIFT + T1 | Left Shift + Q | save to the SD card now (it also saves by itself 5 s after an edit; loads at power-on) |
 | SHIFT + T4 | Left Shift + R | open / close the MIDI page: F1 MODE (OFF/NOTE/CC), F2 MIDI channel, F3 CC number (with its standard name), F4 velocity |
@@ -33,6 +33,14 @@ RANGE (0.1-5 V), SCALE (off/chromatic/major/minor/pent/minor pent), RATE (step l
 Gate = 10 ms trigger when the newest bit is 1. With no clock patched it runs
 from an internal 8 Hz clock.
 
+**SLEW** (F1-F5): SOURCE (CV1-4 IN or CH1-8), GLIDE (OFF, /16 .. 1:1 .. x8 clock
+periods), CURVE (LIN/EXP), MODE (STEP: sample every DIV clocks and glide;
+TRACK: follow continuously), DIV (/1-/16). Gate = high while moving.
+
+**RANDOM** (F1-F5): DIV (/1-/16), GLIDE (0-100 % of the step), CURVE
+(LIN/SMOOTH), RANGE (0.1-5 V), POLAR (UNI/BI). Values are rolled in advance,
+so each glide lands exactly on the next step. Gate = 10 ms trigger per step.
+
 **GLIDE** (any engine, hold the channel's T button + turn): smooths the CV
 output. Centre = off. Counter-clockwise = slower rises (falls stay instant),
 clockwise = slower falls (rises stay instant). The amount is the glide time
@@ -47,7 +55,7 @@ Full reference for each mode, with shapes, scales and patch ideas:
 
 ## Files
 
-- `engines/Lfo.h`, `engines/Turing.h`: one engine each (params, state, tick, format).
+- `engines/Lfo.h`, `engines/Turing.h`, `engines/Slew.h`, `engines/Random.h`: one engine each (params, state, tick, format).
 - `Engines.h`: the engine table, `Channel` and the scope forecast. Pure C++, no hardware access.
 - `EngineCommon.h`: shared types (`Rng`, `ParamInfo`, `TickIn`/`TickOut`) and the quantizer.
 - `CommandQueue.h`: UI -> engine commands applied between engine ticks.

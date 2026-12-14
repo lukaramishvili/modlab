@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "caption": "CH3 SLEW samples CH1's LFO every 2 clocks and glides there in one clock: STEP, LIN, 1:1, /2",
+  "run": 6,
+  "panel": { "patch": ["CV3", "GATE3"] },
+  "ui": { "channel": 2, "param": 1 },
+  "channels": [
+    { "type": "LFO", "params": [0, 75, 45, 0, 50] },
+    { "type": "OFF" },
+    { "type": "SLEW", "params": [4, 6, 0, 0, 2] }
+  ]
+}

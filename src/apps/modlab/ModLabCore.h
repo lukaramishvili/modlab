@@ -3,6 +3,7 @@
 // ModLab core: engine + UI, shared by the hardware build (ModLab.cpp)
 // and the simulator / browser build (ModLabSim.cpp).
 
+#include "drivers/Adc.h"
 #include "drivers/ButtonLedMatrix.h"
 #include "drivers/Dac.h"
 #include "drivers/Dio.h"
@@ -41,6 +42,10 @@ struct SharedState {
     volatile uint32_t lastExternalClock = 0;
     volatile bool externalClockSeen = false;
     volatile uint32_t externalPeriod = 0;   // ticks between the last two external clocks
+
+    // what the engines could follow this tick (written by the engine task): the
+    // CV inputs in volts, then the channel outputs; for forecasts and snapshots
+    volatile float sources[NumSources] = {};
 
     // clock timing as the engine sees it (written by the engine task), for forecasts
     volatile uint32_t lastClockTick = 0;
@@ -104,8 +109,8 @@ struct SharedState {
 
 class EngineTask {
 public:
-    EngineTask(SharedState &s, Dac &dac, GateOutput &gateOutput, Midi &midi, const Settings &settings) :
-        _s(s), _dac(dac), _gateOutput(gateOutput), _midi(midi), _settings(settings) {}
+    EngineTask(SharedState &s, Adc &adc, Dac &dac, GateOutput &gateOutput, Midi &midi, const Settings &settings) :
+        _s(s), _adc(adc), _dac(dac), _gateOutput(gateOutput), _midi(midi), _settings(settings) {}
 
     // After a snapshot is loaded: the internal clock continues from the
     // snapshot's clock phase.
@@ -144,11 +149,18 @@ public:
             _midiOut.releaseAll();
         }
 
+        // sources: the CV inputs (as the sequencer reads them: +5 V at 0, -5 V at
+        // full scale), then every channel's output of the previous tick
+        float sources[NumSources];
+        for (int i = 0; i < NumCvInputs; ++i) sources[i] = 5.f - _adc.channel(i) / 6553.5f;
+        for (int i = 0; i < NumChannels; ++i) sources[SourceCh0 + i] = _s.channels[i].cv;
+        for (int i = 0; i < NumSources; ++i) _s.sources[i] = sources[i];
+
         for (int i = 0; i < NumChannels; ++i) {
             auto &ch = _s.channels[i];
             int effective[NumParams];
             effectiveParams(ch, effective);
-            ch.tick(0.001f, clocks, &_s.rng, effective, periodSeconds);
+            ch.tick(0.001f, clocks, &_s.rng, effective, periodSeconds, sources);
             _dac.setValue(i, _settings.calibration().cvOutput(i).voltsToValue(ch.cv));
             _gateOutput.setGate(i, ch.gate);
         }
@@ -210,6 +222,7 @@ private:
     }
 
     SharedState &_s;
+    Adc &_adc;
     Dac &_dac;
     GateOutput &_gateOutput;
     Midi &_midi;
@@ -378,7 +391,9 @@ private:
     }
 
     void draw() {
-        _screen.draw(_canvas, _s.channels[_selected], uiState(), _history[_selected], _historyPos, _s.clockForecast());
+        float sources[NumSources];
+        for (int i = 0; i < NumSources; ++i) sources[i] = _s.sources[i];
+        _screen.draw(_canvas, _s.channels[_selected], uiState(), _history[_selected], _historyPos, _s.clockForecast(), sources);
         _lcd.draw(_frameBufferData);
     }
 
@@ -420,6 +435,7 @@ inline void captureModule(const SharedState &s, const UiTask &ui, ModuleSnapshot
     for (int i = 0; i < NumChannels; ++i) snap.channels[i] = s.channels[i];
     snap.rng = s.rng.s;
     snap.clock = s.clockForecast();
+    for (int i = 0; i < NumCvInputs; ++i) snap.cvIn[i] = s.sources[i];
     ui.capture(snap);
 }
 

@@ -340,8 +340,10 @@ int main() {
         static ModuleSnapshot a, b;
         Rng r;
         for (int i = 0; i < NumChannels; ++i) {
-            a.channels[i].setType(EngineType(i % int(EngineType::Last)), r);
+            a.channels[i].setType(EngineType(i % int(EngineType::Last)), r);   // every type
         }
+        a.channels[5].setType(EngineType::Turing, r);    // (the type the edits below assume)
+        static_assert(int(EngineType::Last) <= NumChannels - 1, "channel 5 can be TURING and every type still appears");
         a.channels[1].params[LfoShape] = ShapeSampleHold;
         a.channels[2].params[TmRate] = turingRateIndex(1, 3);
         a.channels[5].params[TmProb] = 40;
@@ -524,6 +526,130 @@ int main() {
         assert(stateKey(back.channels, NumChannels) == stateKey(snap.channels, NumChannels));
         assert(back.channels[3].state.turing.reg == snap.channels[3].state.turing.reg);
         printf("SD saving: TURING loops kept, edits debounced, saved file %d bytes, loads back\n", n);
+    }
+
+    // SLEW STEP, LIN: samples the source on the clock, glides there in exactly GLIDE x period
+    {
+        Rng r;
+        Channel sl;
+        sl.setType(EngineType::Slew, r);
+        float src[NumSources] = {};
+        src[0] = 2.f;                                     // IN1
+        assert(sl.params[SlGlide] == SlewGlideOne && sl.params[SlMode] == SlewStep);
+        sl.tick(0.001f, 1, &r, nullptr, 0.125f, src);     // the step: target 2 V, glide 125 ms
+        assert(sl.gate);
+        src[0] = -3.f;                                    // between clocks: ignored in STEP
+        for (int ms = 1; ms < 62; ++ms) sl.tick(0.001f, 0, &r, nullptr, 0.125f, src);
+        assert(std::fabs(sl.cv - 1.f) < 0.02f);           // half way at half the glide time
+        for (int ms = 62; ms < 125; ++ms) sl.tick(0.001f, 0, &r, nullptr, 0.125f, src);
+        assert(std::fabs(sl.cv - 2.f) < 1e-5f && !sl.gate);
+        sl.tick(0.001f, 1, &r, nullptr, 0.125f, src);     // next clock samples -3 V
+        assert(sl.state.slew.target == -3.f);
+
+        // GLIDE OFF: a clocked sample & hold
+        sl.params[SlGlide] = 0;
+        src[0] = 1.5f;
+        sl.tick(0.001f, 1, &r, nullptr, 0.125f, src);
+        assert(sl.cv == 1.5f);
+        src[0] = 4.f;
+        sl.tick(0.001f, 0, &r, nullptr, 0.125f, src);
+        assert(sl.cv == 1.5f);
+
+        // DIV 3: a new target on every 3rd clock only
+        sl.params[SlDiv] = 3;
+        sl.reset();
+        int steps = 0;
+        for (int c = 0; c < 9; ++c) {
+            src[0] = float(c % 5) - 2.f;
+            sl.tick(0.001f, 1, &r, nullptr, 0.125f, src);
+            if (sl.stepped) ++steps;
+        }
+        assert(steps == 3);
+
+        // SOURCE CH3: follows another channel's output
+        sl.params[SlSource] = SourceCh0 + 2;
+        sl.params[SlDiv] = 1;
+        src[SourceCh0 + 2] = -1.25f;
+        sl.tick(0.001f, 1, &r, nullptr, 0.125f, src);
+        assert(sl.state.slew.target == -1.25f);
+        char name[16];
+        sl.formatParam(SlSource, name, sizeof(name));
+        assert(std::strcmp(name, "CH3") == 0);
+        printf("SLEW STEP: lands in exactly GLIDE x period, OFF = S&H, DIV, CH sources ok\n");
+    }
+
+    // SLEW TRACK: LIN moves 1 V per glide time; EXP is within 1 %% after the glide time
+    {
+        Rng r;
+        Channel sl;
+        sl.setType(EngineType::Slew, r);
+        sl.params[SlMode] = SlewTrack;
+        float src[NumSources] = {};
+        src[0] = 4.f;
+        int ms = 0;
+        while (sl.cv < 4.f && ms < 2000) { sl.tick(0.001f, 0, &r, nullptr, 0.125f, src); ++ms; }
+        assert(std::abs(ms - 500) <= 1);                  // 4 V at 8 V/s
+        sl.params[SlCurve] = SlewExp;
+        src[0] = 0.f;
+        for (int i = 0; i < 125; ++i) sl.tick(0.001f, 0, &r, nullptr, 0.125f, src);
+        assert(std::fabs(sl.cv) < 0.04f && std::fabs(sl.cv) > 0.f);
+        printf("SLEW TRACK: LIN 1 V per glide time, EXP settles in the glide time\n");
+    }
+
+    // RANDOM: pre-rolled values arrive exactly on the step; the forecast knows them
+    {
+        Rng r;
+        Channel rn;
+        rn.setType(EngineType::Random, r);
+        rn.params[RnGlide] = 100;
+        rn.params[RnCurve] = RandomLin;
+        rn.params[RnPolar] = RandomUni;
+        rn.params[RnRange] = 50;                          // volts = value x 5
+        float maxJump = 0.f, prev = 0.f;
+        for (int ms = 0; ms < 3000; ++ms) {
+            bool clock = ms % 125 == 0;
+            float expected = rn.state.random.next[0] * 5.f;    // the value this step will bring
+            rn.tick(0.001f, clock ? 1 : 0, &r, nullptr, 0.125f);
+            if (clock && ms > 0) assert(std::fabs(rn.cv - expected) < 1e-5f);  // on time
+            if (ms > 1) maxJump = std::max(maxJump, std::fabs(rn.cv - prev));
+            prev = rn.cv;
+        }
+        assert(maxJump < 5.f / 125.f + 1e-4f);           // 100 % glide: never jumps
+        printf("RANDOM: lands on every step, never jumps at GLIDE 100%% (max %.4f V/ms)\n", maxJump);
+
+        // the forecast shows the queued steps exactly
+        float predicted[600];
+        ClockForecast c; c.period = 0.125f; c.sinceLast = ((3000 - 1) % 125) * 0.001f;
+        Channel copy = rn;
+        // 1 ms steps for an exact comparison
+        for (int k = 0; k < 600; ++k) {
+            copy.tick(0.001f, clocksBetween(c, k * 0.001f, (k + 1) * 0.001f), nullptr, nullptr, 0.125f);
+            predicted[k] = copy.cv;
+        }
+        int ms = 3000;
+        int exactFor = 0;
+        for (int k = 0; k < 600; ++k, ++ms) {
+            rn.tick(0.001f, ms % 125 == 0 ? 1 : 0, &r, nullptr, 0.125f);
+            if (rn.cv != predicted[k]) break;
+            ++exactFor;
+        }
+        assert(exactFor >= 3 * 125);                      // at least the next 3 steps, exactly
+        printf("RANDOM: forecast exact for %d ms ahead\n", exactFor);
+
+        // GLIDE 0: stepped, constant between steps; BI stays within +-RANGE
+        rn.params[RnGlide] = 0;
+        rn.params[RnPolar] = RandomBi;
+        rn.params[RnRange] = 20;
+        float held = 0.f, lo = 10.f, hi = -10.f;
+        for (int k = 0; k < 20000; ++k) {
+            bool clock = k % 125 == 0;
+            rn.tick(0.001f, clock ? 1 : 0, &r, nullptr, 0.125f);
+            if (clock) held = rn.cv;
+            assert(rn.cv == held);
+            lo = std::min(lo, rn.cv); hi = std::max(hi, rn.cv);
+        }
+        assert(lo >= -2.f && hi <= 2.f && lo < -1.5f && hi > 1.5f);
+        printf("RANDOM: GLIDE 0 is stepped, BI 2.0 V spans %.2f..%.2f V\n", lo, hi);
     }
 
     printf("all engine tests passed\n");

@@ -10,8 +10,9 @@ ModLab is a custom firmware for the **Westlicht PER|FORMER** eurorack module.
 It replaces the sequencer with a small, personal **modulation workstation**:
 
 - 8 output channels. Channel *n* drives CV out *n* and Gate out *n*.
-- Each channel runs one **engine** (a modulator type). Today there are three:
-  OFF, LFO and TURING (Turing machine).
+- Each channel runs one **engine** (a modulator type): OFF, LFO, TURING
+  (Turing machine), SLEW (glides towards a CV input or another channel) and
+  RANDOM (clocked random with on-time glides).
 - Each engine has exactly **5 parameters**, shown along the bottom of the
   screen above F1–F5 and edited with the encoder.
 - The UI is deliberately **ModLab's own**. It does not reuse the sequencer's
@@ -69,7 +70,7 @@ every change in §7.
   The factory hwconfig says which one is fitted; `ModLab.cpp:getDacType()` reads it.
   The wrong variant gives wrong voltages.
 - Gates: 8 outputs via a shift register (`GateOutput`).
-- Inputs: CLK IN and RST IN (interrupt handlers via `Dio`), 4 CV ins (ADC, unused so far), MIDI, USB host, SD card.
+- Inputs: CLK IN and RST IN (interrupt handlers via `Dio`), 4 CV ins (ADC: SLEW sources, read as `5 − adc / 6553.5` volts like the sequencer), MIDI, USB host, SD card.
 - **Button indices** (`ButtonLedMatrix` events; index = col × 8 + row):
 
 | Index | Buttons |
@@ -147,7 +148,11 @@ Engines are **data passed in, not class hierarchies**:
   `currentStep()`/`stepCount()` for the step LEDs and step view. The UI only
   asks the table; nothing outside an engine's header checks for its type.
 - `TickIn` carries `dt`, raw `clocks`, the **effective params**, step levels,
-  an `input` value (for future processors like slew) and `rng`.
+  the **sources** and `rng`. Sources are `NumSources` volts: CV1–CV4 IN, then
+  CH1–CH8 outputs **of the previous tick** (so channel order doesn't matter
+  and a channel can't feed back within a tick). `EngineTask` builds them each
+  tick and publishes them in `SharedState::sources` for the scope forecast,
+  which holds them where they are.
   **`rng == nullptr` means a forecast:** random events don't happen.
   `TickOut` returns `cv` (volts), `gate`, and the step events `stepped` /
   `fired` (a step happened / it fired the gate), which MIDI out turns into notes.
@@ -169,6 +174,13 @@ Engines are **data passed in, not class hierarchies**:
   1 V/oct, 12-bit scale masks). Gate = 10 ms trigger when the new bit is 1.
   RATE is the step length in clocks (1/4 … 16/1); fractions place steps
   between pulses using the measured clock period (`TickIn::clockPeriod`).
+- **SLEW**: follows a source. STEP samples it every DIV clocks and glides
+  there in GLIDE × clock period (LIN exact, EXP within 1 %); TRACK follows
+  continuously (LIN 1 V per glide time, EXP a lag). Reactive: no look-ahead yet.
+- **RANDOM**: values rolled in advance (a queue of 4), so each glide starts
+  early and **lands on the next step** (the first look-ahead glide, see
+  `doc/modlab/lookahead-slew.md`). A forecast (no `rng`) reads the same
+  queue, so the scope's dotted path is exact for the queued steps.
 - `Rng` is xorshift32. Engines must never call `rand()` or allocate memory.
 
 ### Core (`ModLabCore.h`)
@@ -291,7 +303,7 @@ Toolchains used and verified:
 
 | Check | Status |
 |---|---|
-| Engine unit tests (golden checksum, LFO range, locked Turing loop, quantizer, step levels, RATE, forecast, command queue, snapshot JSON) | ✅ pass |
+| Engine unit tests (golden checksum, LFO range, locked Turing loop, quantizer, step levels, RATE, forecast, command queue, snapshot JSON, SLEW timing, RANDOM on-time arrival and forecast) | ✅ pass |
 | Firmware compiles, `UPDATE.DAT` layout (version tag at 0x400, vectors in app region) | ✅ checked |
 | Runs in a real browser (headless Chrome): screen, keys, encoder, step LEDs | ✅ checked on a local Emscripten 3.1.6 build. The CI build (3.1.74) crashed at start-up until the stack fix in `1c2860d0` |
 | CI (`modlab.yml`) firmware + web + Pages | ✅ green |
@@ -377,9 +389,10 @@ parameters change.
 Planned direction. Items are ordered roughly by dependency, not by priority.
 
 1. **First hardware run** with the checklist in §6. Fix whatever it reveals.
-2. **More modulator types.** Candidates: envelope (AD/ADSR on gate or clock),
-   smooth random, slew/lag, clock divider/multiplier, Euclidean or
-   probability gates, sample & hold of CV inputs, step sequencer-lite.
+2. **More modulator types.** Done: SLEW (slew/lag, clocked S&H of CV inputs
+   and channels) and RANDOM (smooth random, on-time glides). Candidates:
+   envelope (AD/ADSR on gate or clock), clock divider/multiplier, Euclidean
+   or probability gates, step sequencer-lite.
 3. ~~**Engine refactor before the 4th type.**~~ Done: engine descriptors,
    state union, `TickIn`/`TickOut`, command queue, effective params
    ([doc/modlab/engine-refactor.md](doc/modlab/engine-refactor.md)). Still

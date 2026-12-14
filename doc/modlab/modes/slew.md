@@ -1,51 +1,87 @@
-# SLEW mode (planned)
+# SLEW mode
 
-Status: **planned, not implemented.** This page records the current proposal.
-The deeper design for predictive ("time travel") glides is in
-[../lookahead-slew.md](../lookahead-slew.md). Points still undecided are marked **OPEN**.
+Status: **implemented** (`slewTick` in `src/apps/modlab/engines/Slew.h`).
+Look-ahead for SLEW (gliding *before* the step so it lands on time) is not
+built yet; see Plans. RANDOM already lands on time ([random.md](random.md)).
 
-## Idea
+Glides toward a source voltage: one of the CV inputs, or another channel's
+output. The glide time is **clock-synced**: GLIDE × the clock period. So a
+glide set to 1:1 always takes one clock, at any tempo.
 
-A separate mode that glides toward a source value with a **clock-synced
-glide time** (glide = slew; time-based, so every glide takes the set time
-whatever the jump). Its sources are the CV inputs or a built-in random
-generator. With look-ahead it can land each glide **on the step** instead of
-arriving late.
+![CH3 SLEW follows CH2's Turing melody: portamento](../screens/slew-portamento.png)
 
-## Proposed parameters (v1)
+*CH3 follows CH2's Turing melody with TRACK, EXP, 1:1: portamento. The
+forecast is flat because it assumes the source stays where it is.*
 
-| Key | Name | Range | Meaning |
-|---|---|---|---|
-| F1 | SOURCE | CV1–CV4, RAND | what to follow |
-| F2 | GLIDE | OFF, ×8, ×4, ×3, ×2, 1:1, ÷2, ÷3, ÷4, ÷8, ÷16 | glide time = clock period × ratio; OFF = jump (clocked sample & hold) |
-| F3 | CURVE | LIN, EXP | linear = constant-time ramp; exponential = analog-style |
-| F4 | RANGE | 0.1–5.0 V | RAND only: span of the random values |
-| F5 | DIV | /1–/16 | a new value every *n* clocks |
+## Parameters
 
-## Behaviour
+| Key | Name | Range | Default | Meaning |
+|---|---|---|---|---|
+| F1 | SOURCE | IN1–IN4, CH1–CH8 | IN1 | what to follow: CV1–CV4 IN, or a channel's output |
+| F2 | GLIDE | OFF, /16, /8, /4, /3, /2, 1:1, x2, x3, x4, x8 | 1:1 | glide time = clock period × this (/2 = half a clock, x4 = four clocks) |
+| F3 | CURVE | LIN, EXP | LIN | linear, or analog-style exponential |
+| F4 | MODE | STEP, TRACK | STEP | sample on the clock, or follow continuously |
+| F5 | DIV | /1–/16 | /1 | STEP: a new target every DIV clocks |
 
-- **Each step** (a clock after DIV), the mode takes a new target. With a CV
-  source it samples the input; with RAND it takes the next value from a
-  queue generated **in advance**.
-- **RAND:** the next value is already known, so the glide starts early and
-  **arrives exactly on the next step**.
-- **CV inputs:** the next value is unknown, so v1 glides from the step start
-  (arriving late by the glide time). Look-ahead assumes the input loops and
-  predicts from one loop ago.
-- **GLIDE** is read whenever a glide is planned, so turning it live changes upcoming glides.
-- **Gate (proposal):** high while gliding, low once the target is reached.
+Until a clock has been measured, the clock period is taken as 0.125 s (the
+internal 8 Hz clock).
 
-## Use cases
+## How it works
 
-- **Synced wander:** RAND, 1:1, into a filter. Always moving, reaching each value on the beat.
-- **Acid-style slides from an external sequencer:** CV1 = pitch, GLIDE ×8, for tempo-relative portamento.
-- **Bar-length drift:** RAND, ÷8, small RANGE, into panning or reverb mix.
-- **Clocked S&H:** CV1 with GLIDE OFF samples any CV on the clock.
+**STEP** (clocked): every DIV clocks the source is sampled, and the output
+glides from where it is to that value.
 
-## OPEN
+- LIN takes **exactly** the glide time, however big the jump.
+- EXP moves fast first and slows down, like an RC circuit; it is within 1 %
+  of the target after the glide time.
+- GLIDE OFF: the output jumps. That is a **clocked sample & hold** of any CV.
+- Changes of the source between steps are ignored.
 
-- Glides longer than a step: aim at the far value, or pass through every value? ([../lookahead-slew.md](../lookahead-slew.md) §6)
-- Whether internal channels (LFO, TURING) become sources too. They are fully
-  predictable, so they are the best look-ahead sources.
-- Later options considered: TRACK mode (continuous slew limiter), DIR (rise or
-  fall only), per-step glide times on S1–S16.
+**TRACK** (continuous): the output follows the source all the time, a classic
+slew limiter. DIV is not used.
+
+- LIN moves at most **1 V per glide time**. One octave (1 V) takes the glide
+  time, two octaves twice as long: constant-rate portamento.
+- EXP is a lag: within 1 % of a jump after the glide time.
+- GLIDE OFF: the output equals the source.
+
+**Gate:** high while the output is still moving towards its target, low once
+it's there. In STEP mode with LIN, that is exactly the glide time after each
+step.
+
+**Sources:** CV1–CV4 IN are read every millisecond, as volts (−5 to +5 V). A
+channel source (CH1–CH8) is that channel's CV output, including its GLIDE, as
+of the previous millisecond. A channel that follows itself just holds.
+
+## MIDI out
+
+A CC following the output (like the LFO), on the channel's MIDI page.
+
+## Clock and reset
+
+STEP counts clocks for DIV (CLK IN, or the internal 8 Hz clock). RST IN
+restarts the count, so the next clock is a step. TRACK ignores clock and reset.
+
+## Patch ideas
+
+- **Portamento for a Turing melody:** CH2 TURING, CH3 SLEW with SOURCE CH2,
+  TRACK, LIN, GLIDE /4. Patch CV3 to the VCO instead of CV2.
+- **Clocked S&H:** SOURCE IN1, GLIDE OFF, STEP. Samples any CV on the clock.
+- **Sampled and smoothed LFO:** SOURCE CH1 (an LFO), STEP, LIN, 1:1, /2. A
+  stepped copy of the wave whose corners are ramps.
+- **Acid-style slides from an external sequencer:** pitch into CV1 IN,
+  SOURCE IN1, TRACK, EXP, GLIDE /4.
+
+![CH3 SLEW samples CH1's LFO every 2 clocks and glides there in one clock](../screens/slew-sampled-lfo.png)
+
+*STEP, LIN, 1:1, /2 on CH1's LFO: every second clock a new sample, reached in one clock.*
+
+## Plans
+
+- **Look-ahead** for channel sources: LFO and TURING are predictable, so the
+  glide could start early and land on the step, as RANDOM does. Design:
+  [../lookahead-slew.md](../lookahead-slew.md).
+- CV inputs: predict from one loop ago (assume the input loops).
+- Glides longer than a step: aim at the far value, or pass through every value
+  ([../lookahead-slew.md](../lookahead-slew.md) §6).
+- DIR (rise or fall only), per-step glide times on S1–S16.

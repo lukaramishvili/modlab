@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "caption": "CH4 RANDOM: holds, then a short LIN glide lands on each step (GLIDE 30 %, /2), 0..5 V",
+  "run": 6,
+  "panel": { "patch": ["CV4", "GATE4"] },
+  "ui": { "channel": 3, "param": 1 },
+  "channels": [ { "type": "LFO" }, { "type": "TURING" }, { "type": "OFF" },
+    { "type": "RANDOM", "params": [2, 30, 0, 50, 0] } ]
+}

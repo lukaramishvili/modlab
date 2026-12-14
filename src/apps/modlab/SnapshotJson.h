@@ -162,6 +162,12 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
     snapshotjson::Writer w = { buf, len, 0 };
     w.put("{\n  \"format\": \"modlab-state\",\n  \"version\": %d,\n", SnapshotVersion);
     w.put("  \"rng\": %u,\n", unsigned(snap.rng));
+    w.put("  \"cvIn\": [");
+    for (int i = 0; i < NumCvInputs; ++i) {
+        if (i) w.put(", ");
+        w.putFloat(snap.cvIn[i]);
+    }
+    w.put("],\n");
     w.put("  \"clock\": { \"period\": ");
     w.putFloat(snap.clock.period);
     w.put(", \"sinceLast\": ");
@@ -415,6 +421,15 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                 if (r.string(format, sizeof(format)) && std::strcmp(format, "modlab-state") != 0) r.fail("not a modlab-state file");
             } else if (std::strcmp(name, "version") == 0) {
                 if (r.integer(version, 0, 1000000) && version > SnapshotVersion) r.fail("snapshot is from a newer version");
+            } else if (std::strcmp(name, "cvIn") == 0) {
+                if (r.beginArray()) {
+                    int i = 0;
+                    while (r.item(f1)) {
+                        if (i >= NumCvInputs) { r.fail("cvIn has 4 values (CV1..CV4 IN)"); break; }
+                        if (r.real(snap.cvIn[i]) && !(snap.cvIn[i] >= -5.f && snap.cvIn[i] <= 5.f)) r.fail("cvIn values are -5..5 V");
+                        ++i;
+                    }
+                }
             } else if (std::strcmp(name, "rng") == 0) {
                 double v;
                 if (r.number(v)) {

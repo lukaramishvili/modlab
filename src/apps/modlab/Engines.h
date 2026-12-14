@@ -10,18 +10,23 @@
 #include "EngineCommon.h"
 #include "engines/Lfo.h"
 #include "engines/Turing.h"
+#include "engines/Slew.h"
+#include "engines/Random.h"
 
 #include <cstdlib>
 #include <cstring>
 
 namespace modlab {
 
-enum class EngineType : uint8_t { Off, Lfo, Turing, Last };
+// New types go at the end: saved patches store the type as this number.
+enum class EngineType : uint8_t { Off, Lfo, Turing, Slew, Random, Last };
 
 // Every engine's own state. Exactly one member is in use: the one for Channel::type.
 union EngineState {
     LfoState lfo;
     TuringState turing;
+    SlewState slew;
+    RandomState random;
 };
 
 enum EngineFlags : uint8_t {
@@ -96,6 +101,30 @@ static const EngineDesc engineTable[] = {
         MODLAB_FIELDS(turingStateFields),
         [] (const EngineState &s, const int *p) -> uint32_t { return turingSaveKey(s.turing, p); },
     },
+    {
+        "SLEW", slewParams, UsesClock,
+        [] (EngineState &s, uint32_t seed) { slewInit(s.slew, seed); },
+        [] (EngineState &s) { slewReset(s.slew); },
+        [] (EngineState &s, const TickIn &in, TickOut &out) { slewTick(s.slew, in, out); },
+        slewFormat,
+        [] (const EngineState &) { return -1; },
+        [] (const int *) { return 0; },
+        [] (const int *p) { return float(p[SlMode] == SlewStep ? p[SlDiv] : 1); },
+        MODLAB_FIELDS(slewStateFields),
+        [] (const EngineState &, const int *) -> uint32_t { return 0; },
+    },
+    {
+        "RANDOM", randomParams, UsesClock,
+        [] (EngineState &s, uint32_t seed) { randomInit(s.random, seed); },
+        [] (EngineState &s) { randomReset(s.random); },
+        [] (EngineState &s, const TickIn &in, TickOut &out) { randomTick(s.random, in, out); },
+        randomFormat,
+        [] (const EngineState &) { return -1; },
+        [] (const int *) { return 0; },
+        [] (const int *p) { return float(p[RnDiv]); },
+        MODLAB_FIELDS(randomStateFields),
+        [] (const EngineState &, const int *) -> uint32_t { return 0; },
+    },
 };
 
 static_assert(sizeof(engineTable) / sizeof(engineTable[0]) == size_t(EngineType::Last),
@@ -167,14 +196,16 @@ struct Channel {
     // One tick. rng = nullptr runs a forecast (random events don't happen).
     // effective = the params after modulation; nullptr uses the base params.
     // clockPeriod = seconds between clocks as measured; 0 = unknown.
-    void tick(float dt, int clocks, Rng *rng, const int *effective = nullptr, float clockPeriod = 0.f) {
+    // sources = NumSources volts (CV inputs, then last tick's channel outputs); nullptr = 0 V.
+    void tick(float dt, int clocks, Rng *rng, const int *effective = nullptr, float clockPeriod = 0.f,
+              const float *sources = nullptr) {
         TickIn in;
         in.dt = dt;
         in.clocks = clocks;
         in.clockPeriod = clockPeriod;
         in.params = effective ? effective : params;
         in.stepLevel = stepLevel;
-        in.input = 0.f;
+        in.sources = sources;
         in.rng = rng;
         TickOut out;
         out.cv = 0.f;
@@ -231,10 +262,12 @@ inline int clocksBetween(const ClockForecast &clock, float t0, float t1) {
 }
 
 // Runs a copy of the channel forward: out[k] is the expected output (volts)
-// at (k + 1) * dt seconds from now. The channel itself is not changed.
-inline void forecast(Channel ch, const ClockForecast &clock, float dt, float *out, int count) {
+// at (k + 1) * dt seconds from now. The channel itself is not changed. The
+// sources are assumed to stay where they are now (nullptr = 0 V).
+inline void forecast(Channel ch, const ClockForecast &clock, float dt, float *out, int count,
+                     const float *sources = nullptr) {
     for (int k = 0; k < count; ++k) {
-        ch.tick(dt, clocksBetween(clock, k * dt, (k + 1) * dt), nullptr, nullptr, clock.period);
+        ch.tick(dt, clocksBetween(clock, k * dt, (k + 1) * dt), nullptr, nullptr, clock.period, sources);
         out[k] = ch.cv;
     }
 }

@@ -66,6 +66,7 @@ struct ModLabApp {
     ButtonLedMatrix blm;
     Encoder encoder;
     Lcd lcd;
+    Adc adc;                     // CV1..CV4 IN: the knobs under the panel
     Dac dac;
     Dio dio;
     GateOutput gateOutput;
@@ -84,7 +85,7 @@ struct ModLabApp {
 
     ModLabApp() :
         volume(sdCard),
-        engine(state, dac, gateOutput, midi, settings),
+        engine(state, adc, dac, gateOutput, midi, settings),
         ui(state, blm, encoder, lcd),
         storage(state, volume, true)
     {

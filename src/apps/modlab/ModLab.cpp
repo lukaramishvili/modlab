@@ -4,7 +4,7 @@
 //   T1..T8            select output channel (CV n + Gate n)
 //   F1..F5            select parameter
 //   Encoder turn      edit selected parameter (hold SHIFT for x10)
-//   Encoder press+turn  change engine type of selected channel (OFF / LFO / TURING)
+//   Encoder press+turn  change engine type of selected channel (OFF / LFO / TURING / SLEW / RANDOM)
 //   Hold S1..S16 + turn encoder   per-step level (Turing channels)
 //   Clock in          advances Turing channels (internal 8 Hz if no clock for 2 s)
 //   Reset in          resets all channels
@@ -49,6 +49,7 @@ static ShiftRegister shiftRegister;
 static ButtonLedMatrix blm(shiftRegister, HardwareConfig::invertLeds());
 static Encoder encoder(HardwareConfig::reverseEncoder());
 static Lcd lcd;
+static Adc adc;                 // CV1..CV4 IN
 static Dac dac(getDacType());
 static Dio dio;
 static GateOutput gateOutput(shiftRegister);
@@ -58,7 +59,7 @@ static SdCard sdCard;
 static fs::Volume volume(sdCard);
 
 static SharedState state;
-static EngineTask engine(state, dac, gateOutput, midi, settings);
+static EngineTask engine(state, adc, dac, gateOutput, midi, settings);
 static UiTask ui(state, blm, encoder, lcd);
 static StorageTask storage(state, volume);
 
@@ -90,6 +91,7 @@ int main(void) {
     blm.init();
     encoder.init();
     lcd.init();
+    adc.init();
     dac.init();
     dio.init();
     gateOutput.init();

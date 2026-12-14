@@ -83,6 +83,9 @@ struct ModuleSnapshot {
     // the engine task's random source
     uint32_t rng = Rng().s;
 
+    // the CV inputs, volts (SLEW can follow them)
+    float cvIn[NumCvInputs] = {};
+
     // clock timing as the engine sees it; drives the scope forecast
     ClockForecast clock;
 
@@ -105,6 +108,13 @@ struct ModuleSnapshot {
     }
 };
 
+// What the engines follow, as EngineTask builds it: the CV inputs, then each
+// channel's last output.
+inline void snapshotSources(const ModuleSnapshot &snap, float *sources) {
+    for (int i = 0; i < NumCvInputs; ++i) sources[i] = snap.cvIn[i];
+    for (int i = 0; i < NumChannels; ++i) sources[SourceCh0 + i] = snap.channels[i].cv;
+}
+
 // Runs the module forward by `ms` milliseconds the way EngineTask does: every
 // channel ticked each ms with the shared RNG, the clock from the snapshot (or
 // the internal 8 Hz clock when it has none), the scope history sampled every
@@ -119,8 +129,10 @@ inline void runSnapshot(ModuleSnapshot &snap, int ms) {
     for (int t = 0; t < ms; ++t) {
         int clocks = 0;
         if (++sinceMs >= periodMs) { sinceMs = 0; clocks = 1; }
+        float sources[NumSources];
+        snapshotSources(snap, sources);                     // the CV inputs stay where they are
         for (int i = 0; i < NumChannels; ++i) {
-            snap.channels[i].tick(0.001f, clocks, &rng, nullptr, period);
+            snap.channels[i].tick(0.001f, clocks, &rng, nullptr, period, sources);
         }
         if ((t + 1) % UiIntervalMs == 0) {
             for (int i = 0; i < NumChannels; ++i) {

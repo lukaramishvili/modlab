@@ -63,8 +63,11 @@ class Screen {
 public:
     // history: ScopeHistoryLen samples (volts) of the selected channel, a ring
     // whose oldest sample is at index historyStart (0 for a snapshot's history).
+    // sources: NumSources volts the engines follow (CV inputs, channel outputs),
+    // held where they are for the forecast; nullptr = 0 V.
     void draw(Canvas &c, const Channel &ch, const UiSnapshot &ui,
-              const float *history, int historyStart, const ClockForecast &clock) {
+              const float *history, int historyStart, const ClockForecast &clock,
+              const float *sources) {
         c.setBlendMode(BlendMode::Set);
         c.setColor(Color::None);
         c.fill();
@@ -106,7 +109,7 @@ public:
             c.setColor(Color::Bright);
             c.drawText(180, 20, info);
         } else {
-            drawScope(c, ch, history, historyStart, clock);
+            drawScope(c, ch, history, historyStart, clock, sources);
         }
 
         // parameter row aligned with F1..F5
@@ -316,14 +319,15 @@ private:
     static_assert(NowX + 1 == ScopeHistoryLen, "the history spans x = 0 to now");
 
     // Past on the left, now in the middle, the forecast on the right.
-    void drawScope(Canvas &c, const Channel &ch, const float *history, int historyStart, const ClockForecast &clock) {
+    void drawScope(Canvas &c, const Channel &ch, const float *history, int historyStart, const ClockForecast &clock,
+                   const float *sources) {
         // past: oldest at x = 0, the newest sample (now) at x = NowX
         for (int x = 0; x <= NowX; ++x) {
             _scope[x] = history[(historyStart + x) % ScopeHistoryLen];
         }
 
         // future: one column per UI frame ahead
-        forecast(ch, clock, UiIntervalMs * 0.001f, &_scope[NowX + 1], ScopeW - NowX - 1);
+        forecast(ch, clock, UiIntervalMs * 0.001f, &_scope[NowX + 1], ScopeW - NowX - 1, sources);
 
         // now marker: a dim checkerboard stripe with a solid line through its middle
         c.setColor(Color::Low);

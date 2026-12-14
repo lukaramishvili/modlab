@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "caption": "CH4 RANDOM: smooth random that reaches each new value exactly on the step (GLIDE 100 %, SMOOTH, /2)",
+  "run": 6,
+  "panel": { "patch": ["CV4"] },
+  "ui": { "channel": 3, "param": 1 },
+  "channels": [ { "type": "LFO" }, { "type": "TURING" }, { "type": "OFF" },
+    { "type": "RANDOM", "params": [2, 100, 1, 40, 1] } ]
+}

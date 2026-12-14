@@ -8,11 +8,12 @@ Each of ModLab's 8 channels runs one **mode** (engine). A channel drives
 | OFF | implemented | output 0 V, gate low | (below) |
 | LFO | implemented | free-running low-frequency oscillator, 6 shapes | [lfo.md](lfo.md) |
 | TURING | implemented | clocked looping/random shift-register melody, quantized | [turing.md](turing.md) |
-| SLEW | **planned** | clock-synced glide of a CV input or a random source, with look-ahead | [slew.md](slew.md) |
+| SLEW | implemented | clock-synced glide towards a CV input or another channel's output | [slew.md](slew.md) |
+| RANDOM | implemented | clocked random voltages whose glides land exactly on the step | [random.md](random.md) |
 
-Random voltages today come from the LFO's **S&H** shape (free-running) and
-from the Turing machine with FLIP at 50 % (clocked). A clocked random source
-with glide is planned as SLEW's `RAND` source.
+Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
+**S&H** shape (free-running) and the Turing machine with FLIP at 50 %
+(clocked, quantized).
 
 ## Common to all modes
 
@@ -24,7 +25,7 @@ with glide is planned as SLEW's `RAND` source.
 | F1–F5 | F1–F5 | select one of the 5 parameters shown at the bottom of the screen |
 | turn encoder | mouse wheel | change the selected parameter |
 | SHIFT + turn | Left Shift + wheel | change it in steps of 10 |
-| hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING |
+| hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING → SLEW → RANDOM |
 | hold S1–S16 + turn | hold A–K / Z–M, comma + wheel | per-step level (TURING only) |
 | hold T1–T8 + turn | hold Q–I + wheel | that channel's GLIDE, any mode: CCW slows rises, CW slows falls |
 | CLK IN | F10 (toggles a running clock) | clock for clocked modes |

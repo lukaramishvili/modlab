@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "caption": "CH3 SLEW follows CH2's Turing melody: TRACK, EXP, 1:1 - portamento",
+  "run": 6,
+  "panel": { "patch": ["CV3"] },
+  "ui": { "channel": 2, "param": 0 },
+  "channels": [
+    { "type": "LFO" },
+    { "type": "TURING", "state": { "reg": 46277 } },
+    { "type": "SLEW", "params": [5, 6, 1, 1, 1] }
+  ]
+}

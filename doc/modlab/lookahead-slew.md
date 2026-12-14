@@ -1,7 +1,9 @@
 # Look-ahead slew ("time travel" glide)
 
-Status: **design notes, not implemented.** This captures the idea as discussed
-so it can be built later. Open questions are marked **OPEN**.
+Status: **partly implemented.** RANDOM mode does the on-time arrival with a
+pre-rolled queue (§3 "RAND", phase 2 of §9), see
+[modes/random.md](modes/random.md). SLEW mode exists but is still reactive (phase 1).
+The rest are design notes. Open questions are marked **OPEN**.
 
 ## 1. Terms
 

@@ -15,6 +15,14 @@ static constexpr int NumChannels = 8;
 static constexpr int NumParams = 5;
 static constexpr int MaxSteps = 16;
 
+// Voltages an engine can follow (SLEW's SOURCE, later cross-modulation):
+// the 4 CV inputs, then the 8 channel outputs of the previous tick. Reading
+// the previous tick makes the order of the channels irrelevant and keeps a
+// channel that follows itself from feeding back within a tick.
+static constexpr int NumCvInputs = 4;
+static constexpr int SourceCh0 = NumCvInputs;           // CH1's output
+static constexpr int NumSources = NumCvInputs + NumChannels;
+
 inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
@@ -46,7 +54,7 @@ struct TickIn {
     float clockPeriod;          // seconds between clocks as measured; 0 = unknown
     const int *params;          // NumParams effective values (base + modulation, clamped)
     const uint8_t *stepLevel;   // MaxSteps levels, 0..100 %
-    float input;                // a source value for processors such as slew; 0 when unused
+    const float *sources;       // NumSources volts (see above); nullptr = all 0 V
     Rng *rng;                   // nullptr = forecast: random events don't happen
 };
 

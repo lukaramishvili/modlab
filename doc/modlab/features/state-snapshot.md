@@ -74,6 +74,7 @@ suspending it first).
 | `panel` | only read, never written: hands and cables for doc images (`press`, `turn`, `patch`). See [../screens/README.md](../screens/README.md#hands-and-cables-panel) |
 | `run` | only read, never written: seconds (0–60) to run the module forward after loading, so a hand-written patch shows a live scope. Uses `clock`, or the internal 8 Hz clock when there is none |
 | `format`, `version` | `"modlab-state"`, `1`. `version` is required. A file from a newer version is refused |
+| `cvIn` | CV1–CV4 IN in volts (−5…5), what SLEW can follow. Held constant by `"run"` |
 | `rng` | the engine task's xorshift32 state (1 … 2³²−1). Random events after loading follow from it |
 | `clock.period` | seconds between clocks as the engine measures them; `0` = no clock expected. With no external clock the module runs at 0.125 s (8 Hz) |
 | `clock.sinceLast` | seconds since the last clock, in `[0, period)`. Places the next steps in the scope forecast |
