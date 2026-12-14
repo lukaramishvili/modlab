@@ -112,7 +112,9 @@ public:
 
         for (int i = 0; i < NumChannels; ++i) {
             auto &ch = _s.channels[i];
-            ch.tick(0.001f, clocks, &_s.rng);
+            int effective[NumParams];
+            effectiveParams(ch, effective);
+            ch.tick(0.001f, clocks, &_s.rng, effective);
             _dac.setValue(i, _settings.calibration().cvOutput(i).voltsToValue(ch.cv));
             _gateOutput.setGate(i, ch.gate);
         }
@@ -121,6 +123,14 @@ public:
     }
 
 private:
+    // The params a channel actually runs with this tick. Today they equal its
+    // base params. Cross-modulation adds amount x source here, clamped to the
+    // ParamInfo min/max, and never writes back into Channel::params, so the
+    // UI keeps showing (and editing) the base values.
+    void effectiveParams(const Channel &ch, int *out) const {
+        for (int i = 0; i < NumParams; ++i) out[i] = ch.params[i];
+    }
+
     void applyCommands() {
         Command cmd;
         while (_s.commands.pop(cmd)) {
