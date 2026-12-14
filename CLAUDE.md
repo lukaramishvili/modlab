@@ -12,7 +12,8 @@ changes.** It holds the hardware map, design, workarounds and roadmap.
   `CommandQueue.h` UI -> engine commands, `MidiOut.h` MIDI out (pure),
   `ChannelMidi.h` channel -> MIDI source, `ModLabCore.h` engine/UI tasks,
   `ModLab.cpp` hardware entry, `ModLabSim.cpp` simulator entry,
-  `Snapshot.h`/`SnapshotJson.h` whole-module state, `Screen.h` the screen
+  `Snapshot.h`/`SnapshotJson.h` whole-module state, `Storage.h`/`ModLabStorage.h`
+  SD card saving, `MidiPage.h` the MIDI page, `Screen.h` the screen
   and LEDs drawn from state, `ModulePanel.h` + `doc_screens.cpp` the doc
   screenshot renderer (whole module and screen alone).
 - Everything else is inherited from mebitek/westlicht. Avoid editing it. If you

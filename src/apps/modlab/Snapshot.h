@@ -30,7 +30,21 @@ struct UiSnapshot {
     bool shiftHeld = false;     // SHIFT pressed: x10 editing
     bool midiPage = false;      // the MIDI page is open (SHIFT + T4)
     int midiField = 0;          // its selected setting, 0..3 (F1..F4, MidiPage.h)
+    int notice = 0;             // a StorageEvent shown in the header for a moment; not saved
 };
+
+// What the SD card storage reports to the UI (ModLabStorage.h).
+enum StorageEvent : uint8_t { StorageNone, StorageSaved, StorageFailed, StorageLoaded, StorageNoCard };
+
+inline const char *storageEventText(int event) {
+    switch (event) {
+    case StorageSaved:  return "SAVED";
+    case StorageFailed: return "SAVE FAILED";
+    case StorageLoaded: return "LOADED FROM SD";
+    case StorageNoCard: return "NO SD CARD";
+    default:            return "";
+    }
+}
 
 // Front panel names, for doc images ("panel" in the JSON).
 static constexpr int NumButtons = 37;       // button indices 0..36, see ARCHITECTURE.md §3

@@ -8,6 +8,7 @@
 //   Hold S1..S16 + turn encoder   per-step level (Turing channels)
 //   Clock in          advances Turing channels (internal 8 Hz if no clock for 2 s)
 //   Reset in          resets all channels
+//   SHIFT + T1        save to the SD card now (it also saves by itself, see Storage.h)
 //   SHIFT + T4        MIDI page: mode (OFF/NOTE/CC), MIDI channel, CC number, velocity
 //   MIDI out          by default TURING channels play notes, LFOs send CC 1 (MIDI channel = channel)
 
@@ -19,6 +20,9 @@
 #include "../hwconfig/HardwareConfig.h"
 
 #include "ModLabCore.h"
+#include "ModLabStorage.h"
+
+#include "drivers/SdCard.h"
 
 using namespace modlab;
 
@@ -50,10 +54,13 @@ static Dio dio;
 static GateOutput gateOutput(shiftRegister);
 static Midi midi;
 static Settings settings;
+static SdCard sdCard;
+static fs::Volume volume(sdCard);
 
 static SharedState state;
 static EngineTask engine(state, dac, gateOutput, midi, settings);
 static UiTask ui(state, blm, encoder, lcd);
+static StorageTask storage(state, volume);
 
 static os::PeriodicTask<1024> driverTask("driver", 3, os::time::ms(1), [] () {
     shiftRegister.process();
@@ -69,6 +76,11 @@ static os::PeriodicTask<4096> uiTask("ui", 1, os::time::ms(UiIntervalMs), [] () 
     ui.update();
 });
 
+// lowest priority: an SD card write can take a while and must never delay the others
+static os::PeriodicTask<4096> storageTask("storage", 0, os::time::ms(100), [] () {
+    storage.update(os::ticks() / os::time::ms(1));
+});
+
 int main(void) {
     System::init();
     Console::init();
@@ -82,6 +94,7 @@ int main(void) {
     dio.init();
     gateOutput.init();
     midi.init();
+    sdCard.init();
 
     settings.readFromFlash();   // falls back to default calibration if none stored
 

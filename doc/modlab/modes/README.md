@@ -57,6 +57,12 @@ with glide is planned as SLEW's `RAND` source.
   Off on all 16 MIDI channels; changing a channel's mode, MIDI channel or
   MIDI settings, or RST IN, ends its held note.
 
+### Saving (SD card)
+
+ModLab saves the whole patch, including TURING loops, to the SD card by
+itself and loads it at power-on. SHIFT + T1 saves at once. Details and how it
+spares the card: [features/sd-card-storage.md](../features/sd-card-storage.md).
+
 ### The MIDI page (SHIFT + T4)
 
 SHIFT + T4 (printed MIDI OUTPUT on the panel) opens the MIDI page of the

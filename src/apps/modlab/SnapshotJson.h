@@ -157,7 +157,8 @@ struct Reader {
 // Writes the snapshot as JSON into buf (always 0-terminated if len > 0).
 // Returns the length the JSON needs, like snprintf: if it is >= len, the
 // output was cut off.
-inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len) {
+// withHistory = false leaves out the scope history (what the SD card saves).
+inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, bool withHistory = true) {
     snapshotjson::Writer w = { buf, len, 0 };
     w.put("{\n  \"format\": \"modlab-state\",\n  \"version\": %d,\n", SnapshotVersion);
     w.put("  \"rng\": %u,\n", unsigned(snap.rng));
@@ -196,12 +197,16 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len) {
             case StateField::Bool:  { bool x; std::memcpy(&x, v, sizeof(x)); w.put(x ? "true" : "false"); break; }
             }
         }
-        w.put(desc.stateFieldCount ? " },\n      \"history\": [" : "},\n      \"history\": [");
-        for (int k = 0; k < ScopeHistoryLen; ++k) {
-            if (k) w.put(", ");
-            w.putFloat(snap.history[i][k]);
+        w.put(desc.stateFieldCount ? " }" : "}");
+        if (withHistory) {
+            w.put(",\n      \"history\": [");
+            for (int k = 0; k < ScopeHistoryLen; ++k) {
+                if (k) w.put(", ");
+                w.putFloat(snap.history[i][k]);
+            }
+            w.put("]");
         }
-        w.put("]\n    }%s\n", i < NumChannels - 1 ? "," : "");
+        w.put("\n    }%s\n", i < NumChannels - 1 ? "," : "");
     }
     w.put("  ]\n}\n");
     if (len > 0) buf[w.pos < len ? w.pos : len - 1] = '\0';

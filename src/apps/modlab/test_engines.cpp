@@ -2,6 +2,7 @@
 #include "Engines.h"
 #include "CommandQueue.h"
 #include "SnapshotJson.h"
+#include "Storage.h"
 #include <cassert>
 #include <cstring>
 #include <cstdio>
@@ -460,6 +461,69 @@ int main() {
         assert(!readSnapshotJson("{ \"version\": 1, \"panel\": { \"turn\": \"left\" } }", r1));
 
         printf("Snapshot JSON: defaults for hand-written files, %d malformed inputs refused\n", int(sizeof(bad) / sizeof(bad[0])));
+    }
+
+    // SD card saving: what counts as a change, when a save is due, the saved file
+    {
+        // a locked TURING loop keeps its save key while it rotates; a flip changes it
+        Rng rng;
+        Channel tm;
+        tm.setType(EngineType::Turing, rng);
+        tm.params[TmProb] = 0;
+        uint32_t key = tm.desc().saveKey(tm.state, tm.params);
+        for (int ms = 0; ms < 5000; ++ms) {
+            tm.tick(0.001f, ms % 125 == 0 ? 1 : 0, &rng);
+            assert(tm.desc().saveKey(tm.state, tm.params) == key);
+        }
+        tm.state.turing.reg ^= 1;   // as a flip would
+        assert(tm.desc().saveKey(tm.state, tm.params) != key);
+        Channel lfo;
+        lfo.setType(EngineType::Lfo, rng);
+        assert(lfo.desc().saveKey(lfo.state, lfo.params) == 0);   // a phase is not worth a write
+
+        // the policy: edits wait 5 s after the last one, state saves are rare, failures back off
+        Channel chs[NumChannels];
+        chs[1].setType(EngineType::Turing, rng);
+        SavePolicy p;
+        uint32_t t = 1000;
+        p.baseline(t, patchKey(chs, NumChannels), stateKey(chs, NumChannels));
+        assert(!p.due(t + 600000, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));   // nothing changed: never
+        t += 600000;
+        chs[1].editParam(TmLength, 1);
+        for (int k = 0; k < 4; ++k) { chs[1].editParam(TmProb, 1); assert(!p.due(t + k * 1000, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false)); }
+        uint32_t lastEdit = t + 3000;
+        assert(!p.due(lastEdit + SavePolicy::EditDelayMs - 1, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));
+        assert(p.due(lastEdit + SavePolicy::EditDelayMs, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));
+        t = lastEdit + SavePolicy::EditDelayMs;
+        p.failed(t);
+        assert(!p.due(t + SavePolicy::RetryMs - 1, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));
+        assert(p.due(t + 1, patchKey(chs, NumChannels), stateKey(chs, NumChannels), true));     // SHIFT + T1 always
+        t += SavePolicy::RetryMs;
+        assert(p.due(t, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));
+        p.saved(t, patchKey(chs, NumChannels), stateKey(chs, NumChannels));
+        chs[1].state.turing.reg ^= 3;                                         // the loop changed
+        assert(!p.due(t + SavePolicy::StateIntervalMs - 1, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));
+        assert(p.due(t + SavePolicy::StateIntervalMs, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));
+
+        // the saved file: no scope history, small, loads back the same patch and loops
+        ModuleSnapshot snap;
+        snap.channels[0].setType(EngineType::Lfo, rng);
+        snap.channels[1].setType(EngineType::Turing, rng);
+        snap.channels[3].setType(EngineType::Turing, rng);
+        snap.channels[3].midiCc = 74;
+        snap.channels[3].midiMode = MidiMode::Cc;
+        snap.channels[3].glide = -40;
+        for (int i = 0; i < NumChannels; ++i) snap.channels[i].midiChannel = uint8_t(i);
+        static char buf[SnapshotJsonMaxSize];
+        int n = writeSnapshotJson(snap, buf, sizeof(buf), false);
+        assert(n < 8192 && std::strstr(buf, "history") == nullptr);
+        static ModuleSnapshot back;
+        back = ModuleSnapshot();
+        assert(readSnapshotJson(buf, back));
+        assert(patchKey(back.channels, NumChannels) == patchKey(snap.channels, NumChannels));
+        assert(stateKey(back.channels, NumChannels) == stateKey(snap.channels, NumChannels));
+        assert(back.channels[3].state.turing.reg == snap.channels[3].state.turing.reg);
+        printf("SD saving: TURING loops kept, edits debounced, saved file %d bytes, loads back\n", n);
     }
 
     printf("all engine tests passed\n");

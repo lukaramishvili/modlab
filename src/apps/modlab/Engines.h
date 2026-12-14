@@ -44,6 +44,10 @@ struct EngineDesc {
     float (*stepClocks)(const int *params);                     // step length in clocks (GLIDE's time base)
     const StateField *stateFields;                              // every field of the state struct,
     int stateFieldCount;                                        // for saving it (Snapshot.h)
+    // what of the state is worth keeping across power-off: a change of this key
+    // makes the SD card save it now and then (Storage.h); 0 = nothing (an LFO's
+    // phase is not worth a write)
+    uint32_t (*saveKey)(const EngineState &, const int *params);
 };
 
 #define MODLAB_FIELDS(table) table, int(sizeof(table) / sizeof(table[0]))
@@ -63,6 +67,7 @@ static const EngineDesc engineTable[] = {
         [] (const int *) { return 0; },
         [] (const int *) { return 1.f; },
         nullptr, 0,
+        [] (const EngineState &, const int *) -> uint32_t { return 0; },
     },
     {
         "LFO", lfoParams, 0,
@@ -74,6 +79,7 @@ static const EngineDesc engineTable[] = {
         [] (const int *) { return 0; },
         [] (const int *) { return 1.f; },
         MODLAB_FIELDS(lfoStateFields),
+        [] (const EngineState &, const int *) -> uint32_t { return 0; },
     },
     {
         "TURING", turingParams, HasSteps | UsesClock | MidiNotes,
@@ -88,6 +94,7 @@ static const EngineDesc engineTable[] = {
             return float(r.num) / r.den;
         },
         MODLAB_FIELDS(turingStateFields),
+        [] (const EngineState &s, const int *p) -> uint32_t { return turingSaveKey(s.turing, p); },
     },
 };
 

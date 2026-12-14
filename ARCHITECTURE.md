@@ -120,6 +120,8 @@ ModLab.cpp        STM32 entry: constructs drivers, RTOS tasks, reads calibration
 ModLabSim.cpp     simulator entry (desktop + browser): constructs sim drivers, steps tasks.
 MidiOut.h         pure C++: per-channel MidiSource -> MIDI messages within a byte budget
 MidiPage.h        pure C++: the MIDI page's settings (MODE/CHAN/CC/VEL), standard CC names
+Storage.h         pure C++: when to save to the SD card (patch/state keys, SavePolicy)
+ModLabStorage.h   StorageTask: saves MODLAB.JSN / loads it at start-up (lowest-priority task)
 ChannelMidi.h     Channel -> MidiSource (the only place that knows both)
 test_engines.cpp  desktop unit tests, incl. a golden checksum of 60 s of output
 test_midi.cpp     desktop unit tests for MidiOut.h

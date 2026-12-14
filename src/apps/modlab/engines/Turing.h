@@ -147,4 +147,18 @@ inline void turingFormat(int index, int v, char *buf, int len) {
     snprintf(buf, len, "-");
 }
 
+// What of the state is worth keeping across power-off (Storage.h): the loop,
+// i.e. the low LENGTH bits of the register, up to rotation. A locked loop only
+// rotates each step, so it keeps its key and doesn't count as a change.
+inline uint32_t turingSaveKey(const TuringState &s, const int *p) {
+    int len = clampi(p[TmLength], 2, 16);
+    uint32_t mask = (1u << len) - 1u;
+    uint32_t r = s.reg & mask, best = r;
+    for (int i = 1; i < len; ++i) {
+        r = ((r << 1) | (r >> (len - 1))) & mask;
+        if (r < best) best = r;
+    }
+    return (best + 1u) | (uint32_t(len) << 16);
+}
+
 } // namespace modlab

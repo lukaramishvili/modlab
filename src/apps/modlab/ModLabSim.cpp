@@ -6,6 +6,7 @@
 // loads one at start.
 
 #include "ModLabCore.h"
+#include "ModLabStorage.h"
 #include "SnapshotJson.h"
 
 #include "sim/Simulator.h"
@@ -39,18 +40,28 @@ struct ModLabApp {
     GateOutput gateOutput;
     Midi midi;                   // sent to the front-end: "ModLab" virtual port if no other
     Settings settings;           // default calibration in the simulator
+    SdCard sdCard;               // the image file sdcard.iso in the working directory
+    fs::Volume volume;
 
     SharedState state;
     EngineTask engine;
     UiTask ui;
+    StorageTask storage;
     int uiDivider = 0;
+    int storageDivider = 0;
+    uint32_t ms = 0;
 
     ModLabApp() :
+        volume(sdCard),
         engine(state, dac, gateOutput, midi, settings),
-        ui(state, blm, encoder, lcd)
+        ui(state, blm, encoder, lcd),
+        storage(state, volume, true)
     {
         state.init(dio);
-        if (const char *path = std::getenv("MODLAB_STATE")) loadState(path);
+        if (const char *path = std::getenv("MODLAB_STATE")) {
+            loadState(path);
+            storage.skipLoad();
+        }
     }
 
     void update() {
@@ -58,6 +69,11 @@ struct ModLabApp {
         if (++uiDivider >= UiIntervalMs) {
             uiDivider = 0;
             ui.update();
+        }
+        ++ms;
+        if (++storageDivider >= 100) {
+            storageDivider = 0;
+            storage.update(ms);
         }
         if (pageKey.pressed) {
             pageKey.pressed = false;

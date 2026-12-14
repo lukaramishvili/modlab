@@ -25,6 +25,7 @@ static constexpr int KeyF0 = 32;
 static constexpr int KeyShift = 30;
 static constexpr int KeyPage = 31;
 static constexpr int KeyMidiPage = KeyTrack0 + 3;   // SHIFT + T4, "MIDI OUTPUT" on the panel
+static constexpr int KeySave = KeyTrack0;           // SHIFT + T1, "PROJECT" on the panel: save to SD
 static constexpr int NumLeds = 32;          // buttons 0..31 have an LED; F1..F5 (32..36) don't
 inline int stepToKey(int step) { return step < 8 ? 8 + step : step - 8; }
 inline int keyToStep(int key) { return key < 8 ? key + 8 : key - 8; }
@@ -80,8 +81,11 @@ public:
         c.setBlendMode(BlendMode::Sub);
         FixedStringBuilder<32> title("CH%d  %s", ui.channel + 1, ch.desc().name);
         c.drawText(2, 7, title);
-        // GLIDE: shown while set, and while a T button is held (to edit it)
-        if (ch.glide != 0 || ui.heldTrack >= 0) {
+        // a storage notice for a moment, else GLIDE: shown while set, and while
+        // a T button is held (to edit it)
+        if (ui.notice) {
+            c.drawText(100, 7, storageEventText(ui.notice));
+        } else if (ch.glide != 0 || ui.heldTrack >= 0) {
             FixedStringBuilder<24> glide;
             if (ch.glide == 0) glide("GLIDE OFF");
             else glide("GLIDE %s %d%%", ch.glide < 0 ? "RISE" : "FALL", std::abs(ch.glide));
@@ -236,7 +240,8 @@ private:
         char ccName[32];
         midiCcName(ch.midiCc, ccName, sizeof(ccName));
         FixedStringBuilder<48> info;
-        if (engineOff) info("CHANNEL IS OFF");
+        if (ui.notice) info("%s", storageEventText(ui.notice));
+        else if (engineOff) info("CHANNEL IS OFF");
         else if (field == MfMode) {
             if (ch.midiMode == MidiMode::Off) info("SENDS NOTHING");
             else if (notes) info("A NOTE PER FIRED STEP");

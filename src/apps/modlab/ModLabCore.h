@@ -46,6 +46,21 @@ struct SharedState {
     volatile uint32_t lastClockTick = 0;
     volatile uint32_t clockPeriod = 0;      // ticks; 0 = no clock expected
 
+    // SD card (ModLabStorage.h). The storage task never touches `channels`
+    // while the engine runs: the engine copies them out (capture) or in (load)
+    // at the start of a tick when asked.
+    std::atomic<uint32_t> captureRequest{0}, captureDone{0};
+    Channel saveCopy[NumChannels];
+    std::atomic<uint32_t> loadRequest{0}, loadDone{0};
+    const Channel *loadFrom = nullptr;
+    UiSnapshot loadedUi;                    // the selection to restore with a load
+    std::atomic<uint32_t> uiLoads{0};
+    std::atomic<uint32_t> saveRequests{0};  // SHIFT + T1 presses (UI -> storage)
+    std::atomic<uint32_t> storageEvents{0}; // storage -> UI: bumped after setting storageEvent
+    volatile uint8_t storageEvent = StorageNone;
+    volatile int uiChannel = 0;             // the UI's selection, saved with the patch
+    volatile int uiParam = 0;
+
     SharedState() {
         for (int i = 0; i < NumChannels; ++i) channels[i].midiChannel = uint8_t(i);   // CH n -> MIDI channel n
     }
@@ -100,6 +115,7 @@ public:
         uint32_t now = os::ticks();
 
         applyCommands();
+        serviceStorage();
 
         // external clock, or internal 8 Hz (120 BPM 16ths) fallback
         uint32_t pulses = _s.clockPulses;
@@ -164,6 +180,20 @@ private:
         }
     }
 
+    // Copies for the SD card, between ticks (see SharedState).
+    void serviceStorage() {
+        uint32_t capture = _s.captureRequest.load(std::memory_order_acquire);
+        if (capture != _s.captureDone.load(std::memory_order_relaxed)) {
+            for (int i = 0; i < NumChannels; ++i) _s.saveCopy[i] = _s.channels[i];
+            _s.captureDone.store(capture, std::memory_order_release);
+        }
+        uint32_t load = _s.loadRequest.load(std::memory_order_acquire);
+        if (load != _s.loadDone.load(std::memory_order_relaxed)) {
+            if (_s.loadFrom) for (int i = 0; i < NumChannels; ++i) _s.channels[i] = _s.loadFrom[i];
+            _s.loadDone.store(load, std::memory_order_release);
+        }
+    }
+
     void applyCommands() {
         Command cmd;
         while (_s.commands.pop(cmd)) {
@@ -207,6 +237,23 @@ public:
 
         Encoder::Event eev;
         while (_encoder.nextEvent(eev)) encoderEvent(eev);
+
+        // SD card: the selection to save, a loaded selection, notices
+        _s.uiChannel = _selected;
+        _s.uiParam = _param;
+        uint32_t loads = _s.uiLoads.load(std::memory_order_acquire);
+        if (loads != _seenUiLoads) {
+            _seenUiLoads = loads;
+            _selected = clampi(_s.loadedUi.channel, 0, NumChannels - 1);
+            _param = clampi(_s.loadedUi.param, 0, NumParams - 1);
+        }
+        uint32_t events = _s.storageEvents.load(std::memory_order_acquire);
+        if (events != _seenStorageEvents) {
+            _seenStorageEvents = events;
+            _notice = _s.storageEvent;
+            _noticeFrames = NoticeFrames;
+        }
+        if (_noticeFrames > 0 && --_noticeFrames == 0) _notice = StorageNone;
 
         // history of every channel, so switching channels shows the past at once
         for (int i = 0; i < NumChannels; ++i) _history[i][_historyPos] = _s.channels[i].cv;
@@ -257,7 +304,10 @@ private:
             if (key < 16 && keyToStep(key) == _heldStep) _heldStep = -1;
             return;
         }
-        if (key == KeyMidiPage && _held[KeyShift]) {
+        if (key == KeySave && _held[KeyShift]) {
+            // SHIFT + T1 (printed PROJECT on the panel): save to the SD card now
+            _s.saveRequests.fetch_add(1, std::memory_order_release);
+        } else if (key == KeyMidiPage && _held[KeyShift]) {
             // SHIFT + T4 (printed MIDI OUTPUT on the panel): open / close the MIDI page
             _midiPage = !_midiPage;
         } else if (key >= KeyTrack0 && key < KeyTrack0 + NumChannels) {
@@ -323,6 +373,7 @@ private:
         ui.shiftHeld = _held[KeyShift];
         ui.midiPage = _midiPage;
         ui.midiField = _midiField;
+        ui.notice = _notice;
         return ui;
     }
 
@@ -347,6 +398,11 @@ private:
     bool _encoderHeld = false;
     bool _midiPage = false;          // SHIFT + T4
     int _midiField = 0;
+    static constexpr int NoticeFrames = 75;   // 1.5 s
+    int _notice = StorageNone;
+    int _noticeFrames = 0;
+    uint32_t _seenUiLoads = 0;
+    uint32_t _seenStorageEvents = 0;
     bool _held[64] = {};
 
     float _brightness = 1.f;
