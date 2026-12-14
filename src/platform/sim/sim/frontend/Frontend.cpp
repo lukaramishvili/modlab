@@ -381,6 +381,9 @@ void Frontend::setupMidi() {
         }
     );
 
+    if (midiPortConfig.virtualPortOut) {
+        _midiPort->setVirtualOutput(midiPortConfig.virtualPortOut);
+    }
     _midi.registerPort(_midiPort);
 
     _usbMidiPort = std::make_shared<sim::Midi::Port>(

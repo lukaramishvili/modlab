@@ -37,6 +37,10 @@ public:
 
         bool isOpen() const { return _open; }
 
+        // If the configured output port isn't there, send to a virtual output
+        // port with this name instead (CoreMIDI / ALSA), created on first need.
+        void setVirtualOutput(const std::string &name) { _virtualOutName = name; }
+
         bool send(uint8_t data);
         bool send(const uint8_t *data, size_t length);
 
@@ -48,6 +52,7 @@ public:
     private:
         void open();
         void close();
+        void openVirtualOutput();
 
         std::string _portIn;
         std::string _portOut;
@@ -58,6 +63,10 @@ public:
         bool _open = false;
         RtMidiIn _input;
         RtMidiOut _output;
+
+        std::string _virtualOutName;
+        std::unique_ptr<RtMidiOut> _virtualOutput;  // separate object: never closed while running
+        bool _virtualOutputTried = false;
 
         bool _firstOpenAttempt = true;
         bool _error = false;

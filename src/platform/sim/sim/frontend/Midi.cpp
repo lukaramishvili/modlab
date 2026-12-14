@@ -25,20 +25,22 @@ static void errorCallback(RtMidiError::Type type, const std::string &errorText, 
 }
 
 bool Midi::Port::send(uint8_t data) {
-    if (_output.isPortOpen()) {
-        std::vector<uint8_t> message = { data };
-        _output.sendMessage(&message);
-        return true;
-    }
-
-    return false;
+    return send(&data, 1);
 }
 
 bool Midi::Port::send(const uint8_t *data, size_t length) {
-    if (_output.isPortOpen()) {
-        std::vector<uint8_t> message(data, data + length);
-        _output.sendMessage(&message);
-        return true;
+    std::vector<uint8_t> message(data, data + length);
+    try {
+        if (_output.isPortOpen()) {
+            _output.sendMessage(&message);
+            return true;
+        }
+        if (_virtualOutput) {
+            _virtualOutput->sendMessage(&message);
+            return true;
+        }
+    } catch (RtMidiError &error) {
+        error.printMessage();
     }
 
     return false;
@@ -84,6 +86,7 @@ void Midi::Port::open() {
             _input.setErrorCallback(errorCallback, this);
         } else {
             _input.closePort();
+            openVirtualOutput();
             return;
         }
     } catch (RtMidiError &error) {
@@ -104,6 +107,7 @@ void Midi::Port::open() {
             _output.setErrorCallback(errorCallback, this);
         } else {
             _output.closePort();
+            openVirtualOutput();
             return;
         }
     } catch (RtMidiError &error) {
@@ -122,6 +126,23 @@ void Midi::Port::open() {
 
     _error = false;
     _open = true;
+}
+
+void Midi::Port::openVirtualOutput() {
+    if (_virtualOutName.empty() || _virtualOutputTried) {
+        return;
+    }
+    _virtualOutputTried = true;
+
+    try {
+        std::unique_ptr<RtMidiOut> output(new RtMidiOut());
+        output->openVirtualPort(_virtualOutName);
+        _virtualOutput = std::move(output);
+        std::cout << "MIDI output: virtual port '" << _virtualOutName << "' (port '" << _portOut << "' not found)" << std::endl;
+    } catch (RtMidiError &error) {
+        std::cout << "Failed to open virtual MIDI output port '" << _virtualOutName << "'" << std::endl;
+        error.printMessage();
+    }
 }
 
 void Midi::Port::close() {

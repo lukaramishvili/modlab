@@ -260,6 +260,7 @@ Keep this list current. These are the places where merges from mebitek can confl
 | `src/platform/stm32/drivers/ClockTimer.cpp`, `src/platform/stm32/os/os.cpp` | added `#include <algorithm>` | GCC 13 no longer pulls it in transitively (`std::min/max`) |
 | `src/platform/stm32/CMakeLists.txt` | `.map` post-build step made non-fatal (`\|\| true`) | the old `ld -Map` invocation fails with binutils ≥ 2.40; the map is only informative |
 | `src/apps/CMakeLists.txt` | `add_subdirectory(modlab)` | register the app |
+| `src/platform/sim/sim/frontend/Midi.{h,cpp}`, `MidiConfig.h`, `Frontend.cpp` | MIDI port 0 falls back to a virtual output port "ModLab" (`virtualPortOut`) when the configured port is missing; it uses its own `RtMidiOut` | DAWs see "ModLab" without IAC setup. A separate object because CoreMIDI's `closePort()` disposes a virtual endpoint without clearing it. The stock sequencer simulator gets the same fallback |
 | `.github/workflows/ci.yml` | triggers reduced to `workflow_dispatch` | its setup steps fail on current runners and `macos-11` is retired, so every push turned red |
 
 Inside ModLab, these are workarounds you might otherwise "clean up" by mistake:
