@@ -42,8 +42,8 @@ publishes the simulator to https://lukaramishvili.github.io/modlab/
 - Never write flash sector 3 (0x0800C000). It holds the user's CV calibration.
 - Engines: no drivers, no OS calls, no heap, no `rand()`. Volts as `float`.
   Params as `int` with `ParamInfo`, names ≤ 6 characters, 5 per page.
-- The web build needs `int main()` without arguments under `__EMSCRIPTEN__`
-  and `ALLOW_MEMORY_GROWTH`. Don't "simplify" these away.
+- The web build needs `int main()` without arguments under `__EMSCRIPTEN__`,
+  `ALLOW_MEMORY_GROWTH` and `STACK_SIZE=5MB`. Don't "simplify" these away.
 - Every firmware change must build for both `stm32` and `sim`. Add tests to
   `test_engines.cpp` for engine logic.
 

@@ -235,6 +235,12 @@ Inside ModLab, these are workarounds you might otherwise "clean up" by mistake:
 - `CMakeLists.txt` links the web build with **`-s ALLOW_MEMORY_GROWTH=1`**.
   The default 16 MB heap runs out (the SoLoud audio engine), giving an abort
   at start-up.
+- `CMakeLists.txt` also links the web build with **`-s STACK_SIZE=5MB`**.
+  `main()` keeps `sim::Frontend` on the stack, and it contains SoLoud's
+  `Soloud` object (about 100 KB). Emscripten 3.1.27+ (CI uses 3.1.74) defaults
+  to a 64 KB stack, which overflows silently: the page dies at start-up with
+  `RuntimeError: memory access out of bounds` in `malloc` under
+  `SoLoud::Soloud::init`. Emscripten 3.1.6 had a 5 MB default, so it worked there.
 - mebitek API differences from westlicht: `Canvas(frameBuffer, brightness)`
   and `Color::{None, Low, Medium, MediumBright, Bright}`. The settings blob
   includes `UserSettings`, so `UserSettings.cpp` must be compiled for
