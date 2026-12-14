@@ -14,7 +14,8 @@ inline MidiSource midiSourceOf(const Channel &ch) {
     if (ch.type == EngineType::Off) src.mode = MidiSource::None;
     else if (ch.desc().flags & MidiNotes) src.mode = MidiSource::Notes;
     else src.mode = MidiSource::Cc;
-    src.cv = ch.cv;
+    // notes take the engine's pitch (a glide must not bend a new note); CCs follow the glided output
+    src.cv = src.mode == MidiSource::Notes ? ch.rawCv : ch.cv;
     src.stepped = ch.stepped;
     src.fired = ch.fired;
     return src;

@@ -18,6 +18,7 @@ simulator. It has **not been run on real hardware yet**.
 | Turn encoder | mouse wheel | edit the selected parameter (hold SHIFT for x10) |
 | Hold encoder + turn | hold Space + wheel | change engine type: OFF / LFO / TURING |
 | Hold S1..S8 / S9..S16 + turn | hold A..K / Z..M,COMMA + wheel | per-step level, 0-100 % (Turing) |
+| Hold T1..T8 + turn | hold Q..I + wheel | that channel's GLIDE: CCW slows rises, CW slows falls (5 % per detent) |
 | SHIFT | Left Shift | x10 editing |
 | Clock in / Reset in | F10 toggles a clock on CLK IN / F11 pulses RST IN | advance Turing / reset all |
 
@@ -28,6 +29,13 @@ DEPTH (0-5 V), OFFSET (±5 V), WIDTH (skew/pulse width). Gate = square at WIDTH.
 RANGE (0.1-5 V), SCALE (off/chromatic/major/minor/pent/minor pent), RATE (step length in clocks: 1/4 to 16/1, 1/1 = one step per clock).
 Gate = 10 ms trigger when the newest bit is 1. With no clock patched it runs
 from an internal 8 Hz clock.
+
+**GLIDE** (any engine, hold the channel's T button + turn): smooths the CV
+output. Centre = off. Counter-clockwise = slower rises (falls stay instant),
+clockwise = slower falls (rises stay instant). The amount is the glide time
+as a share of one step (step length x clock period), so at 100 % it settles
+just by the next step at any tempo. Shown in the header ("GLIDE RISE 60%").
+MIDI notes keep the unglided pitch; the LFO's CC follows the glided output.
 
 On the module, the CV calibration stored by the sequencer firmware is used.
 

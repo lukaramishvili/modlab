@@ -26,6 +26,7 @@ with glide is planned as SLEW's `RAND` source.
 | SHIFT + turn | Left Shift + wheel | change it in steps of 10 |
 | hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING |
 | hold S1–S16 + turn | hold A–K / Z–M, comma + wheel | per-step level (TURING only) |
+| hold T1–T8 + turn | hold Q–I + wheel | that channel's GLIDE, any mode: CCW slows rises, CW slows falls |
 | CLK IN | F10 (toggles a running clock) | clock for clocked modes |
 | RST IN | F11 | reset all channels |
 

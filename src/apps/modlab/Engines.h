@@ -11,6 +11,7 @@
 #include "engines/Lfo.h"
 #include "engines/Turing.h"
 
+#include <cstdlib>
 #include <cstring>
 
 namespace modlab {
@@ -40,6 +41,7 @@ struct EngineDesc {
     void (*format)(int param, int value, char *buf, int len);
     int (*currentStep)(const EngineState &);                    // -1 if the engine has no steps
     int (*stepCount)(const int *params);                        // loop length; 0 if no steps
+    float (*stepClocks)(const int *params);                     // step length in clocks (GLIDE's time base)
 };
 
 static const ParamInfo offParams[NumParams] = {
@@ -55,6 +57,7 @@ static const EngineDesc engineTable[] = {
         [] (int, int, char *buf, int len) { snprintf(buf, len, "-"); },
         [] (const EngineState &) { return -1; },
         [] (const int *) { return 0; },
+        [] (const int *) { return 1.f; },
     },
     {
         "LFO", lfoParams, 0,
@@ -64,6 +67,7 @@ static const EngineDesc engineTable[] = {
         lfoFormat,
         [] (const EngineState &) { return -1; },
         [] (const int *) { return 0; },
+        [] (const int *) { return 1.f; },
     },
     {
         "TURING", turingParams, HasSteps | UsesClock | MidiNotes,
@@ -73,6 +77,10 @@ static const EngineDesc engineTable[] = {
         turingFormat,
         [] (const EngineState &s) { return s.turing.step; },
         [] (const int *p) { return p[TmLength]; },
+        [] (const int *p) {
+            const ClockRatio &r = turingRates[clampi(p[TmRate], 0, TuringRateCount - 1)];
+            return float(r.num) / r.den;
+        },
     },
 };
 
@@ -87,17 +95,23 @@ inline const EngineDesc &engineDesc(EngineType type) {
 // Channel: one CV + gate output pair running one engine
 // ---------------------------------------------------------------------------
 
+// GLIDE's time base while no clock period is known: the internal 8 Hz clock.
+static constexpr float DefaultClockPeriod = 0.125f;
+
 struct Channel {
     // patch data: edited by the UI, saved later; independent of the engine's internals
     EngineType type = EngineType::Off;
     int params[NumParams] = {};
     uint8_t stepLevel[MaxSteps];     // 0..100 %, used by engines with HasSteps
+    int glide = 0;                   // -100..+100 %, any engine: <0 slows rises, >0 slows falls;
+                                     // |glide| = glide time as a share of one step
 
     // engine-owned state (written by the engine task only)
     EngineState state;
 
     // last outputs
-    float cv = 0.f;                  // volts
+    float cv = 0.f;                  // volts, after GLIDE: what the CV jack outputs
+    float rawCv = 0.f;               // volts, the engine's own output before GLIDE
     bool gate = false;
     bool stepped = false;            // this tick: a step happened
     bool fired = false;              // this tick: that step fired the gate
@@ -142,11 +156,29 @@ struct Channel {
         out.stepped = false;
         out.fired = false;
         desc().tick(state, in, out);
-        cv = out.cv;
+        rawCv = out.cv;
+        cv = applyGlide(out.cv, dt, in.params, clockPeriod);
         gate = out.gate;
         stepped = out.stepped;
         fired = out.fired;
     }
+
+    // GLIDE: an exponential slew on rises (glide < 0) or falls (glide > 0); the
+    // other direction stays instant. Time = |glide| % of one step (step length
+    // in clocks x clock period), so it settles (to ~1 %) by the next step at
+    // any tempo. Uses cv, the last output, as its state.
+    float applyGlide(float target, float dt, const int *p, float clockPeriod) const {
+        if (glide == 0) return target;
+        bool rising = target > cv;
+        if (rising ? glide > 0 : glide < 0) return target;   // this direction is instant
+        float period = clockPeriod > 0.f ? clockPeriod : DefaultClockPeriod;
+        float time = std::abs(glide) * 0.01f * desc().stepClocks(p) * period;
+        float tau = time * (1.f / 5.f);                       // 5 time constants: within ~1 %
+        if (tau < 1e-4f) return target;
+        return cv + (target - cv) * (1.f - std::exp(-dt / tau));
+    }
+
+    void editGlide(int delta) { glide = clampi(glide + delta, -100, 100); }
 
     int currentStep() const { return desc().currentStep(state); }
     int stepCount() const { return desc().stepCount(params); }

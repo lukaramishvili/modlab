@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <set>
 #include <vector>
+#include <initializer_list>
 #include <cstdlib>
 
 using namespace modlab;
@@ -268,6 +269,50 @@ int main() {
             else assert(between == 0 && fsteps == 40);                // bunched on the clocks
         }
     }
+
+    // GLIDE: CCW slows rises, CW slows falls; settles by the next step; raw pitch untouched
+    for (int g : { -100, 100 }) {
+        Rng r;
+        Channel t;
+        t.setType(EngineType::Turing, r);
+        t.params[TmProb] = 0;
+        t.params[TmScale] = ScaleChromatic;
+        t.glide = g;
+        int slewed = 0, instant = 0;
+        for (int ms = 0; ms < 4000; ++ms) {
+            float before = t.cv;
+            t.tick(0.001f, ms % 125 == 0 ? 1 : 0, &r, nullptr, 0.125f);
+            if (ms % 125 == 0 && t.rawCv != before) {
+                bool rising = t.rawCv > before;
+                bool slow = (g < 0) == rising;                   // the slowed direction
+                if (slow) {
+                    ++slewed;
+                    assert(t.cv != t.rawCv);                       // not there yet
+                } else {
+                    ++instant;
+                    assert(t.cv == t.rawCv);                       // jumps at once
+                }
+            }
+            if (ms % 125 == 124) {                                 // just before the next step
+                float jump = 5.f;
+                assert(std::fabs(t.cv - t.rawCv) < 0.015f * jump); // settled within ~1 %
+            }
+        }
+        assert(slewed > 0 && instant > 0);
+    }
+    {
+        // no clock period known: GLIDE times against the internal 8 Hz clock
+        Rng r; Channel t; t.setType(EngineType::Lfo, r); t.glide = -50;
+        int lagging = 0;
+        for (int ms = 0; ms < 3000; ++ms) {
+            float before = t.cv;
+            t.tick(0.001f, 0, &r);
+            if (t.rawCv > before) { assert(t.cv <= t.rawCv); if (t.cv < t.rawCv) ++lagging; }   // rise: slewed
+            else assert(t.cv == t.rawCv);                                                       // fall: instant
+        }
+        assert(lagging > 100);
+    }
+    printf("GLIDE: rises/falls slewed or instant as set, settled by the next step\n");
 
     // Command queue: FIFO order, drops when full, keeps working after wrap-around
     {

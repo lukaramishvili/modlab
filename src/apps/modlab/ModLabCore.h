@@ -220,6 +220,12 @@ private:
         }
     }
 
+    // The T button being held (0..7), or -1.
+    int heldTrack() const {
+        for (int i = 0; i < NumChannels; ++i) if (_held[KeyTrack0 + i]) return i;
+        return -1;
+    }
+
     void encoderEvent(Encoder::Event event) {
         auto &ch = _s.channels[_selected];
         if (event == Encoder::Down) { _encoderHeld = true; return; }
@@ -233,6 +239,9 @@ private:
             cmd.channel = uint8_t(_selected);
             cmd.value = int16_t(delta);
             _s.commands.push(cmd);
+        } else if (heldTrack() >= 0) {
+            // hold T1..T8 + turn: that channel's GLIDE (CCW slows rises, CW slows falls)
+            _s.channels[heldTrack()].editGlide(delta * 5);
         } else if (_heldStep >= 0) {
             ch.stepLevel[_heldStep] = uint8_t(clampi(ch.stepLevel[_heldStep] + delta * 5, 0, 100));
         } else {
@@ -272,6 +281,13 @@ private:
         c.setBlendMode(BlendMode::Sub);
         FixedStringBuilder<32> title("CH%d  %s", _selected + 1, ch.desc().name);
         c.drawText(2, 7, title);
+        // GLIDE: shown while set, and while a T button is held (to edit it)
+        if (ch.glide != 0 || heldTrack() >= 0) {
+            FixedStringBuilder<24> glide;
+            if (ch.glide == 0) glide("GLIDE OFF");
+            else glide("GLIDE %s %d%%", ch.glide < 0 ? "RISE" : "FALL", std::abs(ch.glide));
+            c.drawText(100, 7, glide);
+        }
         FixedStringBuilder<16> volts("%+.2fV", double(ch.cv));
         c.drawText(256 - 2 - c.textWidth(volts), 7, volts);
         c.setBlendMode(BlendMode::Set);

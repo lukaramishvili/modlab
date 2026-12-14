@@ -186,6 +186,11 @@ Engines are **data passed in, not class hierarchies**:
 UI controls: T1–T8 select a channel. F1–F5 select a parameter. Turning the
 encoder edits it (SHIFT gives ×10). Holding the encoder while turning changes
 the engine type. Holding a step button while turning sets that step's level.
+Holding a T button while turning sets that channel's **GLIDE** (−100…+100 %):
+an engine-agnostic exponential slew applied in `Channel::tick` after the
+engine, on rises (CCW) or falls (CW), timed as a share of one step
+(`EngineDesc::stepClocks` × clock period) so it settles by the next step.
+`Channel::rawCv` keeps the unglided output (MIDI notes use it).
 
 ### Concurrency
 
