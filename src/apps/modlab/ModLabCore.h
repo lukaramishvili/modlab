@@ -192,10 +192,11 @@ private:
         }
         // note: F1..F5 have no LEDs (only 32 LEDs: steps + tracks); selection is shown on screen
         const auto &ch = _s.channels[_selected];
-        bool tm = ch.type == EngineType::Turing;
-        int len = tm ? ch.params[TmLength] : 0;
+        bool steps = ch.desc().flags & HasSteps;
+        int len = steps ? ch.stepCount() : 0;
+        int current = steps ? ch.currentStep() : -1;
         for (int s = 0; s < MaxSteps; ++s) {
-            bool active = tm && s == ch.currentStep();
+            bool active = s == current;
             bool inLoop = s < len;
             _blm.setLed(stepToKey(s), active ? 0xff : 0, (inLoop && !active && ch.stepLevel[s] > 0) ? 0xff : 0);
         }
@@ -214,15 +215,15 @@ private:
         c.setColor(Color::Bright);
         c.fillRect(0, 0, 256, 10);
         c.setBlendMode(BlendMode::Sub);
-        FixedStringBuilder<32> title("CH%d  %s", _selected + 1, engineName(ch.type));
+        FixedStringBuilder<32> title("CH%d  %s", _selected + 1, ch.desc().name);
         c.drawText(2, 7, title);
         FixedStringBuilder<16> volts("%+.2fV", double(ch.cv));
         c.drawText(256 - 2 - c.textWidth(volts), 7, volts);
         c.setBlendMode(BlendMode::Set);
 
         // scope / step view
-        if (_heldStep >= 0 && ch.type == EngineType::Turing) {
-            for (int s = 0; s < ch.params[TmLength]; ++s) {
+        if (_heldStep >= 0 && (ch.desc().flags & HasSteps)) {
+            for (int s = 0; s < ch.stepCount(); ++s) {
                 int h = ch.stepLevel[s] * 28 / 100;
                 c.setColor(s == _heldStep ? Color::Bright : Color::Medium);
                 c.fillRect(4 + s * 15, 42 - h, 12, h);
@@ -246,9 +247,9 @@ private:
             } else {
                 c.setColor(Color::MediumBright);
             }
-            const auto &info = paramInfo(ch.type, i);
+            const auto &info = ch.paramInfo(i);
             char value[16];
-            formatParam(ch.type, i, ch.params[i], value, sizeof(value));
+            ch.formatParam(i, value, sizeof(value));
             c.drawTextCentered(x, 47, colW - 1, 8, info.name);
             c.setColor(Color::Bright);
             c.drawTextCentered(x, 55, colW - 1, 8, value);

@@ -82,11 +82,6 @@ inline const EngineDesc &engineDesc(EngineType type) {
     return engineTable[int(type) < int(EngineType::Last) ? int(type) : 0];
 }
 
-// Transitional helpers for the UI; removed once it uses the table directly.
-inline const char *engineName(EngineType t) { return engineDesc(t).name; }
-inline const ParamInfo &paramInfo(EngineType t, int index) { return engineDesc(t).params[index]; }
-inline void formatParam(EngineType t, int index, int v, char *buf, int len) { engineDesc(t).format(index, v, buf, len); }
-
 // ---------------------------------------------------------------------------
 // Channel: one CV + gate output pair running one engine
 // ---------------------------------------------------------------------------
