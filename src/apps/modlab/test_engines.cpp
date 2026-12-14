@@ -1,6 +1,7 @@
 // Desktop test for ModLab engines. Build: g++ -std=c++17 -I<modlab dir> test_engines.cpp
 #include "Engines.h"
 #include "CommandQueue.h"
+#include "SnapshotJson.h"
 #include <cassert>
 #include <cstring>
 #include <cstdio>
@@ -327,6 +328,107 @@ int main() {
             assert(!q.pop(out));                          // empty
         }
         printf("Command queue: FIFO, full and wrap-around ok\n");
+    }
+
+    // Snapshot JSON: write -> read -> write is identical, and a loaded module
+    // runs on exactly like the original (every engine type, all state fields)
+    {
+        static char json[SnapshotJsonMaxSize], json2[SnapshotJsonMaxSize];
+        static ModuleSnapshot a, b;
+        Rng r;
+        for (int i = 0; i < NumChannels; ++i) {
+            a.channels[i].setType(EngineType(i % int(EngineType::Last)), r);
+        }
+        a.channels[1].params[LfoShape] = ShapeSampleHold;
+        a.channels[2].params[TmRate] = turingRateIndex(1, 3);
+        a.channels[5].params[TmProb] = 40;
+        for (int s = 0; s < MaxSteps; ++s) a.channels[5].stepLevel[s] = uint8_t(s * 6);
+        for (int ms = 0; ms < 3337; ++ms) {
+            for (int i = 0; i < NumChannels; ++i) {
+                a.channels[i].tick(0.001f, ms % 125 == 0 ? 1 : 0, &r, nullptr, 0.125f);
+                if (ms % 20 == 0) {
+                    for (int k = 0; k + 1 < ScopeHistoryLen; ++k) a.history[i][k] = a.history[i][k + 1];
+                    a.history[i][ScopeHistoryLen - 1] = a.channels[i].cv;
+                }
+            }
+        }
+        a.rng = r.s;
+        a.clock.period = 0.125f;
+        a.clock.sinceLast = 0.087f;
+        a.ui.channel = 2; a.ui.param = 4; a.ui.heldStep = 3; a.ui.shiftHeld = true;
+
+        int len = writeSnapshotJson(a, json, sizeof(json));
+        assert(len > 0 && len < int(sizeof(json)));
+        const char *error = nullptr;
+        int offset = -1;
+        bool ok = readSnapshotJson(json, b, &error, &offset);
+        if (!ok) printf("snapshot read error: %s at %d\n", error, offset);
+        assert(ok);
+        assert(writeSnapshotJson(b, json2, sizeof(json2)) == len);
+        assert(std::strcmp(json, json2) == 0);
+        assert(b.ui.channel == 2 && b.ui.param == 4 && b.ui.heldStep == 3 && b.ui.shiftHeld && !b.ui.encoderHeld);
+        assert(b.clock.period == a.clock.period && b.clock.sinceLast == a.clock.sinceLast);
+        assert(std::memcmp(a.history, b.history, sizeof(a.history)) == 0);
+
+        Rng ra, rb;
+        ra.s = a.rng; rb.s = b.rng;
+        for (int ms = 0; ms < 5000; ++ms) {
+            for (int i = 0; i < NumChannels; ++i) {
+                int clocks = ms % 125 == 38 ? 1 : 0;
+                a.channels[i].tick(0.001f, clocks, &ra, nullptr, 0.125f);
+                b.channels[i].tick(0.001f, clocks, &rb, nullptr, 0.125f);
+                assert(a.channels[i].cv == b.channels[i].cv && a.channels[i].gate == b.channels[i].gate);
+            }
+        }
+
+        // too small a buffer: cut off, terminated, and the needed length is returned
+        char small[64];
+        assert(writeSnapshotJson(a, small, sizeof(small)) == writeSnapshotJson(a, json, sizeof(json)));
+        assert(std::strlen(small) == sizeof(small) - 1);
+        printf("Snapshot JSON: %d bytes, round trip exact, reloaded module runs identically\n", len);
+    }
+
+    // Snapshot JSON written by hand: missing keys get defaults, bad input is refused
+    {
+        static ModuleSnapshot s;
+        const char *minimal =
+            "{ \"version\": 1, \"ui\": { \"channel\": 1 },\n"
+            "  \"channels\": [ { \"type\": \"LFO\" },\n"
+            "                { \"params\": [20, 4, 50, 1, 3], \"cv\": 1.5, \"type\": \"TURING\",\n"
+            "                  \"state\": { \"step\": 2, \"future\": [1, {\"x\": null}] }, \"comment\": \"skipped\" } ] }";
+        const char *error = nullptr;
+        bool ok = readSnapshotJson(minimal, s, &error);
+        if (!ok) printf("snapshot read error: %s\n", error);
+        assert(ok);
+        assert(s.ui.channel == 1 && s.ui.param == 0 && s.ui.heldStep == -1);
+        assert(s.channels[0].type == EngineType::Lfo && s.channels[0].params[LfoRate] == lfoParams[LfoRate].def);
+        const Channel &t = s.channels[1];
+        assert(t.type == EngineType::Turing && t.params[TmLength] == 4 && t.state.turing.step == 2);
+        assert(t.state.turing.reg != 0);                          // freshly seeded
+        assert(t.stepLevel[15] == 100 && t.cv == 1.5f && s.history[1][0] == 1.5f);
+        assert(s.channels[2].type == EngineType::Off);
+        assert(s.clock.period == 0.f);
+
+        const char *bad[] = {
+            "",
+            "{ \"channels\": [] }",                                                     // no version
+            "{ \"version\": 99 }",                                                      // newer
+            "{ \"version\": 1, \"channels\": [ { \"type\": \"NOPE\" } ] }",
+            "{ \"version\": 1, \"channels\": [ { \"params\": [1] } ] }",            // no type
+            "{ \"version\": 1, \"channels\": [ { \"type\": \"LFO\", \"params\": [99] } ] }",  // out of range
+            "{ \"version\": 1, \"channels\": [ { \"type\": \"LFO\", \"history\": [1, 2] } ] }",
+            "{ \"version\": 1, \"clock\": { \"period\": 0.1, \"sinceLast\": 0.2 } }",
+            "{ \"version\": 1, \"rng\": 0 }",
+            "{ \"version\": 1 } trailing",
+            "{ \"version\": 1, \"ui\": { \"channel\": 8 } }",
+            "{ \"version\": 1 \"ui\": {} }",                                            // missing comma
+        };
+        for (const char *j : bad) {
+            error = nullptr;
+            assert(!readSnapshotJson(j, s, &error));
+            assert(error);
+        }
+        printf("Snapshot JSON: defaults for hand-written files, %d malformed inputs refused\n", int(sizeof(bad) / sizeof(bad[0])));
     }
 
     printf("all engine tests passed\n");

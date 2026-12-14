@@ -1,0 +1,388 @@
+#pragma once
+
+// ModuleSnapshot <-> JSON. No heap: the writer fills a caller's buffer, the
+// reader parses in place. Used by the simulator and the doc screenshot
+// generator; not needed in the firmware.
+//
+// The format is described in doc/modlab/features/state-snapshot.md. Reading
+// is forgiving where that helps hand-written states for the docs: unknown
+// keys are skipped, and missing ones keep sensible defaults (see readSnapshotJson).
+
+#include "Snapshot.h"
+
+#include <cstdarg>
+#include <cstdlib>
+#include <cstring>
+
+namespace modlab {
+
+// Big enough for any snapshot (a full one is about 15 KB).
+static constexpr int SnapshotJsonMaxSize = 48 * 1024;
+
+namespace snapshotjson {
+
+struct Writer {
+    char *buf;
+    int len;
+    int pos;
+
+    void put(const char *fmt, ...) {
+        va_list args;
+        va_start(args, fmt);
+        int room = pos < len ? len - pos : 0;
+        int n = vsnprintf(room > 0 ? buf + pos : nullptr, size_t(room), fmt, args);
+        va_end(args);
+        if (n > 0) pos += n;
+    }
+
+    // shortest form that reads back as the same float
+    void putFloat(float v) {
+        if (!std::isfinite(v)) v = 0.f;     // JSON has no NaN / inf
+        put("%.9g", double(v));
+    }
+};
+
+struct Reader {
+    const char *p;
+    const char *start;
+    const char *error = nullptr;
+    int errorOffset = 0;
+
+    bool fail(const char *message) {
+        if (!error) { error = message; errorOffset = int(p - start); }
+        return false;
+    }
+    bool ok() const { return !error; }
+
+    void ws() { while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') ++p; }
+    bool peek(char c) { ws(); return *p == c; }
+    bool expect(char c) {
+        ws();
+        if (*p != c) return fail("unexpected character");
+        ++p;
+        return true;
+    }
+
+    // A string without escapes beyond \" and \\ (none are needed by the format).
+    bool string(char *out, int outLen) {
+        if (!expect('"')) return false;
+        int n = 0;
+        while (*p && *p != '"') {
+            char c = *p++;
+            if (c == '\\' && *p) c = *p++;
+            if (n < outLen - 1) out[n++] = c;
+        }
+        if (*p != '"') return fail("unterminated string");
+        ++p;
+        out[n] = '\0';
+        return true;
+    }
+
+    bool number(double &out) {
+        ws();
+        char *end;
+        out = std::strtod(p, &end);
+        if (end == p) return fail("expected a number");
+        p = end;
+        return true;
+    }
+
+    bool integer(int &out, int lo, int hi) {
+        double v;
+        if (!number(v)) return false;
+        if (v < lo || v > hi || v != double(long(v))) return fail("integer out of range");
+        out = int(v);
+        return true;
+    }
+
+    bool real(float &out) {
+        double v;
+        if (!number(v)) return false;
+        out = float(v);
+        return true;
+    }
+
+    bool boolean(bool &out) {
+        ws();
+        if (std::strncmp(p, "true", 4) == 0) { out = true; p += 4; return true; }
+        if (std::strncmp(p, "false", 5) == 0) { out = false; p += 5; return true; }
+        return fail("expected true or false");
+    }
+
+    // Objects: bool first = true; beginObject(); while (key(first, name)) { read the value }.
+    // Arrays:  bool first = true; beginArray(); while (item(first)) { read the value }.
+    bool beginObject() { return expect('{'); }
+    bool beginArray() { return expect('['); }
+    bool key(bool &first, char *name, int nameLen) {
+        if (!ok()) return false;
+        if (peek('}')) { ++p; return false; }
+        if (!first && !expect(',')) return false;
+        first = false;
+        return string(name, nameLen) && expect(':');
+    }
+    bool item(bool &first) {
+        if (!ok()) return false;
+        if (peek(']')) { ++p; return false; }
+        if (!first && !expect(',')) return false;
+        first = false;
+        return true;
+    }
+
+    // Skips any value (for unknown keys).
+    bool skip() {
+        ws();
+        bool first = true;
+        if (*p == '{') {
+            beginObject();
+            char name[32];
+            while (key(first, name, sizeof(name))) { if (!skip()) return false; }
+            return ok();
+        }
+        if (*p == '[') {
+            beginArray();
+            while (item(first)) { if (!skip()) return false; }
+            return ok();
+        }
+        if (*p == '"') { char s[64]; return string(s, sizeof(s)); }
+        if (*p == 't' || *p == 'f') { bool b; return boolean(b); }
+        if (std::strncmp(p, "null", 4) == 0) { p += 4; return true; }
+        double d;
+        return number(d);
+    }
+};
+
+} // namespace snapshotjson
+
+// Writes the snapshot as JSON into buf (always 0-terminated if len > 0).
+// Returns the length the JSON needs, like snprintf: if it is >= len, the
+// output was cut off.
+inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len) {
+    snapshotjson::Writer w = { buf, len, 0 };
+    w.put("{\n  \"format\": \"modlab-state\",\n  \"version\": %d,\n", SnapshotVersion);
+    w.put("  \"rng\": %u,\n", unsigned(snap.rng));
+    w.put("  \"clock\": { \"period\": ");
+    w.putFloat(snap.clock.period);
+    w.put(", \"sinceLast\": ");
+    w.putFloat(snap.clock.sinceLast);
+    w.put(" },\n");
+    const UiSnapshot &ui = snap.ui;
+    w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s },\n",
+          ui.channel, ui.param, ui.heldStep, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false");
+    w.put("  \"channels\": [\n");
+    for (int i = 0; i < NumChannels; ++i) {
+        const Channel &ch = snap.channels[i];
+        const EngineDesc &desc = ch.desc();
+        w.put("    {\n      \"type\": \"%s\",\n      \"params\": [", desc.name);
+        for (int k = 0; k < NumParams; ++k) w.put(k ? ", %d" : "%d", ch.params[k]);
+        w.put("],\n      \"steps\": [");
+        for (int k = 0; k < MaxSteps; ++k) w.put(k ? ", %d" : "%d", ch.stepLevel[k]);
+        w.put("],\n      \"cv\": ");
+        w.putFloat(ch.cv);
+        w.put(",\n      \"gate\": %s,\n      \"state\": {", ch.gate ? "true" : "false");
+        for (int f = 0; f < desc.stateFieldCount; ++f) {
+            const StateField &field = desc.stateFields[f];
+            const void *v = stateFieldPtr(ch.state, field);
+            w.put(f ? ", \"%s\": " : " \"%s\": ", field.name);
+            switch (field.kind) {
+            case StateField::Float: { float x; std::memcpy(&x, v, sizeof(x)); w.putFloat(x); break; }
+            case StateField::Int:   { int x; std::memcpy(&x, v, sizeof(x)); w.put("%d", x); break; }
+            case StateField::U16:   { uint16_t x; std::memcpy(&x, v, sizeof(x)); w.put("%u", unsigned(x)); break; }
+            case StateField::Bool:  { bool x; std::memcpy(&x, v, sizeof(x)); w.put(x ? "true" : "false"); break; }
+            }
+        }
+        w.put(desc.stateFieldCount ? " },\n      \"history\": [" : "},\n      \"history\": [");
+        for (int k = 0; k < ScopeHistoryLen; ++k) {
+            if (k) w.put(", ");
+            w.putFloat(snap.history[i][k]);
+        }
+        w.put("]\n    }%s\n", i < NumChannels - 1 ? "," : "");
+    }
+    w.put("  ]\n}\n");
+    if (len > 0) buf[w.pos < len ? w.pos : len - 1] = '\0';
+    return w.pos;
+}
+
+namespace snapshotjson {
+
+inline bool readStateField(Reader &r, EngineState &state, const StateField &field) {
+    void *v = stateFieldPtr(state, field);
+    switch (field.kind) {
+    case StateField::Float: { float x; if (!r.real(x)) return false; std::memcpy(v, &x, sizeof(x)); return true; }
+    case StateField::Int:   { int x; if (!r.integer(x, -2147483647, 2147483647)) return false; std::memcpy(v, &x, sizeof(x)); return true; }
+    case StateField::U16:   { int x; if (!r.integer(x, 0, 0xffff)) return false; uint16_t u = uint16_t(x); std::memcpy(v, &u, sizeof(u)); return true; }
+    case StateField::Bool:  { bool x; if (!r.boolean(x)) return false; std::memcpy(v, &x, sizeof(x)); return true; }
+    }
+    return false;
+}
+
+inline bool readChannel(Reader &r, int index, Channel &ch, float *history) {
+    char name[32];
+    // read "type" wherever it appears: params and state depend on it, so the
+    // rest of the object is read in a second pass
+    const char *objectStart = r.p;
+    bool hasType = false;
+    bool first = true;
+    if (!r.beginObject()) return false;
+    while (r.key(first, name, sizeof(name))) {
+        if (std::strcmp(name, "type") == 0) {
+            char type[16];
+            if (!r.string(type, sizeof(type))) return false;
+            int t = 0;
+            while (t < int(EngineType::Last) && std::strcmp(engineTable[t].name, type) != 0) ++t;
+            if (t == int(EngineType::Last)) return r.fail("unknown engine type");
+            // defaults for anything the file leaves out: default params, a fresh
+            // engine with a fixed seed, full step levels
+            Rng seed;
+            seed.s ^= uint32_t(index + 1) * 0x85ebca6bu;
+            ch = Channel();
+            ch.setType(EngineType(t), seed);
+            hasType = true;
+        } else if (!r.skip()) {
+            return false;
+        }
+    }
+    if (!r.ok()) return false;
+    if (!hasType) return r.fail("channel without \"type\"");
+    const char *objectEnd = r.p;
+
+    r.p = objectStart;
+    bool hasHistory = false;
+    const EngineDesc &desc = ch.desc();
+    first = true;
+    r.beginObject();
+    while (r.key(first, name, sizeof(name))) {
+        bool f1 = true;
+        if (std::strcmp(name, "params") == 0) {
+            if (!r.beginArray()) return false;
+            int k = 0;
+            while (r.item(f1)) {
+                if (k >= NumParams) return r.fail("too many params");
+                const ParamInfo &info = desc.params[k];
+                if (!r.integer(ch.params[k], info.min, info.max)) return false;
+                ++k;
+            }
+        } else if (std::strcmp(name, "steps") == 0) {
+            if (!r.beginArray()) return false;
+            int k = 0;
+            while (r.item(f1)) {
+                if (k >= MaxSteps) return r.fail("too many steps");
+                int level;
+                if (!r.integer(level, 0, 100)) return false;
+                ch.stepLevel[k++] = uint8_t(level);
+            }
+        } else if (std::strcmp(name, "cv") == 0) {
+            if (!r.real(ch.cv)) return false;
+        } else if (std::strcmp(name, "gate") == 0) {
+            if (!r.boolean(ch.gate)) return false;
+        } else if (std::strcmp(name, "state") == 0) {
+            if (!r.beginObject()) return false;
+            while (r.key(f1, name, sizeof(name))) {
+                int f = 0;
+                while (f < desc.stateFieldCount && std::strcmp(desc.stateFields[f].name, name) != 0) ++f;
+                if (f < desc.stateFieldCount) {
+                    if (!readStateField(r, ch.state, desc.stateFields[f])) return false;
+                } else if (!r.skip()) {
+                    return false;
+                }
+                    }
+        } else if (std::strcmp(name, "history") == 0) {
+            if (!r.beginArray()) return false;
+            int k = 0;
+            while (r.item(f1)) {
+                if (k >= ScopeHistoryLen) return r.fail("too many history samples");
+                if (!r.real(history[k++])) return false;
+            }
+            if (r.ok() && k != ScopeHistoryLen) return r.fail("history needs ScopeHistoryLen (129) samples");
+            hasHistory = true;
+        } else if (!r.skip()) {
+            return false;
+        }
+    }
+    if (!r.ok()) return false;
+    // no history: the trace was flat at the current output
+    if (!hasHistory) for (int k = 0; k < ScopeHistoryLen; ++k) history[k] = ch.cv;
+    r.p = objectEnd;
+    return true;
+}
+
+} // namespace snapshotjson
+
+// Reads a snapshot from JSON. On failure returns false and, if given, sets
+// *error to a message and *errorOffset to the character where it happened.
+// Missing keys keep defaults: channels not listed are OFF, a channel's params
+// are its engine's defaults, step levels 100 %, history flat at its cv, engine
+// state freshly initialised (with a fixed seed). "type" is required per channel.
+inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char **error = nullptr, int *errorOffset = nullptr) {
+    using namespace snapshotjson;
+    snap = ModuleSnapshot();
+    Reader r;
+    r.p = r.start = json;
+    char name[32];
+    int version = -1;
+    bool first = true;
+    if (r.beginObject()) {
+        while (r.key(first, name, sizeof(name))) {
+            bool f1 = true;
+            if (std::strcmp(name, "format") == 0) {
+                char format[32];
+                if (r.string(format, sizeof(format)) && std::strcmp(format, "modlab-state") != 0) r.fail("not a modlab-state file");
+            } else if (std::strcmp(name, "version") == 0) {
+                if (r.integer(version, 0, 1000000) && version > SnapshotVersion) r.fail("snapshot is from a newer version");
+            } else if (std::strcmp(name, "rng") == 0) {
+                double v;
+                if (r.number(v)) {
+                    if (v < 1 || v > 4294967295.0 || v != double(uint32_t(v))) r.fail("rng must be 1..4294967295");
+                    else snap.rng = uint32_t(v);
+                }
+            } else if (std::strcmp(name, "clock") == 0) {
+                if (r.beginObject()) {
+                    while (r.key(f1, name, sizeof(name))) {
+                        if (std::strcmp(name, "period") == 0) r.real(snap.clock.period);
+                        else if (std::strcmp(name, "sinceLast") == 0) r.real(snap.clock.sinceLast);
+                        else r.skip();
+                                    }
+                }
+            } else if (std::strcmp(name, "ui") == 0) {
+                UiSnapshot &ui = snap.ui;
+                if (r.beginObject()) {
+                    while (r.key(f1, name, sizeof(name))) {
+                        if (std::strcmp(name, "channel") == 0) r.integer(ui.channel, 0, NumChannels - 1);
+                        else if (std::strcmp(name, "param") == 0) r.integer(ui.param, 0, NumParams - 1);
+                        else if (std::strcmp(name, "heldStep") == 0) r.integer(ui.heldStep, -1, MaxSteps - 1);
+                        else if (std::strcmp(name, "encoderHeld") == 0) r.boolean(ui.encoderHeld);
+                        else if (std::strcmp(name, "shiftHeld") == 0) r.boolean(ui.shiftHeld);
+                        else r.skip();
+                                    }
+                }
+            } else if (std::strcmp(name, "channels") == 0) {
+                if (r.beginArray()) {
+                    int i = 0;
+                    while (r.item(f1)) {
+                        if (i >= NumChannels) { r.fail("more than 8 channels"); break; }
+                        if (!readChannel(r, i, snap.channels[i], snap.history[i])) break;
+                        ++i;
+                                    }
+                }
+            } else {
+                r.skip();
+            }
+            }
+    }
+    if (r.ok()) {
+        r.ws();
+        if (*r.p) r.fail("text after the end of the snapshot");
+    }
+    if (r.ok() && version < 0) r.fail("missing \"version\"");
+    if (r.ok() && snap.clock.period < 0.f) r.fail("clock period must be >= 0");
+    if (r.ok() && snap.clock.period > 0.f && (snap.clock.sinceLast < 0.f || snap.clock.sinceLast >= snap.clock.period)) {
+        r.fail("clock sinceLast must be in [0, period)");
+    }
+    if (!r.ok()) {
+        if (error) *error = r.error;
+        if (errorOffset) *errorOffset = r.errorOffset;
+        return false;
+    }
+    return true;
+}
+
+} // namespace modlab

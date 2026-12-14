@@ -21,6 +21,7 @@ simulator. It has **not been run on real hardware yet**.
 | Hold T1..T8 + turn | hold Q..I + wheel | that channel's GLIDE: CCW slows rises, CW slows falls (5 % per detent) |
 | SHIFT | Left Shift | x10 editing |
 | Clock in / Reset in | F10 toggles a clock on CLK IN / F11 pulses RST IN | advance Turing / reset all |
+| - | Left Alt (PAGE) | simulator only: save the whole state to `modlab-state-<n>.json` ([snapshots](../../../doc/modlab/features/state-snapshot.md)) |
 
 **LFO** (F1-F5): SHAPE (sine/tri/saw+/saw-/square/S&H), RATE (0.01-20 Hz),
 DEPTH (0-5 V), OFFSET (±5 V), WIDTH (skew/pulse width). Gate = square at WIDTH.
@@ -48,6 +49,7 @@ Full reference for each mode, with shapes, scales and patch ideas:
 - `Engines.h`: the engine table, `Channel` and the scope forecast. Pure C++, no hardware access.
 - `EngineCommon.h`: shared types (`Rng`, `ParamInfo`, `TickIn`/`TickOut`) and the quantizer.
 - `CommandQueue.h`: UI -> engine commands applied between engine ticks.
+- `Snapshot.h`, `SnapshotJson.h`: the whole module state as data and as JSON, for doc screenshots.
 - `ModLabCore.h`: engine task + UI (buttons, LEDs, display), shared by both builds.
 - `ModLab.cpp`: module entry point (drivers, RTOS tasks, DAC type, calibration).
 - `ModLabSim.cpp`: simulator entry point (desktop and browser).

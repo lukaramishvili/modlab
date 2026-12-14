@@ -23,6 +23,11 @@ struct LfoState {
     float sampleHold;
 };
 
+static const StateField lfoStateFields[] = {
+    { "phase",      StateField::Float, offsetof(LfoState, phase) },
+    { "sampleHold", StateField::Float, offsetof(LfoState, sampleHold) },
+};
+
 inline float lfoRateHz(int raw) {
     return 0.01f * std::pow(2000.f, raw / 127.f);
 }

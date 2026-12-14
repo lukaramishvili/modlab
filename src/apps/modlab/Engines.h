@@ -4,8 +4,8 @@
 // Everything here can be compiled and tested on a desktop.
 //
 // Each engine is plain data and free functions in engines/<Name>.h, described
-// by one row of engineTable below. Adding an engine = its header, one
-// EngineType value, one union member, one table row, and tests.
+// by one row of engineTable below. Adding an engine = its header (with a StateField
+// list of its state), one EngineType value, one union member, one table row, and tests.
 
 #include "EngineCommon.h"
 #include "engines/Lfo.h"
@@ -42,7 +42,11 @@ struct EngineDesc {
     int (*currentStep)(const EngineState &);                    // -1 if the engine has no steps
     int (*stepCount)(const int *params);                        // loop length; 0 if no steps
     float (*stepClocks)(const int *params);                     // step length in clocks (GLIDE's time base)
+    const StateField *stateFields;                              // every field of the state struct,
+    int stateFieldCount;                                        // for saving it (Snapshot.h)
 };
+
+#define MODLAB_FIELDS(table) table, int(sizeof(table) / sizeof(table[0]))
 
 static const ParamInfo offParams[NumParams] = {
     { "-", 0, 0, 0 }, { "-", 0, 0, 0 }, { "-", 0, 0, 0 }, { "-", 0, 0, 0 }, { "-", 0, 0, 0 },
@@ -58,6 +62,7 @@ static const EngineDesc engineTable[] = {
         [] (const EngineState &) { return -1; },
         [] (const int *) { return 0; },
         [] (const int *) { return 1.f; },
+        nullptr, 0,
     },
     {
         "LFO", lfoParams, 0,
@@ -68,6 +73,7 @@ static const EngineDesc engineTable[] = {
         [] (const EngineState &) { return -1; },
         [] (const int *) { return 0; },
         [] (const int *) { return 1.f; },
+        MODLAB_FIELDS(lfoStateFields),
     },
     {
         "TURING", turingParams, HasSteps | UsesClock | MidiNotes,
@@ -81,11 +87,14 @@ static const EngineDesc engineTable[] = {
             const ClockRatio &r = turingRates[clampi(p[TmRate], 0, TuringRateCount - 1)];
             return float(r.num) / r.den;
         },
+        MODLAB_FIELDS(turingStateFields),
     },
 };
 
 static_assert(sizeof(engineTable) / sizeof(engineTable[0]) == size_t(EngineType::Last),
               "one engineTable row per EngineType");
+
+#undef MODLAB_FIELDS
 
 inline const EngineDesc &engineDesc(EngineType type) {
     return engineTable[int(type) < int(EngineType::Last) ? int(type) : 0];

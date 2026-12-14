@@ -109,6 +109,8 @@ engines/Lfo.h     one header per engine: params, state struct, init/reset/tick/f
 engines/Turing.h
 Engines.h         engine table (EngineDesc per EngineType), EngineState union, Channel, forecast()
 CommandQueue.h    lock-free UI -> engine command queue
+Snapshot.h        ModuleSnapshot: the whole module state as plain data (for doc screenshots)
+SnapshotJson.h    ModuleSnapshot <-> JSON (simulator, tests, screenshot generator; not in the firmware)
 ModLabCore.h      SharedState + EngineTask + UiTask. Uses the driver API only.
 ModLab.cpp        STM32 entry: constructs drivers, RTOS tasks, reads calibration, DAC type.
 ModLabSim.cpp     simulator entry (desktop + browser): constructs sim drivers, steps tasks.
@@ -146,8 +148,9 @@ Engines are **data passed in, not class hierarchies**:
 - Parameters are **integers with a min/max/default**. They are converted to
   physical units at use (`lfoRateHz()`, ×0.1 V, …) and to text by the engine's
   `format`. Integers make encoder editing, display and future saving trivial.
-- **Adding an engine:** a header in `engines/`, an `EngineType` value, a
-  union member, a table row (a `static_assert` checks the count), and tests.
+- **Adding an engine:** a header in `engines/` (including a `StateField` list
+  of every state field, for snapshots), an `EngineType` value, a union
+  member, a table row (a `static_assert` checks the count), and tests.
 - **LFO**: shape (sine/tri/saw±/square/S&H), rate 0.01–20 Hz (exponential),
   depth 0–5 V, offset ±5 V, width (skew / pulse width). Gate = phase < width.
 - **TURING**: a 16-bit shift register. Each step recycles the bit at
@@ -191,6 +194,17 @@ an engine-agnostic exponential slew applied in `Channel::tick` after the
 engine, on rises (CCW) or falls (CW), timed as a share of one step
 (`EngineDesc::stepClocks` × clock period) so it settles by the next step.
 `Channel::rawCv` keeps the unglided output (MIDI notes use it).
+
+### Snapshots (`Snapshot.h`, `SnapshotJson.h`)
+
+`ModuleSnapshot` holds the whole module state: each channel (patch, engine
+state, outputs), the RNG, the clock phase, the UI selection and the scope
+history. `captureModule()` / `restoreModule()` in `ModLabCore.h` fill it from
+a module and load it back, and `UiTask::redraw()` draws a loaded state
+without advancing anything. Its JSON form is the input of the doc screenshot
+generator. In the simulator, PAGE (Left Alt) saves one and `MODLAB_STATE=<file>`
+loads one at start. The format and its defaults:
+[doc/modlab/features/state-snapshot.md](doc/modlab/features/state-snapshot.md).
 
 ### Concurrency
 
@@ -254,7 +268,7 @@ Toolchains used and verified:
 
 | Check | Status |
 |---|---|
-| Engine unit tests (golden checksum, LFO range, locked Turing loop, quantizer, step levels, RATE, forecast, command queue) | ✅ pass |
+| Engine unit tests (golden checksum, LFO range, locked Turing loop, quantizer, step levels, RATE, forecast, command queue, snapshot JSON) | ✅ pass |
 | Firmware compiles, `UPDATE.DAT` layout (version tag at 0x400, vectors in app region) | ✅ checked |
 | Runs in a real browser (headless Chrome): screen, keys, encoder, step LEDs | ✅ checked on a local Emscripten 3.1.6 build. The CI build (3.1.74) crashed at start-up until the stack fix in `1c2860d0` |
 | CI (`modlab.yml`) firmware + web + Pages | ✅ green |

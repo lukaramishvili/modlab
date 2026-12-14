@@ -4,6 +4,7 @@
 // descriptions, and the data passed into and out of an engine each tick.
 // Platform independent: no hardware, no OS, no heap. C++11.
 
+#include <cstddef>
 #include <cstdint>
 #include <cmath>
 #include <cstdio>
@@ -27,6 +28,15 @@ struct Rng {
 struct ParamInfo {
     const char *name;   // at most 6 characters (fits a 51 px column)
     int min, max, def;
+};
+
+// One field of an engine's state struct, so the state can be saved and loaded
+// by name (see Snapshot.h). Every engine lists all of its state fields.
+struct StateField {
+    enum Kind : uint8_t { Float, Int, U16, Bool };
+    const char *name;
+    Kind kind;
+    uint16_t offset;    // offsetof(<Engine>State, field)
 };
 
 // What an engine is given each tick.

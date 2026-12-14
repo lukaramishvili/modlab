@@ -22,6 +22,7 @@
 #include "Engines.h"
 #include "CommandQueue.h"
 #include "ChannelMidi.h"
+#include "Snapshot.h"
 
 #include <algorithm>
 #include <cmath>
@@ -71,6 +72,19 @@ struct SharedState {
         channels[0].setType(EngineType::Lfo, rng);
         channels[1].setType(EngineType::Turing, rng);
     }
+
+    // When the next clocks are expected, as of now (for forecasts and snapshots).
+    ClockForecast clockForecast() const {
+        ClockForecast clock;
+        uint32_t period = clockPeriod;
+        if (period > 0) {
+            float ticksPerSecond = float(os::time::ms(1000));
+            clock.period = period / ticksPerSecond;
+            uint32_t since = (os::ticks() - lastClockTick) % period;
+            clock.sinceLast = since / ticksPerSecond;
+        }
+        return clock;
+    }
 };
 
 // ---------------------------------------------------------------------------
@@ -81,6 +95,10 @@ class EngineTask {
 public:
     EngineTask(SharedState &s, Dac &dac, GateOutput &gateOutput, Midi &midi, const Settings &settings) :
         _s(s), _dac(dac), _gateOutput(gateOutput), _midi(midi), _settings(settings) {}
+
+    // After a snapshot is loaded: the internal clock continues from the
+    // snapshot's clock phase.
+    void restoreClock() { _lastInternal = _s.lastClockTick; }
 
     void update() {
         uint32_t now = os::ticks();
@@ -200,6 +218,40 @@ public:
 
         updateLeds();
         draw();
+    }
+
+    // LEDs and screen for the current state, without reading input or
+    // advancing the scope history: what a snapshot looks like.
+    void redraw() {
+        updateLeds();
+        draw();
+    }
+
+    void capture(ModuleSnapshot &snap) const {
+        UiSnapshot &ui = snap.ui;
+        ui.channel = _selected;
+        ui.param = _param;
+        ui.heldStep = _heldStep;
+        ui.encoderHeld = _encoderHeld;
+        ui.shiftHeld = _held[KeyShift];
+        for (int i = 0; i < NumChannels; ++i) {
+            for (int k = 0; k < HistoryLen; ++k) snap.history[i][k] = _history[i][(_historyPos + k) % HistoryLen];
+        }
+    }
+
+    void restore(const ModuleSnapshot &snap) {
+        const UiSnapshot &ui = snap.ui;
+        _selected = clampi(ui.channel, 0, NumChannels - 1);
+        _param = clampi(ui.param, 0, NumParams - 1);
+        _heldStep = clampi(ui.heldStep, -1, MaxSteps - 1);
+        _encoderHeld = ui.encoderHeld;
+        for (auto &h : _held) h = false;
+        _held[KeyShift] = ui.shiftHeld;
+        if (_heldStep >= 0) _held[stepToKey(_heldStep)] = true;
+        _historyPos = 0;
+        for (int i = 0; i < NumChannels; ++i) {
+            for (int k = 0; k < HistoryLen; ++k) _history[i][k] = snap.history[i][k];
+        }
     }
 
 private:
@@ -340,15 +392,7 @@ private:
         }
 
         // future: one column per UI frame ahead
-        ClockForecast clock;
-        uint32_t period = _s.clockPeriod;
-        if (period > 0) {
-            float ticksPerSecond = float(os::time::ms(1000));
-            clock.period = period / ticksPerSecond;
-            uint32_t since = (os::ticks() - _s.lastClockTick) % period;
-            clock.sinceLast = since / ticksPerSecond;
-        }
-        forecast(ch, clock, UiIntervalMs * 0.001f, &_scope[NowX + 1], ScopeW - NowX - 1);
+        forecast(ch, _s.clockForecast(), UiIntervalMs * 0.001f, &_scope[NowX + 1], ScopeW - NowX - 1);
 
         // now marker: a dim checkerboard stripe with a solid line through its middle
         c.setColor(Color::Low);
@@ -397,6 +441,7 @@ private:
     static constexpr int NowX = ScopeW / 2;
     static constexpr int NowStripeHalf = 6;       // stripe = 6 px, the now line, 6 px
     static constexpr int HistoryLen = NowX + 1;   // samples from x = 0 to now
+    static_assert(HistoryLen == ScopeHistoryLen, "Snapshot.h keeps the scope history");
     float _history[NumChannels][HistoryLen] = {};
     int _historyPos = 0;
     float _scope[ScopeW] = {};                     // the trace being drawn
@@ -412,5 +457,30 @@ private:
     FrameBuffer8bit _frameBuffer;
     Canvas _canvas;
 };
+
+// ---------------------------------------------------------------------------
+// Snapshots of the whole module (Snapshot.h). Call between task updates, never
+// while the engine task can run: they copy all channels at once.
+// ---------------------------------------------------------------------------
+
+inline void captureModule(const SharedState &s, const UiTask &ui, ModuleSnapshot &snap) {
+    for (int i = 0; i < NumChannels; ++i) snap.channels[i] = s.channels[i];
+    snap.rng = s.rng.s;
+    snap.clock = s.clockForecast();
+    ui.capture(snap);
+}
+
+// Loads a snapshot into a running module. Call ui.redraw() to show it at once.
+inline void restoreModule(const ModuleSnapshot &snap, SharedState &s, EngineTask &engine, UiTask &ui) {
+    Command dropped;
+    while (s.commands.pop(dropped)) {}          // made for the state being replaced
+    for (int i = 0; i < NumChannels; ++i) s.channels[i] = snap.channels[i];
+    s.rng.s = snap.rng ? snap.rng : Rng().s;    // xorshift never leaves 0
+    float ticksPerSecond = float(os::time::ms(1000));
+    s.clockPeriod = uint32_t(std::lround(snap.clock.period * ticksPerSecond));
+    s.lastClockTick = os::ticks() - uint32_t(std::lround(snap.clock.sinceLast * ticksPerSecond));
+    engine.restoreClock();
+    ui.restore(snap);
+}
 
 } // namespace modlab

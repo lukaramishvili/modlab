@@ -54,6 +54,17 @@ struct TuringState {
     float cv;           // held between steps
 };
 
+static const StateField turingStateFields[] = {
+    { "reg",        StateField::U16,   offsetof(TuringState, reg) },
+    { "step",       StateField::Int,   offsetof(TuringState, step) },
+    { "subCount",   StateField::Int,   offsetof(TuringState, subCount) },
+    { "subInClock", StateField::Int,   offsetof(TuringState, subInClock) },
+    { "sinceClock", StateField::Float, offsetof(TuringState, sinceClock) },
+    { "clocked",    StateField::Bool,  offsetof(TuringState, clocked) },
+    { "gateTimer",  StateField::Int,   offsetof(TuringState, gateTimer) },
+    { "cv",         StateField::Float, offsetof(TuringState, cv) },
+};
+
 inline void turingInit(TuringState &s, uint32_t seed) {
     s.reg = uint16_t(seed);
 }

@@ -1,14 +1,35 @@
 // ModLab: simulator entry point (desktop and browser/WebAssembly builds).
 // The simulator steps in 1 ms ticks; the engine runs every tick, the UI every 20.
+//
+// Snapshots (doc/modlab/features/state-snapshot.md): PAGE (Left Alt) writes the
+// whole module state to modlab-state-<n>.json and prints it; MODLAB_STATE=<file>
+// loads one at start.
 
 #include "ModLabCore.h"
+#include "SnapshotJson.h"
 
 #include "sim/Simulator.h"
 #include "sim/frontend/Frontend.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <memory>
 
 using namespace modlab;
+
+static constexpr int KeyPage = 31;    // PAGE: Left Alt in the simulator
+
+static char jsonBuffer[SnapshotJsonMaxSize];
+
+// Lives as long as the simulator (ModLabApp is recreated on restart, and the
+// simulator cannot unregister observers).
+struct PageKeyObserver : sim::TargetInputHandler {
+    bool pressed = false;
+    void writeButton(int index, bool down) override {
+        if (index == KeyPage && down) pressed = true;
+    }
+};
+static PageKeyObserver pageKey;
 
 struct ModLabApp {
     ButtonLedMatrix blm;
@@ -30,6 +51,7 @@ struct ModLabApp {
         ui(state, blm, encoder, lcd)
     {
         state.init(dio);
+        if (const char *path = std::getenv("MODLAB_STATE")) loadState(path);
     }
 
     void update() {
@@ -38,6 +60,53 @@ struct ModLabApp {
             uiDivider = 0;
             ui.update();
         }
+        if (pageKey.pressed) {
+            pageKey.pressed = false;
+            saveState();
+        }
+    }
+
+    void saveState() {
+        std::unique_ptr<ModuleSnapshot> snap(new ModuleSnapshot());
+        captureModule(state, ui, *snap);
+        int len = writeSnapshotJson(*snap, jsonBuffer, sizeof(jsonBuffer));
+        if (len >= int(sizeof(jsonBuffer))) {
+            std::fprintf(stderr, "modlab: snapshot too large (%d bytes)\n", len);
+            return;
+        }
+        char path[64];
+        for (int n = 1; ; ++n) {
+            std::snprintf(path, sizeof(path), "modlab-state-%d.json", n);
+            FILE *existing = std::fopen(path, "r");
+            if (!existing) break;
+            std::fclose(existing);
+        }
+        if (FILE *f = std::fopen(path, "w")) {
+            std::fwrite(jsonBuffer, 1, size_t(len), f);
+            std::fclose(f);
+        }
+        // the browser build has no real files: the console is where it can be copied from
+        std::printf("modlab: state saved to %s\n%s", path, jsonBuffer);
+        std::fflush(stdout);
+    }
+
+    void loadState(const char *path) {
+        FILE *f = std::fopen(path, "r");
+        if (!f) { std::fprintf(stderr, "modlab: cannot open %s\n", path); return; }
+        size_t len = std::fread(jsonBuffer, 1, sizeof(jsonBuffer) - 1, f);
+        std::fclose(f);
+        jsonBuffer[len] = '\0';
+        std::unique_ptr<ModuleSnapshot> snap(new ModuleSnapshot());
+        const char *error = nullptr;
+        int offset = 0;
+        if (!readSnapshotJson(jsonBuffer, *snap, &error, &offset)) {
+            std::fprintf(stderr, "modlab: %s: %s at character %d\n", path, error, offset);
+            return;
+        }
+        restoreModule(*snap, state, engine, ui);
+        ui.redraw();
+        std::printf("modlab: state loaded from %s\n", path);
+        std::fflush(stdout);
     }
 };
 
@@ -49,6 +118,8 @@ static int runSimulator(int argc, char *argv[]) {
         .destroy = [&] () { app.reset(); },
         .update = [&] () { app->update(); }
     });
+
+    sim.registerTargetInputObserver(&pageKey);
 
     sim::Frontend frontend(sim);
 

@@ -11,7 +11,8 @@ changes.** It holds the hardware map, design, workarounds and roadmap.
   `Engines.h` the engine table + `Channel`, `EngineCommon.h` shared types,
   `CommandQueue.h` UI -> engine commands, `MidiOut.h` MIDI out (pure),
   `ChannelMidi.h` channel -> MIDI source, `ModLabCore.h` engine/UI tasks,
-  `ModLab.cpp` hardware entry, `ModLabSim.cpp` simulator entry.
+  `ModLab.cpp` hardware entry, `ModLabSim.cpp` simulator entry,
+  `Snapshot.h`/`SnapshotJson.h` whole-module state for doc screenshots.
 - Everything else is inherited from mebitek/westlicht. Avoid editing it. If you
   must, add the change to ARCHITECTURE.md §7.
 
@@ -55,7 +56,8 @@ publishes the simulator to https://lukaramishvili.github.io/modlab/
 - Never write flash sector 3 (0x0800C000). It holds the user's CV calibration.
 - Engines: no drivers, no OS calls, no heap, no `rand()`, C++11. Volts as
   `float`. Data passed in (`TickIn`/`TickOut`), no class hierarchies. New
-  engine = header in `engines/` + `EngineType` + union member + table row + tests.
+  engine = header in `engines/` (with a `StateField` list of all its state
+  fields) + `EngineType` + union member + table row + tests.
 - Keep the golden checksum in `test_engines.cpp` unless the change is meant
   to alter output (then update it and say why in the commit).
 - Multi-field UI -> engine changes (like engine type) go through
