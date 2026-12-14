@@ -20,7 +20,14 @@ public:
         auto nvg = renderer.nvg();
 
         if (_image == -1) {
-            _image = nvgCreateImage(nvg, _filename.c_str(), NVG_IMAGE_GENERATE_MIPMAPS);
+#ifdef __EMSCRIPTEN__
+            // WebGL 1 has no mip-maps for non-power-of-two images (the panel is
+            // 2038 x 1515); nanovg would drop the flag anyway, with a warning.
+            int flags = 0;
+#else
+            int flags = NVG_IMAGE_GENERATE_MIPMAPS;
+#endif
+            _image = nvgCreateImage(nvg, _filename.c_str(), flags);
             _pattern = nvgImagePattern(nvg, _pos.x(), _pos.y(), _size.x(), _size.y(), 0.f, _image, 1.f);;
         }
 

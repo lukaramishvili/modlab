@@ -318,6 +318,7 @@ Keep this list current. These are the places where merges from mebitek can confl
 | `src/apps/CMakeLists.txt` | `add_subdirectory(modlab)` | register the app |
 | `src/platform/sim/sim/frontend/Midi.{h,cpp}`, `MidiConfig.h`, `Frontend.cpp` | MIDI port 0 falls back to a virtual output port "ModLab" (`virtualPortOut`) when the configured port is missing; it uses its own `RtMidiOut` | DAWs see "ModLab" without IAC setup. A separate object because CoreMIDI's `closePort()` disposes a virtual endpoint without clearing it. The stock sequencer simulator gets the same fallback. Skipped under `__EMSCRIPTEN__` (RtMidi is a dummy there; the browser uses Web MIDI) |
 | `.github/workflows/ci.yml` | triggers reduced to `workflow_dispatch` | its setup steps fail on current runners and `macos-11` is retired, so every push turned red |
+| `src/platform/sim/sim/frontend/widgets/Image.h` | no `NVG_IMAGE_GENERATE_MIPMAPS` under `__EMSCRIPTEN__` | WebGL 1 can't mip-map the non-power-of-two panel artwork (2038 × 1515); nanovg dropped the flag itself but printed "Mip-maps is not support for non power-of-two textures" in the browser console |
 
 Inside ModLab, these are workarounds you might otherwise "clean up" by mistake:
 
