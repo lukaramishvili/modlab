@@ -9,6 +9,7 @@
 #include "drivers/Encoder.h"
 #include "drivers/GateOutput.h"
 #include "drivers/Lcd.h"
+#include "drivers/Midi.h"
 
 #include "os/os.h"
 
@@ -20,6 +21,7 @@
 
 #include "Engines.h"
 #include "CommandQueue.h"
+#include "ChannelMidi.h"
 
 #include <algorithm>
 #include <cmath>
@@ -77,8 +79,8 @@ struct SharedState {
 
 class EngineTask {
 public:
-    EngineTask(SharedState &s, Dac &dac, GateOutput &gateOutput, const Settings &settings) :
-        _s(s), _dac(dac), _gateOutput(gateOutput), _settings(settings) {}
+    EngineTask(SharedState &s, Dac &dac, GateOutput &gateOutput, Midi &midi, const Settings &settings) :
+        _s(s), _dac(dac), _gateOutput(gateOutput), _midi(midi), _settings(settings) {}
 
     void update() {
         uint32_t now = os::ticks();
@@ -109,6 +111,7 @@ public:
         if (resets != _seenResets) {
             _seenResets = resets;
             for (auto &ch : _s.channels) ch.reset();
+            _midiOut.releaseAll();
         }
 
         for (int i = 0; i < NumChannels; ++i) {
@@ -121,6 +124,8 @@ public:
         }
         _dac.write();
         _gateOutput.update();
+
+        sendMidi();
     }
 
 private:
@@ -130,6 +135,19 @@ private:
     // UI keeps showing (and editing) the base values.
     void effectiveParams(const Channel &ch, int *out) const {
         for (int i = 0; i < NumParams; ++i) out[i] = ch.params[i];
+    }
+
+    // MIDI out: TURING notes, LFO CC 1, one MIDI channel per ModLab channel.
+    // MidiOut keeps within the wire rate, so _midi.send() never blocks.
+    void sendMidi() {
+        MidiSource sources[NumChannels];
+        for (int i = 0; i < NumChannels; ++i) sources[i] = midiSourceOf(_s.channels[i]);
+        _midiOut.update(sources, NumChannels, _ms++);
+        MidiMsg msgs[16];
+        int n;
+        while ((n = _midiOut.take(msgs, 16)) > 0) {
+            for (int i = 0; i < n; ++i) _midi.send(MidiMessage(msgs[i].data[0], msgs[i].data[1], msgs[i].data[2]));
+        }
     }
 
     void applyCommands() {
@@ -150,7 +168,10 @@ private:
     SharedState &_s;
     Dac &_dac;
     GateOutput &_gateOutput;
+    Midi &_midi;
     const Settings &_settings;
+    MidiOut _midiOut;
+    uint32_t _ms = 0;               // engine ticks, 1 per ms
     uint32_t _seenPulses = 0;
     uint32_t _seenResets = 0;
     uint32_t _lastInternal = 0;

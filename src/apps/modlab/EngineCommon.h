@@ -44,6 +44,8 @@ struct TickIn {
 struct TickOut {
     float cv;                   // volts
     bool gate;
+    bool stepped;               // a step happened this tick (clocked engines)
+    bool fired;                 // that step fired the gate (a new note, for MIDI out)
 };
 
 // ---------------------------------------------------------------------------

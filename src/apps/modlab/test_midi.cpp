@@ -1,5 +1,5 @@
 // Desktop test for ModLab MIDI out. Build: g++ -std=c++17 -I<modlab dir> test_midi.cpp
-#include "MidiOut.h"
+#include "ChannelMidi.h"
 #include <cassert>
 #include <cstdio>
 #include <vector>
@@ -221,6 +221,48 @@ int main() {
         checkNotesBalanced(h.sent, h.out);
         for (int c = 0; c < MidiChannels; ++c) assert(h.out.heldNote(c) == -1);
         printf("budget: %d bytes in the last 2 s (limit %d), notes balanced\n", late, (Ms - 1000) * MidiOut::BytesPerMs);
+    }
+
+    // End to end with real engines: CH1 LFO, CH2 TURING (default patch), 8 Hz clock.
+    // One note per fired step at the quantized pitch, all balanced; CC 1 on channel 1.
+    {
+        Rng rng;
+        Channel chs[MidiChannels];
+        chs[0].setType(EngineType::Lfo, rng);
+        chs[1].setType(EngineType::Turing, rng);
+        assert(midiSourceOf(chs[0]).mode == MidiSource::Cc);
+        assert(midiSourceOf(chs[1]).mode == MidiSource::Notes);
+        assert(midiSourceOf(chs[2]).mode == MidiSource::None);
+
+        Harness h;
+        int fired = 0;
+        std::vector<int> firedNotes;
+        MidiSource src[MidiChannels];
+        for (int ms = 0; ms < 10000; ++ms) {
+            for (int c = 0; c < MidiChannels; ++c) {
+                chs[c].tick(0.001f, ms % 125 == 0 ? 1 : 0, &rng);
+                src[c] = midiSourceOf(chs[c]);
+            }
+            if (chs[1].fired) { ++fired; firedNotes.push_back(voltsToNote(chs[1].cv)); }
+            if (ms == 5000) {                       // switch TURING off mid-run: its note ends
+                h.tick(src);
+                chs[1].setType(EngineType::Off, rng);
+                for (int c = 0; c < MidiChannels; ++c) src[c] = midiSourceOf(chs[c]);
+            }
+            h.tick(src);
+        }
+        h.idle(100);
+        checkNotesBalanced(h.sent, h.out);
+        assert(h.out.heldNote(1) == -1);
+        std::vector<int> playedNotes;
+        int ccs = 0;
+        for (const auto &s : h.sent) {
+            if (isOn(s.m)) { assert(chan(s.m) == 1); playedNotes.push_back(s.m.data[1]); }
+            if (status(s.m) == 0xb0 && s.m.data[1] == MidiOut::LfoCc) { assert(chan(s.m) == 0); ++ccs; }
+        }
+        assert(playedNotes == firedNotes);
+        assert(fired > 5 && ccs > 100);
+        printf("end to end: %d TURING notes, %d LFO CCs, balanced\n", fired, ccs);
     }
 
     printf("all MIDI tests passed\n");

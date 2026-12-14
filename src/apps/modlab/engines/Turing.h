@@ -63,7 +63,7 @@ inline void turingReset(TuringState &s) {
     s.subCount = 0;
 }
 
-inline void turingStep(TuringState &s, const TickIn &in) {
+inline void turingStep(TuringState &s, const TickIn &in, TickOut &out) {
     const int *p = in.params;
     int len = p[TmLength];
     int bit = (s.reg >> (len - 1)) & 1;
@@ -78,15 +78,21 @@ inline void turingStep(TuringState &s, const TickIn &in) {
     float volts = value * p[TmRange] * 0.1f;               // 0..range V
     s.cv = clampf(quantize(volts, p[TmScale]), -5.f, 5.f);
 
-    if (s.reg & 1) s.gateTimer = TuringGateMs;
+    // several steps can land in one tick (fast rates, or sub-clocks caught up
+    // on a pulse): fired then means any of them fired, like the gate
+    out.stepped = true;
+    if (s.reg & 1) {
+        out.fired = true;
+        s.gateTimer = TuringGateMs;
+    }
 }
 
 // One sub-clock: each clock is split into `den` sub-clocks, and a step happens
 // every `num` of them. With den = 1 this is a plain clock divider.
-inline void turingSubClock(TuringState &s, const TickIn &in, int num) {
+inline void turingSubClock(TuringState &s, const TickIn &in, TickOut &out, int num) {
     if (++s.subCount >= num) {
         s.subCount = 0;
-        turingStep(s, in);
+        turingStep(s, in, out);
     }
 }
 
@@ -98,10 +104,10 @@ inline void turingTick(TuringState &s, const TickIn &in, TickOut &out) {
         // the clock came: place any sub-clocks of the last period that are still
         // missing (period unknown, or the clock sped up), then the one on the clock
         if (s.clocked) {
-            for (int k = s.subInClock; k < den - 1; ++k) turingSubClock(s, in, num);
+            for (int k = s.subInClock; k < den - 1; ++k) turingSubClock(s, in, out, num);
         }
         s.clocked = true;
-        turingSubClock(s, in, num);
+        turingSubClock(s, in, out, num);
         s.subInClock = 0;
         s.sinceClock = 0.f;
     }
@@ -111,7 +117,7 @@ inline void turingTick(TuringState &s, const TickIn &in, TickOut &out) {
     if (den > 1 && in.clockPeriod > 0.f && s.clocked) {
         while (s.subInClock < den - 1 && s.sinceClock >= (s.subInClock + 1) * in.clockPeriod / den) {
             ++s.subInClock;
-            turingSubClock(s, in, num);
+            turingSubClock(s, in, out, num);
         }
     }
     if (s.gateTimer > 0) --s.gateTimer;

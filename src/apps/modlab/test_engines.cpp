@@ -220,6 +220,55 @@ int main() {
         printf("Turing RATE: 1/1 4/1 6/4 1/2 2/3 1/4 step counts ok, 1/2 evenly spaced\n");
     }
 
+    // Turing step events (for MIDI out): stepped exactly on every 2nd clock (RATE 2/1),
+    // fired exactly when the step starts a gate; LFO never steps
+    {
+        Channel t;
+        t.setType(EngineType::Turing, rng);
+        t.params[TmRate] = turingRateIndex(2, 1);
+        int steps = 0, fires = 0;
+        bool prevGate = false;
+        for (int ms = 0; ms < 5000; ++ms) {
+            bool clock = ms % 125 == 0;
+            t.tick(0.001f, clock ? 1 : 0, &rng);
+            if (!clock) assert(!t.stepped);
+            if (t.fired) assert(t.stepped && t.gate);
+            if (t.stepped && !t.fired) assert(!t.gate);     // 10 ms gate ended long before
+            if (t.gate && !prevGate) assert(t.fired);       // every gate starts with a fired step
+            steps += t.stepped;
+            fires += t.fired;
+            prevGate = t.gate;
+        }
+        assert(steps == 20);                                // 40 clocks / 2
+        assert(fires > 0 && fires < steps);
+        Channel l;
+        l.setType(EngineType::Lfo, rng);
+        for (int ms = 0; ms < 1000; ++ms) { l.tick(0.001f, 1, &rng); assert(!l.stepped && !l.fired); }
+        printf("Turing step events: %d steps, %d fired\n", steps, fires);
+
+        // fractional rates: steps between clocks (period known), or several in
+        // one tick (period unknown). A gate never starts without a fired step.
+        for (float period : { 0.125f, 0.f }) {
+            Channel f;
+            f.setType(EngineType::Turing, rng);
+            f.params[TmProb] = 50;
+            f.params[TmRate] = turingRateIndex(1, 4);
+            int between = 0, fsteps = 0;
+            prevGate = false;
+            for (int ms = 0; ms < 5000; ++ms) {
+                bool clock = ms % 125 == 0;
+                f.tick(0.001f, clock ? 1 : 0, &rng, nullptr, period);
+                if (f.stepped && !clock) ++between;
+                if (f.gate && !prevGate) assert(f.fired);
+                if (f.fired) assert(f.stepped && f.gate);
+                fsteps += f.stepped;
+                prevGate = f.gate;
+            }
+            if (period > 0.f) assert(between > 0 && fsteps == 160);   // 4 per clock
+            else assert(between == 0 && fsteps == 40);                // bunched on the clocks
+        }
+    }
+
     // Command queue: FIFO order, drops when full, keeps working after wrap-around
     {
         CommandQueue<4> q;

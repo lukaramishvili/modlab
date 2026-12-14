@@ -26,6 +26,7 @@ union EngineState {
 enum EngineFlags : uint8_t {
     HasSteps = 1 << 0,      // uses stepLevel; the UI shows step LEDs and the step view
     UsesClock = 1 << 1,     // advances on clock pulses
+    MidiNotes = 1 << 2,     // MIDI out plays its fired steps as notes; other engines send a CC
 };
 
 // Everything about one engine type.
@@ -65,7 +66,7 @@ static const EngineDesc engineTable[] = {
         [] (const int *) { return 0; },
     },
     {
-        "TURING", turingParams, HasSteps | UsesClock,
+        "TURING", turingParams, HasSteps | UsesClock | MidiNotes,
         [] (EngineState &s, uint32_t seed) { turingInit(s.turing, seed); },
         [] (EngineState &s) { turingReset(s.turing); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { turingTick(s.turing, in, out); },
@@ -98,6 +99,8 @@ struct Channel {
     // last outputs
     float cv = 0.f;                  // volts
     bool gate = false;
+    bool stepped = false;            // this tick: a step happened
+    bool fired = false;              // this tick: that step fired the gate
 
     Channel() {
         for (auto &l : stepLevel) l = 100;
@@ -136,9 +139,13 @@ struct Channel {
         TickOut out;
         out.cv = 0.f;
         out.gate = false;
+        out.stepped = false;
+        out.fired = false;
         desc().tick(state, in, out);
         cv = out.cv;
         gate = out.gate;
+        stepped = out.stepped;
+        fired = out.fired;
     }
 
     int currentStep() const { return desc().currentStep(state); }

@@ -8,6 +8,7 @@
 //   Hold S1..S16 + turn encoder   per-step level (Turing channels)
 //   Clock in          advances Turing channels (internal 8 Hz if no clock for 2 s)
 //   Reset in          resets all channels
+//   MIDI out          TURING channels play notes, LFOs send CC 1 (MIDI channel = channel)
 
 #include "drivers/ShiftRegister.h"
 #include "drivers/System.h"
@@ -46,10 +47,11 @@ static Lcd lcd;
 static Dac dac(getDacType());
 static Dio dio;
 static GateOutput gateOutput(shiftRegister);
+static Midi midi;
 static Settings settings;
 
 static SharedState state;
-static EngineTask engine(state, dac, gateOutput, settings);
+static EngineTask engine(state, dac, gateOutput, midi, settings);
 static UiTask ui(state, blm, encoder, lcd);
 
 static os::PeriodicTask<1024> driverTask("driver", 3, os::time::ms(1), [] () {
@@ -78,6 +80,7 @@ int main(void) {
     dac.init();
     dio.init();
     gateOutput.init();
+    midi.init();
 
     settings.readFromFlash();   // falls back to default calibration if none stored
 

@@ -17,6 +17,7 @@ struct ModLabApp {
     Dac dac;
     Dio dio;
     GateOutput gateOutput;
+    Midi midi;                   // sent to the front-end: "ModLab" virtual port if no other
     Settings settings;           // default calibration in the simulator
 
     SharedState state;
@@ -25,7 +26,7 @@ struct ModLabApp {
     int uiDivider = 0;
 
     ModLabApp() :
-        engine(state, dac, gateOutput, settings),
+        engine(state, dac, gateOutput, midi, settings),
         ui(state, blm, encoder, lcd)
     {
         state.init(dio);
