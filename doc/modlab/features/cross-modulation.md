@@ -1,7 +1,7 @@
 # Cross-modulation: wiring one channel into another's parameters
 
 Status: **plan, not implemented.** Decisions so far are from the design
-discussion of December 2026; open points are in §10.
+discussion of December 2026; open points are in §11.
 
 ## 1. Goal
 
@@ -25,7 +25,7 @@ ModSlot mod[NumParams];
 ```
 
 One source per parameter keeps the UI simple: a parameter either has a source
-tag or not, and both pickers (§5, §6) edit the same slot. Slots are plain
+tag or not, and both pickers (§6, §7) edit the same slot. Slots are plain
 data, so they save with the rest of the channel later.
 
 ## 3. Sources (version 1)
@@ -41,7 +41,7 @@ Every source has a value **v** and a flag saying whether it is **bipolar**
 | CH*n* LFO **PHASE** | *n*P | the cycle position, 0→1 ramp, whatever the shape | unipolar |
 | CH*n* LFO **QUAD** | *n*Q | the same shape 90° later | bipolar |
 | CH*n* TURING **RAW** | *n*R | the value before quantizing, ÷ 5 | unipolar |
-| CH*n* TURING **BIT** | *n*B | one register bit as a gate (bit 3; see §10) | unipolar |
+| CH*n* TURING **BIT** | *n*B | one register bit as a gate (bit 3; see §11) | unipolar |
 | CH*n* parameter *k* (link) | *n*.*k* (e.g. 1.R for RATE) | its **effective** value, scaled to 0…1 over its range | unipolar |
 
 Later: CV IN 1–4 (needs the ADC), clock phase, random per clock, more taps.
@@ -97,35 +97,128 @@ A **link** at +100 % copies the other parameter exactly (same range) or
 proportionally (different ranges); list parameters (SHAPE, SCALE, RATE) round
 to a real entry.
 
-## 5. Destination side: SHIFT + F*x* (the source picker)
+## 5. The picker panel and its icons
 
-On channel *d*, SHIFT + F*x* opens the picker for parameter *x*, replacing the
-scope area (y 11–44):
+Both pickers (§6, §7) use the same panel.
 
-- **Level 1:** a horizontal row of **large square tiles with rounded corners**
-  (30 × 30 px, 4 px gaps, 7 visible, scrolls): **NONE**, then **CH1…CH8**.
-  Each channel tile shows a **live mini-scope** of that channel's CV (from the
-  scope history the UI keeps for all channels) with its number on top.
+### Panel
+
+- A panel of **246 × 54 px at (5, 5)**: the whole screen minus 5 px on every
+  side, with a 1 px rounded border, drawn over everything (black inside).
+- A **heading** line at the top (tiny font): what is being chosen, e.g.
+  "SOURCE FOR CH2 FLIP" or "SEND CH1 TO CH3".
+- Below it, a **horizontal row of tiles**, **40 × 42 px** with 4 px gaps:
+  5 whole tiles fit, and a partly visible tile at the edge shows there is more.
+  The row scrolls so the hovered tile stays in view; small dots under the row
+  show the position.
+- **Hovered tile:** a **10–20 % background** (grey level 2–3 of 15) with small
+  rounded corners, and a bright title. Other titles are medium grey.
+
+### Tile
+
+```
++--------------------------------------+
+|                                      |
+|           [ 15 x 15 icon ]           |   icon centred, 5 px from the top
+|                                      |
+|               CH1                    |   title, 1 or 2 short lines,
+|               CV                     |   tiny font, centred
++--------------------------------------+
+```
+
+### Icons
+
+15 × 15 px pixel drawings, stored in the code as small masks (one for the
+"paint" grey, one for the bright lines), so each costs about 60 bytes. Where it
+is cheap, an icon shows **live state** (the knob's pointer, the gate lit while
+high, the bits).
+
+Legend for the drawings below: `#` = paint (grey level 10 of 15, about 70 %),
+`o` = bright line, `.` = black.
+
+**CV output: a jack.** A hollow circle inside a rounded rectangle of paint,
+like the white printed area around the output jacks on many Eurorack modules:
+
+```
+.#############.
+###############
+#####ooooo#####
+####o.....o####
+###o.......o###
+##o.........o##
+##o.........o##
+##o.........o##
+##o.........o##
+##o.........o##
+###o.......o###
+####o.....o####
+#####ooooo#####
+###############
+.#############.
+```
+
+**Parameter: a knob.** A solid disc with a bright pointer line from the centre
+at the parameter's **current position** (−135° at min to +135° at max):
+
+```
+.....ooooo.....
+...oo#####oo...
+..o#########o..
+.o###########o.
+.o#####o#####o.
+o######o######o
+o######o######o
+o######o######o
+o#############o
+o#############o
+.o###########o.
+.o###########o.
+..o#########o..
+...oo#####oo...
+.....ooooo.....
+```
+
+The others, same size and style:
+
+| Source | Icon |
+|---|---|
+| NONE | the jack with a bright diagonal slash ("unplugged") |
+| GATE | a single square pulse (low, high, low); drawn bright while the gate is high, grey while low |
+| LFO PHASE | a sawtooth: a diagonal ramp up and a vertical drop |
+| LFO QUAD | two sine curves a quarter cycle apart, one bright and one grey |
+| TURING RAW | a jagged random-walk line (unquantized) |
+| TURING BIT | four 3 × 3 squares in a row, filled where the register bits are 1 (live) |
+| A channel (level 1 of the source picker) | a live **mini-scope** of the channel's CV instead of an icon, title "CH1"… |
+| Later: CV IN | the jack with an inward arrow; clock: a square wave; random: a die |
+
+## 6. Destination side: SHIFT + F*x* (the source picker)
+
+On channel *d*, SHIFT + F*x* opens the picker panel (§5) for parameter *x*:
+
+- **Level 1:** **NONE**, then **CH1…CH8**, each tile with a **live
+  mini-scope** of that channel's CV (from the scope history the UI keeps for
+  all channels) and its name as the title.
 - **Level 2** (click a channel tile, or press **T*n*** to jump straight there):
-  that channel's sources: CV, GATE, its taps, then its 5 parameters by name.
-- Encoder turn moves the hover (a bright frame); encoder **click** assigns and
-  closes. SHIFT or any F button cancels. In level 2, T*n* switches channel.
+  that channel's sources, each with its icon: CV, GATE, its taps, then its 5
+  parameters (knob icons) by name.
+- Encoder turn moves the hover; encoder **click** assigns and closes. SHIFT or
+  any F button cancels. In level 2, T*n* switches channel.
 - Assigning a new source sets the amount to **+50 %** (the full add zone).
 
-## 6. Source side: SHIFT + T*n* (the destination picker)
+## 7. Source side: SHIFT + T*n* (the destination picker)
 
-On channel *s*, SHIFT + T*n* opens channel *n*'s 5 parameters as tiles in the
-same area, scrolled horizontally:
+On channel *s*, SHIFT + T*n* opens the picker panel (§5) with channel *n*'s 5
+parameters as tiles, each with a **knob icon** at its current value and its
+name as the title:
 
-- The hovered tile gets a **10–20 % background** (grey level 2–3 of 15) with
-  small rounded corners.
+- Hover as in §5: a 10–20 % background with small rounded corners.
 - A corner mark shows each parameter's current source tag (e.g. "1C").
 - Click on a free parameter: assigns **CH*s* CV** at +50 %. On a parameter
   already fed by CH*s*: removes it. On a parameter fed by another source:
   replaces it (the old tag flashes briefly).
 - Version 1 assigns the CV output; choosing a tap or gate from this side can follow.
 
-## 7. On the normal screen
+## 8. On the normal screen
 
 - **Hold F*x* + turn** = that parameter's amount (−100…+100 %, 5 % per detent,
   SHIFT for 1 %). While held, the column shows e.g. **"1C +40%"**. Plain turning
@@ -135,7 +228,7 @@ same area, scrolled horizontally:
 - Proposed: a 1 px line at the bottom of a modulated column showing where the
   effective value is right now.
 
-## 8. Engine side
+## 9. Engine side
 
 - `EngineTask` keeps a **snapshot of the previous tick's sources** for every
   channel (CV, GATE, taps, effective params). All channels read the snapshot,
@@ -143,14 +236,14 @@ same area, scrolled horizontally:
   with a 1 ms delay.
 - `effectiveParams()` applies §4 to each slot, then the channel ticks.
 - `Channel` stores its last effective params (`effective[NumParams]`) for the
-  UI (the column line, §7) and the **forecast**, which runs with them held
+  UI (the column line, §8) and the **forecast**, which runs with them held
   fixed: a modulated parameter makes the forecast approximate.
 - **Slot changes** (source + amount together) go through the command queue as
   `SetModSource {channel, param, source}` (resets the amount to +50 %). Amount
   edits are a single byte store, done directly like param edits.
 - Cost: 40 slots × a few float operations per ms: negligible.
 
-## 9. Commits
+## 10. Commits
 
 1. `Modulation.h` (pure): SourceId, source values, the §4 formula; tests for both
    zones, continuity at 50 %, clamping, list params, links.
@@ -159,14 +252,15 @@ same area, scrolled horizontally:
    golden checksum unchanged (no slots set); a test that a slot modulates.
 4. UI: hold F*x* + turn for the amount, the tag on the selected column, the
    effective-value line.
-5. UI: source picker (SHIFT + F*x*): tiles, mini-scopes, two levels, T*n* jump.
+5. UI: the picker panel and icons (§5), then the source picker (SHIFT + F*x*):
+   tiles, mini-scopes, two levels, T*n* jump.
 6. UI: destination picker (SHIFT + T*n*).
 7. Forecast with effective params; docs (ARCHITECTURE §4 and roadmap, README
    controls, mode pages); headless screenshots of both pickers.
 
 Size: about 600–800 lines including tests. Time: about 1.5–2 hours.
 
-## 10. Open points
+## 11. Open points
 
 - **TURING BIT:** which register bit. Fixed bit 3 to start; it could follow
   LENGTH or become a choice later.
