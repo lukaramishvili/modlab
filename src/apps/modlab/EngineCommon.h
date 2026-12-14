@@ -32,7 +32,8 @@ struct ParamInfo {
 // What an engine is given each tick.
 struct TickIn {
     float dt;                   // seconds since the last tick
-    int clocks;                 // raw clock pulses since the last tick; engines apply their own dividers
+    int clocks;                 // raw clock pulses since the last tick; engines apply their own rates
+    float clockPeriod;          // seconds between clocks as measured; 0 = unknown
     const int *params;          // NumParams effective values (base + modulation, clamped)
     const uint8_t *stepLevel;   // MaxSteps levels, 0..100 %
     float input;                // a source value for processors such as slew; 0 when unused

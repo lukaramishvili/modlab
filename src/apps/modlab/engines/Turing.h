@@ -3,20 +3,39 @@
 // TURING: a 16-bit shift register looping LENGTH steps. Each step recycles the
 // bit at LENGTH-1, flips it with probability FLIP %, and shifts it in. The low
 // 8 bits become the output (x step level x RANGE, then quantized). A step whose
-// new bit is 1 fires a 10 ms gate. DIV divides the clock.
+// new bit is 1 fires a 10 ms gate. RATE is the step length in clocks (1.0 = one
+// step per clock); fractions place steps between clock pulses.
 
 #include "../EngineCommon.h"
 
 namespace modlab {
 
-enum TuringParam { TmProb, TmLength, TmRange, TmScale, TmDiv };
+enum TuringParam { TmProb, TmLength, TmRange, TmScale, TmRate };
+
+// RATE: step length in clocks, as a fraction num/den. The param is an index into this list.
+struct ClockRatio { uint8_t num, den; };
+static const ClockRatio turingRates[] = {
+    { 1, 4 }, { 1, 3 }, { 1, 2 }, { 2, 3 }, { 3, 4 },
+    { 1, 1 },
+    { 3, 2 }, { 2, 1 }, { 3, 1 }, { 4, 1 }, { 6, 1 }, { 8, 1 }, { 12, 1 }, { 16, 1 },
+};
+static constexpr int TuringRateCount = int(sizeof(turingRates) / sizeof(turingRates[0]));
+static constexpr int TuringRateOne = 5;     // 1.0: one step per clock
+
+// Index of a step length in turingRates, or -1.
+inline int turingRateIndex(int num, int den) {
+    for (int i = 0; i < TuringRateCount; ++i) {
+        if (turingRates[i].num == num && turingRates[i].den == den) return i;
+    }
+    return -1;
+}
 
 static const ParamInfo turingParams[NumParams] = {
     { "FLIP",   0, 100, 10 },   // chance (%) to flip the recycled bit: 0 = locked loop
     { "LENGTH", 2, MaxSteps, 8 },
     { "RANGE",  1, 50, 50 },    // 0.1 .. 5.0 V
     { "SCALE",  0, ScaleLast - 1, ScaleMinorPent },
-    { "DIV",    1, 16, 1 },     // clock divider
+    { "RATE",   0, TuringRateCount - 1, TuringRateOne },   // step length in clocks, see turingRates
 };
 
 static constexpr int TuringGateMs = 10;
@@ -25,7 +44,10 @@ static constexpr int TuringGateMs = 10;
 struct TuringState {
     uint16_t reg;
     int step;
-    int divCounter;
+    int subCount;       // sub-clocks since the last step; a step is every `num` sub-clocks
+    int subInClock;     // sub-clocks already placed between the last clock and the next
+    float sinceClock;   // seconds since the last clock pulse
+    bool clocked;       // a clock has come since the engine started
     int gateTimer;      // ms left of the gate
     float cv;           // held between steps
 };
@@ -36,7 +58,7 @@ inline void turingInit(TuringState &s, uint32_t seed) {
 
 inline void turingReset(TuringState &s) {
     s.step = 0;
-    s.divCounter = 0;
+    s.subCount = 0;
 }
 
 inline void turingStep(TuringState &s, const TickIn &in) {
@@ -57,11 +79,37 @@ inline void turingStep(TuringState &s, const TickIn &in) {
     if (s.reg & 1) s.gateTimer = TuringGateMs;
 }
 
+// One sub-clock: each clock is split into `den` sub-clocks, and a step happens
+// every `num` of them. With den = 1 this is a plain clock divider.
+inline void turingSubClock(TuringState &s, const TickIn &in, int num) {
+    if (++s.subCount >= num) {
+        s.subCount = 0;
+        turingStep(s, in);
+    }
+}
+
 inline void turingTick(TuringState &s, const TickIn &in, TickOut &out) {
+    const ClockRatio &rate = turingRates[clampi(in.params[TmRate], 0, TuringRateCount - 1)];
+    int num = rate.num, den = rate.den;
+
     for (int i = 0; i < in.clocks; ++i) {
-        if (++s.divCounter >= in.params[TmDiv]) {
-            s.divCounter = 0;
-            turingStep(s, in);
+        // the clock came: place any sub-clocks of the last period that are still
+        // missing (period unknown, or the clock sped up), then the one on the clock
+        if (s.clocked) {
+            for (int k = s.subInClock; k < den - 1; ++k) turingSubClock(s, in, num);
+        }
+        s.clocked = true;
+        turingSubClock(s, in, num);
+        s.subInClock = 0;
+        s.sinceClock = 0.f;
+    }
+    if (in.clocks == 0) s.sinceClock += in.dt;
+
+    // between clocks: sub-clocks at equal spacing, from the measured clock period
+    if (den > 1 && in.clockPeriod > 0.f && s.clocked) {
+        while (s.subInClock < den - 1 && s.sinceClock >= (s.subInClock + 1) * in.clockPeriod / den) {
+            ++s.subInClock;
+            turingSubClock(s, in, num);
         }
     }
     if (s.gateTimer > 0) --s.gateTimer;
@@ -75,7 +123,12 @@ inline void turingFormat(int index, int v, char *buf, int len) {
     case TmLength: snprintf(buf, len, "%d", v); return;
     case TmRange:  snprintf(buf, len, "%.1fV", v * 0.1); return;
     case TmScale:  snprintf(buf, len, "%s", scaleName(v)); return;
-    case TmDiv:    snprintf(buf, len, "/%d", v); return;
+    case TmRate: {
+        const ClockRatio &r = turingRates[clampi(v, 0, TuringRateCount - 1)];
+        if (r.num < r.den) snprintf(buf, len, "%d/%d", r.num, r.den);   // 1/4 .. 3/4
+        else snprintf(buf, len, "%.1f", double(r.num) / r.den);       // 1.0 .. 16.0
+        return;
+    }
     }
     snprintf(buf, len, "-");
 }

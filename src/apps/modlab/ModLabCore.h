@@ -103,6 +103,7 @@ public:
         }
         if (clocks > 0) _s.lastClockTick = now;
         _s.clockPeriod = period;
+        float periodSeconds = period / float(os::time::ms(1000));
 
         uint32_t resets = _s.resetPulses;
         if (resets != _seenResets) {
@@ -114,7 +115,7 @@ public:
             auto &ch = _s.channels[i];
             int effective[NumParams];
             effectiveParams(ch, effective);
-            ch.tick(0.001f, clocks, &_s.rng, effective);
+            ch.tick(0.001f, clocks, &_s.rng, effective, periodSeconds);
             _dac.setValue(i, _settings.calibration().cvOutput(i).voltsToValue(ch.cv));
             _gateOutput.setGate(i, ch.gate);
         }

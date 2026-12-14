@@ -5,6 +5,8 @@
 #include <cstring>
 #include <cstdio>
 #include <set>
+#include <vector>
+#include <cstdlib>
 
 using namespace modlab;
 
@@ -34,7 +36,7 @@ static uint64_t goldenRun() {
     chs[6].params[TmProb] = 30;
     chs[6].params[TmLength] = 11;
     chs[6].params[TmScale] = ScaleMajor;
-    chs[6].params[TmDiv] = 3;
+    chs[6].params[TmRate] = turingRateIndex(3, 1);
     for (int s = 0; s < MaxSteps; ++s) chs[6].stepLevel[s] = uint8_t((s * 37) % 101);
     chs[7].setType(EngineType::Turing, rng);      // locked, unquantized, full range
     chs[7].params[TmProb] = 0;
@@ -126,7 +128,7 @@ int main() {
 
     // Clock divider /4: step advances once per 4 clocks
     tm.setType(EngineType::Turing, rng);
-    tm.params[TmDiv] = 4;
+    tm.params[TmRate] = turingRateIndex(4, 1);
     int s0 = tm.currentStep();
     for (int i = 0; i < 3; ++i) tm.tick(0.001f, 1, &rng);
     assert(tm.currentStep() == s0);
@@ -167,7 +169,7 @@ int main() {
         Channel t;
         t.setType(EngineType::Turing, rng);
         t.params[TmProb] = 0;
-        t.params[TmDiv] = 2;
+        t.params[TmRate] = turingRateIndex(2, 1);
         // clock every 125 ms; run 1 s so the last clock was 0 ms ago... then 40 ms more
         int ms = 0;
         for (; ms < 1040; ++ms) t.tick(0.001f, (ms % 125) == 0 ? 1 : 0, &rng);
@@ -179,6 +181,43 @@ int main() {
             assert(t.cv == predicted[k]);
         }
         printf("Turing locked forecast: exact over 3 s\n");
+    }
+
+    // RATE (step length in clocks): steps per 8 clocks, clock every 125 ms
+    {
+        auto countSteps = [] (int num, int den, float period) {
+            Rng r;
+            Channel t;
+            t.setType(EngineType::Turing, r);
+            t.params[TmLength] = 16;
+            t.params[TmRate] = turingRateIndex(num, den);
+            assert(t.params[TmRate] >= 0);
+            int last = t.currentStep();
+            std::vector<int> at;                       // ms of each step (repeated if several)
+            for (int ms = 0; ms < 1000; ++ms) {        // clocks at 0, 125, ..., 875
+                t.tick(0.001f, ms % 125 == 0 ? 1 : 0, &r, nullptr, period);
+                int n = (t.currentStep() - last + 16) % 16;
+                for (int k = 0; k < n; ++k) at.push_back(ms);
+                last = t.currentStep();
+            }
+            return at;
+        };
+        assert(countSteps(1, 1, 0.125f).size() == 8);
+        assert(countSteps(4, 1, 0.125f).size() == 2);
+        assert(countSteps(3, 2, 0.125f).size() == 5);  // 16 half-clocks, a step every 3
+        auto half = countSteps(1, 2, 0.125f);
+        assert(half.size() == 16);
+        for (size_t i = 0; i < half.size(); ++i) {      // evenly spaced: 0, 62, 125, 187, ...
+            int expected = int(i / 2) * 125 + (i % 2 ? 62 : 0);
+            assert(std::abs(half[i] - expected) <= 1);
+        }
+        assert(countSteps(2, 3, 0.125f).size() == 12);
+        assert(countSteps(1, 4, 0.125f).size() == 32);
+        // period unknown: the steps between clocks arrive together on the next clock
+        auto bunched = countSteps(1, 4, 0.f);
+        assert(bunched.size() == 29);                     // 1 on the first clock, then 4 on each of 7 more
+        assert(bunched[1] == 125 && bunched[4] == 125);
+        printf("Turing RATE: 1.0 4.0 1.5 1/2 2/3 1/4 step counts ok, 1/2 evenly spaced\n");
     }
 
     // Command queue: FIFO order, drops when full, keeps working after wrap-around

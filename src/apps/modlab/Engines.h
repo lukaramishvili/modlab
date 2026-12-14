@@ -123,10 +123,12 @@ struct Channel {
 
     // One tick. rng = nullptr runs a forecast (random events don't happen).
     // effective = the params after modulation; nullptr uses the base params.
-    void tick(float dt, int clocks, Rng *rng, const int *effective = nullptr) {
+    // clockPeriod = seconds between clocks as measured; 0 = unknown.
+    void tick(float dt, int clocks, Rng *rng, const int *effective = nullptr, float clockPeriod = 0.f) {
         TickIn in;
         in.dt = dt;
         in.clocks = clocks;
+        in.clockPeriod = clockPeriod;
         in.params = effective ? effective : params;
         in.stepLevel = stepLevel;
         in.input = 0.f;
@@ -167,7 +169,7 @@ inline int clocksBetween(const ClockForecast &clock, float t0, float t1) {
 // at (k + 1) * dt seconds from now. The channel itself is not changed.
 inline void forecast(Channel ch, const ClockForecast &clock, float dt, float *out, int count) {
     for (int k = 0; k < count; ++k) {
-        ch.tick(dt, clocksBetween(clock, k * dt, (k + 1) * dt), nullptr);
+        ch.tick(dt, clocksBetween(clock, k * dt, (k + 1) * dt), nullptr, nullptr, clock.period);
         out[k] = ch.cv;
     }
 }

@@ -146,7 +146,8 @@ Engines are **data passed in, not class hierarchies**:
   `length-1`, flips it with probability FLIP %, and shifts it in. Output = low
   8 bits → 0..1 × per-step level × RANGE volts, then quantized (`quantize()`,
   1 V/oct, 12-bit scale masks). Gate = 10 ms trigger when the new bit is 1.
-  DIV divides the clock.
+  RATE is the step length in clocks (1/4 … 16.0); fractions place steps
+  between pulses using the measured clock period (`TickIn::clockPeriod`).
 - `Rng` is xorshift32. Engines must never call `rand()` or allocate memory.
 
 ### Core (`ModLabCore.h`)
@@ -235,7 +236,7 @@ Toolchains used and verified:
 
 | Check | Status |
 |---|---|
-| Engine unit tests (LFO range, locked Turing loop, quantizer, step levels, divider) | ✅ pass |
+| Engine unit tests (golden checksum, LFO range, locked Turing loop, quantizer, step levels, RATE, forecast, command queue) | ✅ pass |
 | Firmware compiles, `UPDATE.DAT` layout (version tag at 0x400, vectors in app region) | ✅ checked |
 | Runs in a real browser (headless Chrome): screen, keys, encoder, step LEDs | ✅ checked on a local Emscripten 3.1.6 build. The CI build (3.1.74) crashed at start-up until the stack fix in `1c2860d0` |
 | CI (`modlab.yml`) firmware + web + Pages | ✅ green |
