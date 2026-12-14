@@ -50,7 +50,8 @@ Full reference for each mode, with shapes, scales and patch ideas:
 - `EngineCommon.h`: shared types (`Rng`, `ParamInfo`, `TickIn`/`TickOut`) and the quantizer.
 - `CommandQueue.h`: UI -> engine commands applied between engine ticks.
 - `Snapshot.h`, `SnapshotJson.h`: the whole module state as data and as JSON, for doc screenshots.
-- `Screen.h`: the screen, drawn from state only (no drivers): used by the UI and by `doc_screens.cpp`, which `./doc-screens.sh` builds to render the doc images.
+- `Screen.h`: the screen and the LEDs, from state only (no drivers): used by the UI and by `doc_screens.cpp`, which `./doc-screens.sh` builds to render the doc images.
+- `ModulePanel.h`: the whole front panel as an image for the docs (desktop only).
 - `ModLabCore.h`: engine task + UI (buttons, LEDs, display), shared by both builds.
 - `ModLab.cpp`: module entry point (drivers, RTOS tasks, DAC type, calibration).
 - `ModLabSim.cpp`: simulator entry point (desktop and browser).

@@ -111,7 +111,8 @@ Engines.h         engine table (EngineDesc per EngineType), EngineState union, C
 CommandQueue.h    lock-free UI -> engine command queue
 Snapshot.h        ModuleSnapshot: the whole module state as plain data (for doc screenshots)
 SnapshotJson.h    ModuleSnapshot <-> JSON (simulator, tests, screenshot generator; not in the firmware)
-Screen.h          the screen drawn from state alone; used by UiTask and the doc renderer
+Screen.h          the screen and the LEDs (panelLeds) from state alone; used by UiTask and the doc renderer
+ModulePanel.h     the whole front panel as an image, for docs (desktop only)
 doc_screens.cpp   doc screenshot renderer (desktop only, built by ./doc-screens.sh)
 ModLabCore.h      SharedState + EngineTask + UiTask. Uses the driver API only.
 ModLab.cpp        STM32 entry: constructs drivers, RTOS tasks, reads calibration, DAC type.
@@ -210,7 +211,10 @@ loads one at start. The format and its defaults:
 [doc/modlab/features/state-snapshot.md](doc/modlab/features/state-snapshot.md).
 
 The doc images are generated from states in `doc/modlab/screens/*.json` by
-`./doc-screens.sh` (host compiler only, about a second) and **committed**. CI
+`./doc-screens.sh` (host compiler plus the nanovg submodule, a few seconds)
+and **committed**: for each state the whole module (the simulator's panel
+artwork and layout table `sim/frontend/Frontpanel.h`, with the screen, LEDs,
+held buttons, and doc-only hands and cables) and the screen alone. CI
 does not render images to commit: it runs `./doc-screens.sh --check`, which
 fails if a committed PNG differs from what the code draws, or if an engine has
 no screenshot. Images keep stable names, so doc links never change; git
@@ -284,7 +288,7 @@ Toolchains used and verified:
 | Firmware compiles, `UPDATE.DAT` layout (version tag at 0x400, vectors in app region) | ✅ checked |
 | Runs in a real browser (headless Chrome): screen, keys, encoder, step LEDs | ✅ checked on a local Emscripten 3.1.6 build. The CI build (3.1.74) crashed at start-up until the stack fix in `1c2860d0` |
 | CI (`modlab.yml`) firmware + web + Pages | ✅ green |
-| Doc screenshots: clang and gcc on macOS give byte-identical PNGs | ✅ checked. Ubuntu CI (glibc math) not yet run |
+| Doc screenshots: clang and gcc on macOS and Ubuntu CI give byte-identical PNGs | ✅ checked (screen images; module images from the next CI run) |
 | **Runs on real hardware** | ❌ **not yet tested** |
 | Desktop simulator window (macOS) | ✅ builds and runs |
 | Desktop simulator MIDI out (macOS) | ✅ a CoreMIDI listener on "ModLab" received TURING notes on ch 2 (balanced on/off) and CC 1 on ch 1 |

@@ -2,6 +2,7 @@
   "version": 1,
   "caption": "CH1 LFO at its defaults: 0.36 Hz sine, 5 V depth",
   "run": 6,
+  "panel": {"patch": ["CV1"]},
   "ui": { "channel": 0, "param": 1 },
   "channels": [ { "type": "LFO" }, { "type": "TURING" } ]
 }

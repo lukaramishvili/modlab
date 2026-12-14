@@ -69,6 +69,8 @@ the T button is held.
 
 ![Holding T2 shows GLIDE; RISE 60 % slews rising steps](../screens/glide-rise.png)
 
+*Hold T2 and turn the encoder counter-clockwise: GLIDE RISE 60 % on CH2.*
+
 ## OFF
 
 The channel outputs 0 V with its gate low and sends no MIDI. It has no parameters. Use it to

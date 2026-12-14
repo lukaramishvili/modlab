@@ -1,19 +1,27 @@
 # Doc screenshots
 
 Each `<name>.json` here is a module state ([format](../features/state-snapshot.md)).
-`<name>.png` next to it is what the module's screen shows in that state,
-rendered by the module's own drawing code (`src/apps/modlab/Screen.h`). The
-PNGs are generated: don't edit them.
+Two images are rendered from it, both generated (don't edit them):
+
+- `<name>.png`: the **whole module**, 1078 × 801. The simulator's panel
+  artwork with the screen, the LEDs and held buttons as the module would show
+  them, plus the state's `"panel"` marks: extra pressed buttons, an encoder
+  arrow, patch cables (`src/apps/modlab/ModulePanel.h`).
+- `<name>-screen.png`: the **screen alone**, 768 × 192, for close-ups.
+
+The screen and the LEDs come from the module's own code (`Screen.h`:
+`Screen::draw`, `panelLeds`), so they show exactly what the module would.
 
 ```
 ./doc-screens.sh            # render: writes the PNGs that changed, deletes PNGs without a .json
 ./doc-screens.sh --check    # what CI runs: fails if a PNG is out of date or missing
 ```
 
-It needs only a C++17 compiler and takes about a second. Run it after
-changing the screen, an engine's parameters or formatting, or a state file,
-and **commit the PNGs together with that change**. CI fails while a committed
-image doesn't match the code.
+It needs a C++17 compiler and the nanovg submodule (for `stb_image`, to read
+the panel artwork), and takes a few seconds, mostly compiling. Run it after
+changing the screen, the LEDs, an engine's parameters or formatting, or a
+state file, and **commit the PNGs together with that change**. CI fails while
+a committed image doesn't match the code.
 
 ## Adding a screenshot
 
@@ -21,7 +29,27 @@ image doesn't match the code.
    it up, press Left Alt (PAGE), and move the `modlab-state-<n>.json` it
    writes here.
 2. Run `./doc-screens.sh`.
-3. Link the PNG from the doc page: `![caption](../screens/<name>.png)`.
+3. Link the PNG from the doc page: `![caption](../screens/<name>.png)`, or
+   `<name>-screen.png` for the screen alone.
+
+## Hands and cables: `"panel"`
+
+What a doc image shows on the panel beyond the module state. It's only read
+from files, never captured.
+
+```json
+"panel": { "press": ["F2"], "turn": "cw", "patch": ["CLK IN", "CV1", "GATE1"] }
+```
+
+| Key | Draws |
+|---|---|
+| `press` | buttons drawn pressed, with a blue ring: `S1`–`S16`, `T1`–`T8`, `F1`–`F5`, `PLAY`, `TEMPO`, `PATT`, `PERF`, `PREV`, `NEXT`, `SHIFT`, `PAGE`, `ENCODER` |
+| `turn` | an arrow over the encoder: `"cw"` or `"ccw"` |
+| `patch` | a cable plug in each jack, coloured by its order in the list: `MIDI IN`, `MIDI OUT`, `CLK IN`, `RST IN`, `CLK OUT`, `RST OUT`, `CV1 IN`–`CV4 IN`, `GATE1`–`GATE8`, `CV1`–`CV8` |
+
+Buttons the UI state holds are drawn pressed without being listed:
+`ui.heldStep` (S button), `ui.heldTrack` (T button), `ui.shiftHeld`,
+`ui.encoderHeld`. Unknown names are an error, so a typo can't silently drop a mark.
 
 A hand-written state needs only the patch. Give it `"run": <seconds>` to run
 the module forward before drawing, so the scope has a trace. That uses the
@@ -44,8 +72,8 @@ mode), or the render fails. That way a new mode can't ship without one.
 
 | State | Shows | Used in |
 |---|---|---|
-| `lfo-default` | the power-on LFO | [lfo.md](../modes/lfo.md) |
-| `lfo-sample-hold` | S&H shape | [lfo.md](../modes/lfo.md) |
-| `turing-default` | the power-on Turing machine | [turing.md](../modes/turing.md) |
-| `turing-step-levels` | the step view while S5 is held | [turing.md](../modes/turing.md) |
-| `glide-rise` | GLIDE RISE 60 % with T2 held | [modes/README.md](../modes/README.md) |
+| `lfo-default` | the power-on LFO, cable in CV1 | [lfo.md](../modes/lfo.md) |
+| `lfo-sample-hold` | S&H shape, cables in CV1 and GATE1 | [lfo.md](../modes/lfo.md) |
+| `turing-default` | the power-on Turing machine, cables in CV2 and GATE2 | [turing.md](../modes/turing.md) |
+| `turing-step-levels` | hold S5 + turn: the step view | [turing.md](../modes/turing.md) |
+| `glide-rise` | hold T2 + turn CCW: GLIDE RISE 60 % | [modes/README.md](../modes/README.md) |

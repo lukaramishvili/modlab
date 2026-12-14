@@ -2,6 +2,7 @@
   "version": 1,
   "caption": "LFO S&H at 2.2 Hz: a new random level each cycle",
   "run": 6,
+  "panel": {"patch": ["CV1", "GATE1"]},
   "ui": { "channel": 0, "param": 0 },
   "channels": [ { "type": "LFO", "params": [5, 90, 40, 0, 50] } ]
 }

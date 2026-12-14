@@ -29,12 +29,6 @@
 
 namespace modlab {
 
-// button indices (see apps/sequencer/ui/MatrixMap.h)
-static constexpr int KeyTrack0 = 16;
-static constexpr int KeyF0 = 32;
-static constexpr int KeyShift = 30;
-inline int stepToKey(int step) { return step < 8 ? 8 + step : step - 8; }
-inline int keyToStep(int key) { return key < 8 ? key + 8 : key - 8; }
 
 
 // shared between the engine task, the UI task and the clock/reset interrupts
@@ -296,20 +290,10 @@ private:
     }
 
     void updateLeds() {
-        for (int i = 0; i < NumChannels; ++i) {
-            bool sel = i == _selected;
-            _blm.setLed(KeyTrack0 + i, _s.channels[i].gate ? 0xff : 0, sel ? 0xff : 0);
-        }
-        // note: F1..F5 have no LEDs (only 32 LEDs: steps + tracks); selection is shown on screen
-        const auto &ch = _s.channels[_selected];
-        bool steps = ch.desc().flags & HasSteps;
-        int len = steps ? ch.stepCount() : 0;
-        int current = steps ? ch.currentStep() : -1;
-        for (int s = 0; s < MaxSteps; ++s) {
-            bool active = s == current;
-            bool inLoop = s < len;
-            _blm.setLed(stepToKey(s), active ? 0xff : 0, (inLoop && !active && ch.stepLevel[s] > 0) ? 0xff : 0);
-        }
+        PanelLeds leds;
+        panelLeds(_s.channels, _selected, leds);
+        // only indices 0..31 have LEDs (F1..F5 have none)
+        for (int i = 0; i < NumLeds; ++i) _blm.setLed(i, leds.red[i] ? 0xff : 0, leds.green[i] ? 0xff : 0);
     }
 
     // What the screen depends on besides the channel itself.

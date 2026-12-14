@@ -13,7 +13,8 @@ changes.** It holds the hardware map, design, workarounds and roadmap.
   `ChannelMidi.h` channel -> MIDI source, `ModLabCore.h` engine/UI tasks,
   `ModLab.cpp` hardware entry, `ModLabSim.cpp` simulator entry,
   `Snapshot.h`/`SnapshotJson.h` whole-module state, `Screen.h` the screen
-  drawn from state, `doc_screens.cpp` the doc screenshot renderer.
+  and LEDs drawn from state, `ModulePanel.h` + `doc_screens.cpp` the doc
+  screenshot renderer (whole module and screen alone).
 - Everything else is inherited from mebitek/westlicht. Avoid editing it. If you
   must, add the change to ARCHITECTURE.md §7.
 

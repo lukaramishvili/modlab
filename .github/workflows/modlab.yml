@@ -44,6 +44,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
+    - name: Submodule for stb_image (reads the panel artwork)
+      run: git submodule update --init src/platform/sim/libs/nanovg
     # renders doc/modlab/screens/*.json with the module's drawing code and
     # fails if a committed PNG differs. Fix: run ./doc-screens.sh, commit the PNGs.
     - name: Check

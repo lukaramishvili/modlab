@@ -314,6 +314,49 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history) {
     return true;
 }
 
+inline int findName(const char *const *names, int count, const char *name) {
+    for (int i = 0; i < count; ++i) if (std::strcmp(names[i], name) == 0) return i;
+    return -1;
+}
+
+// "panel": { "press": ["T2", "ENCODER"], "turn": "cw", "patch": ["CLK IN", "CV1"] }
+inline bool readPanel(Reader &r, PanelMarks &panel) {
+    char name[32];
+    bool first = true;
+    if (!r.beginObject()) return false;
+    while (r.key(first, name, sizeof(name))) {
+        bool f1 = true;
+        char item[16];
+        if (std::strcmp(name, "press") == 0) {
+            if (!r.beginArray()) return false;
+            while (r.item(f1)) {
+                if (!r.string(item, sizeof(item))) return false;
+                int b = findName(buttonNames, NumButtons, item);
+                if (b >= 0) panel.pressed[b] = true;
+                else if (std::strcmp(item, "ENCODER") == 0) panel.encoderPressed = true;
+                else return r.fail("unknown button (S1..S16, T1..T8, F1..F5, PLAY, TEMPO, PATT, PERF, PREV, NEXT, SHIFT, PAGE, ENCODER)");
+            }
+        } else if (std::strcmp(name, "turn") == 0) {
+            if (!r.string(item, sizeof(item))) return false;
+            if (std::strcmp(item, "cw") == 0) panel.turn = 1;
+            else if (std::strcmp(item, "ccw") == 0) panel.turn = -1;
+            else return r.fail("turn must be \"cw\" or \"ccw\"");
+        } else if (std::strcmp(name, "patch") == 0) {
+            if (!r.beginArray()) return false;
+            int n = 0;
+            while (r.item(f1)) {
+                if (!r.string(item, sizeof(item))) return false;
+                int j = findName(jackNames, NumJacks, item);
+                if (j < 0) return r.fail("unknown jack (MIDI IN, CLK IN, CV1 IN, GATE1, CV1, ...)");
+                panel.cable[j] = ++n;
+            }
+        } else if (!r.skip()) {
+            return false;
+        }
+    }
+    return r.ok();
+}
+
 } // namespace snapshotjson
 
 // Reads a snapshot from JSON. On failure returns false and, if given, sets
@@ -346,6 +389,8 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                 }
             } else if (std::strcmp(name, "run") == 0) {
                 if (r.real(snap.run) && !(snap.run >= 0.f && snap.run <= 60.f)) r.fail("run must be 0..60 seconds");
+            } else if (std::strcmp(name, "panel") == 0) {
+                readPanel(r, snap.panel);
             } else if (std::strcmp(name, "clock") == 0) {
                 if (r.beginObject()) {
                     while (r.key(f1, name, sizeof(name))) {

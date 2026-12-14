@@ -2,6 +2,7 @@
   "version": 1,
   "caption": "CH2 TURING at its defaults on the internal 8 Hz clock",
   "run": 6,
+  "panel": {"patch": ["CV2", "GATE2"]},
   "ui": { "channel": 1, "param": 0 },
   "channels": [ { "type": "LFO" }, { "type": "TURING", "state": { "reg": 46277 } } ]
 }

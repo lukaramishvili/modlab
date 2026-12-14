@@ -17,6 +17,41 @@
 
 namespace modlab {
 
+// button indices (see apps/sequencer/ui/MatrixMap.h and ARCHITECTURE.md §3)
+static constexpr int KeyTrack0 = 16;
+static constexpr int KeyF0 = 32;
+static constexpr int KeyShift = 30;
+static constexpr int KeyPage = 31;
+static constexpr int NumLeds = 32;          // buttons 0..31 have an LED; F1..F5 (32..36) don't
+inline int stepToKey(int step) { return step < 8 ? 8 + step : step - 8; }
+inline int keyToStep(int key) { return key < 8 ? key + 8 : key - 8; }
+
+// The LEDs, by button index, as a pure function of the state.
+struct PanelLeds {
+    bool red[NumLeds];
+    bool green[NumLeds];
+};
+
+// T1..T8: red = that channel's gate, green = selected. S1..S16, for an engine
+// with steps: red = current step, green = steps in the loop with a level above 0.
+inline void panelLeds(const Channel *channels, int selected, PanelLeds &leds) {
+    for (int i = 0; i < NumLeds; ++i) leds.red[i] = leds.green[i] = false;
+    for (int i = 0; i < NumChannels; ++i) {
+        leds.red[KeyTrack0 + i] = channels[i].gate;
+        leds.green[KeyTrack0 + i] = i == selected;
+    }
+    const Channel &ch = channels[selected];
+    bool steps = ch.desc().flags & HasSteps;
+    int len = steps ? ch.stepCount() : 0;
+    int current = steps ? ch.currentStep() : -1;
+    for (int s = 0; s < MaxSteps; ++s) {
+        bool active = s == current;
+        bool inLoop = s < len;
+        leds.red[stepToKey(s)] = active;
+        leds.green[stepToKey(s)] = inLoop && !active && ch.stepLevel[s] > 0;
+    }
+}
+
 static constexpr int ScreenW = 256;
 static constexpr int ScreenH = 64;
 

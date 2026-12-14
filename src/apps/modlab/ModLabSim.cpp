@@ -17,7 +17,6 @@
 
 using namespace modlab;
 
-static constexpr int KeyPage = 31;    // PAGE: Left Alt in the simulator
 
 static char jsonBuffer[SnapshotJsonMaxSize];
 

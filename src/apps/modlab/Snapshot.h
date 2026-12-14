@@ -30,6 +30,36 @@ struct UiSnapshot {
     bool shiftHeld = false;     // SHIFT pressed: x10 editing
 };
 
+// Front panel names, for doc images ("panel" in the JSON).
+static constexpr int NumButtons = 37;       // button indices 0..36, see ARCHITECTURE.md §3
+static const char *const buttonNames[NumButtons] = {
+    "S9", "S10", "S11", "S12", "S13", "S14", "S15", "S16",
+    "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8",
+    "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8",
+    "PLAY", "TEMPO", "PATT", "PERF", "PREV", "NEXT", "SHIFT", "PAGE",
+    "F1", "F2", "F3", "F4", "F5",
+};
+
+// Jacks as printed on the panel, left to right, then GATE1..8 and CV1..8.
+static constexpr int NumJacks = 26;
+static const char *const jackNames[NumJacks] = {
+    "MIDI IN", "MIDI OUT", "CLK IN", "RST IN", "CLK OUT", "RST OUT",
+    "CV1 IN", "CV2 IN", "CV3 IN", "CV4 IN",
+    "GATE1", "GATE2", "GATE3", "GATE4", "GATE5", "GATE6", "GATE7", "GATE8",
+    "CV1", "CV2", "CV3", "CV4", "CV5", "CV6", "CV7", "CV8",
+};
+
+// Marks on the front panel that the module state doesn't hold: hands and
+// cables, for doc images only. Read from files, never captured. Buttons the
+// UI state holds (ui.heldStep, heldTrack, shiftHeld, encoderHeld) are drawn
+// pressed anyway.
+struct PanelMarks {
+    bool pressed[NumButtons] = {};
+    bool encoderPressed = false;
+    int turn = 0;               // encoder arrow: +1 clockwise, -1 counter-clockwise, 0 none
+    int cable[NumJacks] = {};   // 0 = no cable, else 1 + the order it was listed in (picks its colour)
+};
+
 struct ModuleSnapshot {
     // patch data, engine state and last outputs of each channel
     Channel channels[NumChannels];
@@ -48,6 +78,9 @@ struct ModuleSnapshot {
     // Only read from files, never captured: seconds to run the module forward
     // after loading (runSnapshot), so a hand-written patch shows a live scope.
     float run = 0.f;
+
+    // Only read from files, never captured: hands and cables for doc images.
+    PanelMarks panel;
 
     ModuleSnapshot() {
         for (int i = 0; i < NumChannels; ++i) {

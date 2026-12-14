@@ -1,15 +1,21 @@
-// Doc screenshots: renders doc/modlab/screens/<name>.json (module snapshots,
-// see doc/modlab/features/state-snapshot.md) to <name>.png next to it, with
-// the module's own drawing code (Screen.h). Runs on the desktop, no SDL.
+// Doc screenshots: renders each doc/modlab/screens/<name>.json (a module
+// snapshot, see doc/modlab/features/state-snapshot.md) to two PNGs next to it:
+//   <name>.png          the whole front panel: screen, LEDs, pressed buttons,
+//                       encoder arrow and cables (ModulePanel.h)
+//   <name>-screen.png   the screen alone, 3x
+// with the module's own drawing code (Screen.h). Runs on the desktop, no SDL.
 //
-//   doc_screens <dir>           write the PNGs that changed, delete orphans
-//   doc_screens --check <dir>   write nothing; fail if any PNG is out of date
+//   doc_screens --panel <frontpanel.png> <dir>           write the PNGs that changed, delete orphans
+//   doc_screens --panel <frontpanel.png> --check <dir>   write nothing; fail if any PNG is out of date
 //
 // Both fail if an engine type has no screen showing it. Built and run by
 // ./doc-screens.sh at the repository root.
 
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
 #include "Screen.h"
 #include "SnapshotJson.h"
+#include "ModulePanel.h"
 
 #include "core/gfx/FrameBuffer.h"
 
@@ -42,16 +48,18 @@ static void appendBytes(void *context, void *data, int size) {
     out.insert(out.end(), static_cast<uint8_t *>(data), static_cast<uint8_t *>(data) + size);
 }
 
-// The screen of a snapshot, as a scaled-up greyscale PNG.
-static std::vector<uint8_t> renderPng(const ModuleSnapshot &snap) {
-    static uint8_t pixels[ScreenW * ScreenH];
+// The screen of a snapshot: 256 x 64 levels 0..15.
+static void renderScreen(const ModuleSnapshot &snap, uint8_t *pixels) {
     static Screen screen;
     FrameBuffer8bit frameBuffer(ScreenW, ScreenH, pixels);
     float brightness = 1.f;
     Canvas canvas(frameBuffer, brightness);
     const UiSnapshot &ui = snap.ui;
     screen.draw(canvas, snap.channels[ui.channel], ui, snap.history[ui.channel], 0, snap.clock);
+}
 
+// The screen alone, as a scaled-up greyscale PNG.
+static std::vector<uint8_t> renderScreenPng(const uint8_t *pixels) {
     // 16 grey levels, as the simulator's screenshot maps them
     std::vector<uint8_t> image(ScreenW * Scale * ScreenH * Scale);
     for (int y = 0; y < ScreenH * Scale; ++y) {
@@ -65,15 +73,46 @@ static std::vector<uint8_t> renderPng(const ModuleSnapshot &snap) {
     return png;
 }
 
+// Writes (or in check mode, compares) one PNG. Returns false on a problem.
+static bool emit(const fs::path &image, const std::vector<uint8_t> &png, bool check, int &written, int &unchanged) {
+    std::string existing;
+    bool same = readFile(image, existing) && existing.size() == png.size() &&
+                std::memcmp(existing.data(), png.data(), png.size()) == 0;
+    if (same) {
+        ++unchanged;
+        return true;
+    }
+    if (check) {
+        std::fprintf(stderr, "%s: out of date (run ./doc-screens.sh)\n", image.c_str());
+        return false;
+    }
+    std::ofstream out(image, std::ios::binary);
+    out.write(reinterpret_cast<const char *>(png.data()), std::streamsize(png.size()));
+    if (!out) {
+        std::fprintf(stderr, "%s: cannot write\n", image.c_str());
+        return false;
+    }
+    std::printf("wrote %s\n", image.c_str());
+    ++written;
+    return true;
+}
+
 int main(int argc, char *argv[]) {
     bool check = false;
     const char *dirArg = nullptr;
+    const char *panelArg = nullptr;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--check") == 0) check = true;
+        else if (std::strcmp(argv[i], "--panel") == 0 && i + 1 < argc) panelArg = argv[++i];
         else dirArg = argv[i];
     }
-    if (!dirArg) {
-        std::fprintf(stderr, "usage: doc_screens [--check] <screens dir>\n");
+    if (!dirArg || !panelArg) {
+        std::fprintf(stderr, "usage: doc_screens --panel <frontpanel.png> [--check] <screens dir>\n");
+        return 2;
+    }
+    ModulePanel panel;
+    if (!panel.loadArtwork(panelArg)) {
+        std::fprintf(stderr, "%s: cannot load the front panel artwork\n", panelArg);
         return 2;
     }
     fs::path dir(dirArg);
@@ -107,29 +146,17 @@ int main(int argc, char *argv[]) {
         if (snap.run > 0.f) runSnapshot(snap, int(std::lround(snap.run * 1000.f)));
         shown.insert(int(snap.channels[snap.ui.channel].type));
 
-        fs::path image = state;
-        image.replace_extension(".png");
-        expected.insert(image);
-        std::vector<uint8_t> png = renderPng(snap);
-        std::string existing;
-        bool same = readFile(image, existing) && existing.size() == png.size() &&
-                    std::memcmp(existing.data(), png.data(), png.size()) == 0;
-        if (same) {
-            ++unchanged;
-        } else if (check) {
-            std::fprintf(stderr, "%s: out of date (run ./doc-screens.sh)\n", image.c_str());
-            ++failures;
-        } else {
-            std::ofstream out(image, std::ios::binary);
-            out.write(reinterpret_cast<const char *>(png.data()), std::streamsize(png.size()));
-            if (!out) {
-                std::fprintf(stderr, "%s: cannot write\n", image.c_str());
-                ++failures;
-                continue;
-            }
-            std::printf("wrote %s\n", image.c_str());
-            ++written;
-        }
+        static uint8_t pixels[ScreenW * ScreenH];
+        renderScreen(snap, pixels);
+
+        fs::path base = state;
+        base.replace_extension();
+        fs::path moduleImage = base.string() + ".png";
+        fs::path screenImage = base.string() + "-screen.png";
+        expected.insert(moduleImage);
+        expected.insert(screenImage);
+        if (!emit(moduleImage, panel.renderPng(snap, pixels), check, written, unchanged)) ++failures;
+        if (!emit(screenImage, renderScreenPng(pixels), check, written, unchanged)) ++failures;
     }
 
     // PNGs whose state file is gone

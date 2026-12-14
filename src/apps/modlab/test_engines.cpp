@@ -12,6 +12,8 @@
 
 using namespace modlab;
 
+static constexpr int KeyTrack0Test = 16;    // T1 (ModLabCore.h needs drivers, so not included here)
+
 // Golden test: 60 s of 8 varied channels, ticked exactly like EngineTask does
 // (shared Rng, channels in order, 1 ms ticks, clock every 125 ms), with
 // parameter edits and a reset along the way. Every cv and gate goes into a
@@ -446,6 +448,16 @@ int main() {
         assert(lo < -4.f && hi > 4.f);
         assert(r1.channels[1].state.turing.clocked && r1.channels[1].currentStep() >= 0);
         assert(!readSnapshotJson("{ \"version\": 1, \"run\": -1 }", r1));
+
+        // "panel": hands and cables for doc images
+        const char *panel = "{ \"version\": 1, \"panel\": { \"press\": [\"T2\", \"S1\", \"F5\", \"ENCODER\"], \"turn\": \"ccw\", \"patch\": [\"CLK IN\", \"CV8\"] } }";
+        assert(readSnapshotJson(panel, r1));
+        assert(r1.panel.pressed[KeyTrack0Test + 1] && r1.panel.pressed[8] && r1.panel.pressed[36] && r1.panel.encoderPressed);
+        assert(!r1.panel.pressed[0] && r1.panel.turn == -1);
+        assert(r1.panel.cable[2] == 1 && r1.panel.cable[25] == 2 && r1.panel.cable[0] == 0);
+        assert(!readSnapshotJson("{ \"version\": 1, \"panel\": { \"press\": [\"T9\"] } }", r1));
+        assert(!readSnapshotJson("{ \"version\": 1, \"panel\": { \"patch\": [\"CV9\"] } }", r1));
+        assert(!readSnapshotJson("{ \"version\": 1, \"panel\": { \"turn\": \"left\" } }", r1));
 
         printf("Snapshot JSON: defaults for hand-written files, %d malformed inputs refused\n", int(sizeof(bad) / sizeof(bad[0])));
     }

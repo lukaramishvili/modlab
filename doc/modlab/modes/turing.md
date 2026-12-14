@@ -73,7 +73,9 @@ bits. A locked loop and its levels therefore line up and repeat together.
 
 ![Holding S5 shows the step levels of the loop](../screens/turing-step-levels.png)
 
-*Holding S5: the bars show the levels of the 8 steps in the loop, the held one bright.*
+*Hold S5 and turn the encoder to set step 5's level. The bars show the levels
+of the 8 steps in the loop, the held one bright. Above the buttons, green
+LEDs mark steps in the loop with a level above 0, red the current step.*
 
 LEDs while a TURING channel is selected: **green** = steps within LENGTH whose
 level is above 0, **red** = current step.

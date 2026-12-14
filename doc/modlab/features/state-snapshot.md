@@ -24,7 +24,9 @@ internals, the scope history, the UI selection and the clock phase.
 | `SnapshotJson.h` | `writeSnapshotJson()` / `readSnapshotJson()`, no heap. Used by the simulator, the tests and the screenshot generator, not the firmware |
 | `Snapshot.h` `runSnapshot()` | runs a snapshot forward like the engine task (for `"run"`) |
 | `Screen.h` | the screen, drawn from state alone (channel, `UiSnapshot`, history, clock). `UiTask` and the doc renderer both use it |
-| `doc_screens.cpp`, `./doc-screens.sh` | renders `doc/modlab/screens/*.json` to PNGs; `--check` for CI. See [../screens/README.md](../screens/README.md) |
+| `Screen.h` `panelLeds()` | the 32 LEDs from state alone. `UiTask` and the doc renderer both use it |
+| `ModulePanel.h` | the whole front panel as an image: artwork, screen, LEDs, held buttons, `"panel"` marks (desktop only) |
+| `doc_screens.cpp`, `./doc-screens.sh` | renders `doc/modlab/screens/*.json` to PNGs (whole module and screen alone); `--check` for CI. See [../screens/README.md](../screens/README.md) |
 | `ModLabCore.h` | `captureModule(shared, ui, snap)`, `restoreModule(snap, shared, engine, ui)`, `UiTask::redraw()` |
 | `ModLabSim.cpp` | PAGE (Left Alt) saves `modlab-state-<n>.json` in the current directory and prints it (in the browser it only prints, to the console). `MODLAB_STATE=<file>` loads a snapshot at start |
 
@@ -69,6 +71,7 @@ suspending it first).
 
 | Key | Meaning |
 |---|---|
+| `panel` | only read, never written: hands and cables for doc images (`press`, `turn`, `patch`). See [../screens/README.md](../screens/README.md#hands-and-cables-panel) |
 | `run` | only read, never written: seconds (0–60) to run the module forward after loading, so a hand-written patch shows a live scope. Uses `clock`, or the internal 8 Hz clock when there is none |
 | `format`, `version` | `"modlab-state"`, `1`. `version` is required. A file from a newer version is refused |
 | `rng` | the engine task's xorshift32 state (1 … 2³²−1). Random events after loading follow from it |
@@ -78,7 +81,7 @@ suspending it first).
 | `ui.param` | selected parameter 0–4 (F1–F5): highlighted in the bottom row |
 | `ui.heldStep` | a held step button 0–15 shows the **step view** instead of the scope (engines with steps); `-1` = none |
 | `ui.heldTrack` | a held T button 0–7 shows that channel's GLIDE in the header (even when off); `-1` = none |
-| `ui.encoderHeld`, `ui.shiftHeld` | encoder pressed (turning changes the type), SHIFT pressed (×10). Nothing on screen depends on them today |
+| `ui.encoderHeld`, `ui.shiftHeld` | encoder pressed (turning changes the type), SHIFT pressed (×10). Nothing on screen depends on them today; the module image draws them pressed |
 | `channels` | up to 8, CH1 first |
 | `channels[].type` | engine name as in `engineTable`: `"OFF"`, `"LFO"`, `"TURING"`. **Required** |
 | `channels[].params` | the 5 raw integer params, F1–F5 order, each in its `ParamInfo` min…max (see `doc/modlab/modes/`) |
