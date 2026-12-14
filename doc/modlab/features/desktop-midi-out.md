@@ -24,7 +24,7 @@ synth, and the module can play MIDI gear from its MIDI OUT jack. The same
 ModLab code drives both; only the transport differs.
 
 Non-goals for this feature: MIDI input, MIDI clock in/out, a MIDI settings UI,
-the browser build (no Web MIDI in the Emscripten SDL front-end), USB MIDI.
+USB MIDI. The browser build sends through Web MIDI: see §10.
 
 ## 2. What is sent (defaults)
 
@@ -180,3 +180,45 @@ used by ModLab yet, so allow 10–20 minutes more if it surprises.
 - **LFO CC number.** CC 1 on each channel (proposed), or CC 1–8 on one channel.
 - **Settings UI.** None in this feature. Later: a MIDI page per channel
   (channel, CC number, octave, on/off), saved with the rest of the state.
+
+## 10. Browser simulator (Web MIDI)
+
+Status: **implemented** (branch `web-midi`), verified in headless Chrome.
+
+**For the user.** A bar above the screen: **Enable MIDI** asks the browser
+for MIDI access, then a list picks the output port (remembered in
+`localStorage`; once permission is granted, later visits connect without a
+click). Chrome, Edge and Firefox have Web MIDI; Safari does not, and the bar
+says so. The page must be HTTPS or `localhost` (GitHub Pages is HTTPS).
+Choosing another port, "(no output)", or leaving the page sends All Notes Off.
+
+**How.**
+- `ModLabSim.cpp` (browser build only) registers a simulator output observer.
+  Every MIDI message goes to `Module.modlabMidiSend()` in `web/webmidi.js`,
+  linked into `modlab.js` with `--pre-js`. No inherited code changes, apart
+  from skipping the desktop's virtual-port fallback in the browser.
+- **Timing.** The browser runs the simulator once per animation frame
+  (~16.7 ms), catching up all the 1 ms ticks in a burst, so messages sent at
+  once would leave in frame-sized bursts. `MidiSchedule.h` maps each tick back
+  to real time and Web MIDI's `send(data, timestamp)` schedules it there, plus
+  **20 ms** latency (more than one frame). The tick-to-time offset is the
+  smallest `now − tick` seen over every tick, so it settles within one frame.
+- **Late messages.** If a message is over 200 ms late (a hidden tab catching
+  up), it is dropped, except note-offs and All Notes Off, which go out at once.
+- **Stopping.** All Notes Off calls `output.clear()` where supported, and is
+  sent now and again 30 ms later: messages already scheduled up to 20 ms ahead
+  could otherwise land after it and leave a note on.
+
+**Measured** (TURING on the internal 8 Hz clock into the IAC bus, note-on
+times against the 125 ms grid, 20 s):
+
+| Sender | Std. deviation | Worst |
+|---|---|---|
+| Browser, scheduled (this) | 0.02 ms | 0.07 ms |
+| Browser, sent immediately (control run) | 3.98 ms | 6.44 ms |
+| Desktop simulator (RtMidi, immediate) | 1.82 ms | 7.93 ms |
+
+Not tested: Firefox (needs its site-permission prompt), real Chrome with its
+permission prompt, and Windows/Linux. Hidden tabs throttle or pause the
+simulator itself, so MIDI slows or stops with it; the late-message rule only
+keeps the catch-up from bursting out.

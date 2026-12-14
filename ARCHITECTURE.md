@@ -19,7 +19,8 @@ It replaces the sequencer with a small, personal **modulation workstation**:
 
 Channels also send **MIDI** from MIDI OUT (by default TURING notes, LFO CC 1;
 each channel's MIDI page, SHIFT + T4, sets mode, MIDI channel, CC and
-velocity: `MidiPage.h`; the desktop simulator sends to a virtual "ModLab" port):
+velocity: `MidiPage.h`; the desktop simulator sends to a virtual "ModLab" port, the browser simulator
+through Web MIDI):
 [doc/modlab/features/desktop-midi-out.md](doc/modlab/features/desktop-midi-out.md).
 
 Non-goals for now: sequencing, MIDI input and clock, projects/patterns, USB. Adding ModLab
@@ -124,7 +125,9 @@ Storage.h         pure C++: when to save to the SD card (patch/state keys, SaveP
 ModLabStorage.h   StorageTask: saves MODLAB.JSN / loads it at start-up (lowest-priority task)
 ChannelMidi.h     Channel -> MidiSource (the only place that knows both)
 test_engines.cpp  desktop unit tests, incl. a golden checksum of 60 s of output
-test_midi.cpp     desktop unit tests for MidiOut.h
+MidiSchedule.h    pure C++: browser MIDI send times (undoes the per-frame bursts)
+web/webmidi.js    browser: Web MIDI port picker and send (linked with --pre-js)
+test_midi.cpp     desktop unit tests for MidiOut.h and MidiSchedule.h
 CMakeLists.txt    builds `modlab` for PLATFORM=stm32 (UPDATE.DAT) and PLATFORM=sim
 ```
 
@@ -296,6 +299,7 @@ Toolchains used and verified:
 | **Runs on real hardware** | ❌ **not yet tested** |
 | Desktop simulator window (macOS) | ✅ builds and runs |
 | Desktop simulator MIDI out (macOS) | ✅ a CoreMIDI listener on "ModLab" received TURING notes on ch 2 (balanced on/off) and CC 1 on ch 1 |
+| Browser simulator MIDI out (Web MIDI) | ✅ headless Chrome → IAC bus: notes and CCs arrive, note-on timing within 0.07 ms of the clock grid (4 ms spread unscheduled); switching output sends All Notes Off last |
 
 First hardware run checklist: the screen shows "CH1 LFO" with a moving
 scope. CV1 swings. CV2/Gate 2 step at about 8 Hz with no clock and follow
@@ -312,7 +316,7 @@ Keep this list current. These are the places where merges from mebitek can confl
 | `src/platform/stm32/drivers/ClockTimer.cpp`, `src/platform/stm32/os/os.cpp` | added `#include <algorithm>` | GCC 13 no longer pulls it in transitively (`std::min/max`) |
 | `src/platform/stm32/CMakeLists.txt` | `.map` post-build step made non-fatal (`\|\| true`) | the old `ld -Map` invocation fails with binutils ≥ 2.40; the map is only informative |
 | `src/apps/CMakeLists.txt` | `add_subdirectory(modlab)` | register the app |
-| `src/platform/sim/sim/frontend/Midi.{h,cpp}`, `MidiConfig.h`, `Frontend.cpp` | MIDI port 0 falls back to a virtual output port "ModLab" (`virtualPortOut`) when the configured port is missing; it uses its own `RtMidiOut` | DAWs see "ModLab" without IAC setup. A separate object because CoreMIDI's `closePort()` disposes a virtual endpoint without clearing it. The stock sequencer simulator gets the same fallback |
+| `src/platform/sim/sim/frontend/Midi.{h,cpp}`, `MidiConfig.h`, `Frontend.cpp` | MIDI port 0 falls back to a virtual output port "ModLab" (`virtualPortOut`) when the configured port is missing; it uses its own `RtMidiOut` | DAWs see "ModLab" without IAC setup. A separate object because CoreMIDI's `closePort()` disposes a virtual endpoint without clearing it. The stock sequencer simulator gets the same fallback. Skipped under `__EMSCRIPTEN__` (RtMidi is a dummy there; the browser uses Web MIDI) |
 | `.github/workflows/ci.yml` | triggers reduced to `workflow_dispatch` | its setup steps fail on current runners and `macos-11` is retired, so every push turned red |
 
 Inside ModLab, these are workarounds you might otherwise "clean up" by mistake:
@@ -330,6 +334,9 @@ Inside ModLab, these are workarounds you might otherwise "clean up" by mistake:
   to a 64 KB stack, which overflows silently: the page dies at start-up with
   `RuntimeError: memory access out of bounds` in `malloc` under
   `SoLoud::Soloud::init`. Emscripten 3.1.6 had a 5 MB default, so it worked there.
+- `CMakeLists.txt` links **`--pre-js web/webmidi.js`** into the web build.
+  Without it the page runs but sends no MIDI (`ModLabSim.cpp` calls
+  `Module.modlabMidiSend`, which it defines).
 - mebitek API differences from westlicht: `Canvas(frameBuffer, brightness)`
   and `Color::{None, Low, Medium, MediumBright, Bright}`. The settings blob
   includes `UserSettings`, so `UserSettings.cpp` must be compiled for

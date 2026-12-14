@@ -10,7 +10,8 @@ changes.** It holds the hardware map, design, workarounds and roadmap.
 - Our code: `src/apps/modlab/` only. `engines/<Name>.h` one engine each,
   `Engines.h` the engine table + `Channel`, `EngineCommon.h` shared types,
   `CommandQueue.h` UI -> engine commands, `MidiOut.h` MIDI out (pure),
-  `ChannelMidi.h` channel -> MIDI source, `ModLabCore.h` engine/UI tasks,
+  `ChannelMidi.h` channel -> MIDI source, `MidiSchedule.h` + `web/webmidi.js`
+  browser MIDI (Web MIDI), `ModLabCore.h` engine/UI tasks,
   `ModLab.cpp` hardware entry, `ModLabSim.cpp` simulator entry,
   `Snapshot.h`/`SnapshotJson.h` whole-module state, `Storage.h`/`ModLabStorage.h`
   SD card saving, `MidiPage.h` the MIDI page, `Screen.h` the screen
@@ -70,7 +71,8 @@ publishes the simulator to https://lukaramishvili.github.io/modlab/
   `SharedState::commands`, never direct from the UI task.
   Params as `int` with `ParamInfo`, names ≤ 6 characters, 5 per page.
 - The web build needs `int main()` without arguments under `__EMSCRIPTEN__`,
-  `ALLOW_MEMORY_GROWTH` and `STACK_SIZE=5MB`. Don't "simplify" these away.
+  `ALLOW_MEMORY_GROWTH`, `STACK_SIZE=5MB` and `--pre-js web/webmidi.js`.
+  Don't "simplify" these away.
 - When a mode's parameters or behaviour change, update its page in
   `doc/modlab/modes/`. After any change to what the screen shows, run
   `./doc-screens.sh` and commit the changed PNGs in the same commit (CI

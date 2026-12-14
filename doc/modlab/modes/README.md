@@ -51,7 +51,8 @@ with glide is planned as SLEW's `RAND` source.
   step levels while a step button is held. The bottom row shows the 5
   parameters, with the selected one inverted.
 - **MIDI out:** from the MIDI OUT jack (the desktop simulator: a virtual MIDI
-  port named "ModLab"; the browser build sends nothing). Each channel has a
+  port named "ModLab"; the browser simulator: Web MIDI, with **Enable MIDI**
+  and a port list above the screen, in Chrome, Edge and Firefox). Each channel has a
   **MIDI page**, see below. By default channel *n* sends on MIDI channel *n*:
   TURING plays notes, the LFO sends CC 1. At start-up ModLab sends All Notes
   Off on all 16 MIDI channels; changing a channel's mode, MIDI channel or
