@@ -194,10 +194,14 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
         {
             char velTag[8];
             sourceTag(ch.midiVelocityMod.source, snap.channels, velTag, sizeof(velTag));
+            char threshold[16];
+            if (ch.midiThreshold <= MidiThresholdGate) std::snprintf(threshold, sizeof(threshold), "\"GATE\"");
+            else std::snprintf(threshold, sizeof(threshold), "%s%d.%d", ch.midiThreshold < 0 ? "-" : "",
+                               std::abs(ch.midiThreshold) / 10, std::abs(ch.midiThreshold) % 10);
             w.put("      \"midi\": { \"mode\": \"%s\", \"channel\": %d, \"cc\": %d, \"velocity\": %d, "
-                  "\"velocityMod\": [\"%s\", %d] },\n",
+                  "\"velocityMod\": [\"%s\", %d], \"threshold\": %s },\n",
                   midiModeName(ch.midiMode), ch.midiChannel + 1, ch.midiCc, ch.midiVelocity,
-                  velTag, int(ch.midiVelocityMod.amount));
+                  velTag, int(ch.midiVelocityMod.amount), threshold);
         }
         // cross-modulation: [source tag, amount] per parameter, "" = none
         w.put("      \"mods\": [");
@@ -351,6 +355,21 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history, Pendi
                 } else if (std::strcmp(name, "velocity") == 0) {
                     if (!r.integer(v, 1, 127)) return false;
                     ch.midiVelocity = uint8_t(v);
+                } else if (std::strcmp(name, "threshold") == 0) {
+                    // "GATE" (engines with their own note gates) or volts -5..5, to a tenth
+                    r.ws();
+                    if (*r.p == '"') {
+                        char t[8];
+                        if (!r.string(t, sizeof(t))) return false;
+                        if (std::strcmp(t, "GATE") != 0) return r.fail("threshold is \"GATE\" or volts -5..5");
+                        if (!(ch.desc().flags & NoteGates)) return r.fail("threshold GATE: this mode has no note gates");
+                        ch.midiThreshold = MidiThresholdGate;
+                    } else {
+                        double v;
+                        if (!r.number(v)) return false;
+                        if (!(v >= -5.0 && v <= 5.0)) return r.fail("threshold is \"GATE\" or volts -5..5");
+                        ch.midiThreshold = int(std::lround(v * 10.0));
+                    }
                 } else if (std::strcmp(name, "velocityMod") == 0) {
                     // ["source tag", amount], like a parameter's mod
                     bool f2 = true;

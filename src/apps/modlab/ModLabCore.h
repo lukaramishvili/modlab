@@ -228,7 +228,7 @@ private:
         for (int i = 0; i < NumChannels; ++i) {
             const Channel &ch = _s.channels[i];
             const ModSources *mods = nullptr;
-            if (ch.midiVelocityMod.source != SourceNone && ch.stepped && ch.fired) {
+            if (ch.midiVelocityMod.source != SourceNone && ch.noteStart) {
                 if (!haveNow) {
                     float cvIn[NumCvInputs];
                     for (int k = 0; k < NumCvInputs; ++k) cvIn[k] = _s.sources[k];

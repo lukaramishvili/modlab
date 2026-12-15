@@ -86,7 +86,7 @@ suspending it first).
 | `ui.paused` | PLAY toggled off: drawn as PAUSED with a red PLAY LED, scopes and forecast stand still |
 | `ui.heldParam` | an F button held over a modulated parameter: the column shows its source and amount |
 | `channels[].mods` | cross-modulation, one `[source tag, amount]` per parameter: tags `"1C"` CV, `"1G"` gate, `"1P"`/`"1Q"` LFO taps, `"1R"`/`"1B"` TURING taps, `"1.2"` CH1's F2 parameter, `"I1"`–`"I4"` CV IN; `""` none; amount −100…+100 |
-| `ui.midiPage`, `ui.midiField` | the MIDI page is open (SHIFT + T4), and its selected setting 0–3 (F1–F4) |
+| `ui.midiPage`, `ui.midiField` | the MIDI page is open (SHIFT + T4), and its selected setting 0–4 (F1–F5) |
 | `ui.heldTrack` | a held T button 0–7 shows that channel's GLIDE in the header (even when off); `-1` = none |
 | `ui.encoderHeld`, `ui.shiftHeld` | encoder pressed (turning changes the type), SHIFT pressed (×10). Nothing on screen depends on them today; the module image draws them pressed |
 | `channels` | up to 8, CH1 first |
@@ -94,7 +94,7 @@ suspending it first).
 | `channels[].params` | the 5 raw integer params, F1–F5 order, each in its `ParamInfo` min…max (see `doc/modlab/modes/`) |
 | `channels[].steps` | 16 step levels, 0–100 % |
 | `channels[].glide` | GLIDE, −100 … +100 %: < 0 slows rises, > 0 slows falls |
-| `channels[].midi` | the MIDI page: `mode` `"OFF"`/`"NOTE"`/`"CC"`, `channel` 1–16, `cc` 0–119, `velocity` 1–127, `velocityMod` `["source tag", amount]` like a parameter's mod (`["", 0]` = none). Left out: the engine's natural mode, MIDI channel = the channel's number, CC 1, velocity 100 |
+| `channels[].midi` | the MIDI page: `mode` `"OFF"`/`"NOTE"`/`"CC"`, `channel` 1–16, `cc` 0–119, `velocity` 1–127, `velocityMod` `["source tag", amount]` like a parameter's mod (`["", 0]` = none), `threshold` `"GATE"` (TURING, LFO) or volts −5…5. Left out: the engine's natural mode, MIDI channel = the channel's number, CC 1, velocity 100 |
 | `channels[].cv`, `.gate` | last outputs: volts after GLIDE (the header shows it), gate |
 | `channels[].rawCv` | the engine's own output before GLIDE |
 | `channels[].state` | the engine's internal state by field name (from `<engine>StateFields`). OFF has none |

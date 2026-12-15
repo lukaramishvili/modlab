@@ -285,19 +285,29 @@ int main() {
         ch.setType(EngineType::Slew, rng);
         assert(ch.midiMode == MidiMode::Off);               // OFF survives an engine change
         editMidiField(ch, MfMode, 1);
-        assert(ch.midiMode == MidiMode::Cc);                // SLEW has no NOTE
+        assert(ch.midiMode == MidiMode::Note);              // every mode can play notes (THRESH)
+        assert(ch.midiThreshold == 0);                      // SLEW: no own gate, 0.0 V
+        editMidiField(ch, MfThreshold, -100);
+        assert(ch.midiThreshold == MidiThresholdMin);       // no GATE below -5.0 V
         editMidiField(ch, MfMode, -1);
         assert(ch.midiMode == MidiMode::Off);
-        editMidiField(ch, MfMode, 1);
+        editMidiField(ch, MfMode, 2);
         ch.setType(EngineType::Turing, rng);
-        assert(ch.midiMode == MidiMode::Note);
+        assert(ch.midiMode == MidiMode::Note && ch.midiThreshold == MidiThresholdGate);
         ch.setType(EngineType::Slew, rng);
-        assert(ch.midiMode == MidiMode::Cc);                // NOTE never stays on an engine without notes
+        assert(ch.midiMode == MidiMode::Cc && ch.midiThreshold == 0);   // the natural mode is CC
         ch.setType(EngineType::Lfo, rng);
+        assert(ch.midiThreshold == MidiThresholdGate);      // the LFO has its own gate
         assert(ch.midiMode == MidiMode::Cc);                // the LFO can play notes but starts on CC
         editMidiField(ch, MfMode, -1);
         assert(ch.midiMode == MidiMode::Note);              // OFF, NOTE, CC
-        assert(midiFieldActive(ch, MfVelocity));            // so its velocity (and source) can be set
+        assert(midiFieldActive(ch, MfVelocity) && midiFieldActive(ch, MfThreshold));
+        char tb[16];
+        formatMidiField(ch, MfThreshold, tb, sizeof(tb)); assert(std::strcmp(tb, "GATE") == 0);
+        editMidiField(ch, MfThreshold, 16);
+        formatMidiField(ch, MfThreshold, tb, sizeof(tb)); assert(std::strcmp(tb, "-3.5V") == 0);
+        editMidiField(ch, MfThreshold, -100);
+        assert(ch.midiThreshold == MidiThresholdGate);
         editMidiField(ch, MfMode, 1);
         assert(ch.midiMode == MidiMode::Cc);
 
@@ -445,7 +455,7 @@ int main() {
         // midiSourceOf carries it; MidiOut plays it on the note-on
         chs[0].midiVelocityMod.amount = 100;
         chs[0].midiMode = MidiMode::Note;
-        chs[0].stepped = chs[0].fired = true;
+        chs[0].noteStart = true;                                   // a note starts this tick
         MidiSource src[NumChannels];
         for (int c = 0; c < NumChannels; ++c) src[c] = midiSourceOf(chs[c], &s);
         assert(src[0].velocity == 127);
@@ -523,6 +533,57 @@ int main() {
         assert(velocityOk);
         printf("LFO notes: %d notes over 3 s, %d pitches, %d ms long (WIDTH 25%%), velocity from CH2\n",
                ons, distinct, lengthMs);
+    }
+
+    // THRESH: notes while the CV is above it; a clocked step while above retriggers
+    {
+        Rng r;
+        Channel rn;
+        rn.setType(EngineType::Random, r);
+        rn.params[RnGlide] = 0;                                  // stepped values
+        rn.midiMode = MidiMode::Note;
+        assert(rn.midiThreshold == 0);
+        rn.midiThreshold = 10;                                   // +1.0 V
+        int starts = 0, ends = 0, stepsAbove = 0;
+        bool on = false;
+        for (int ms = 0; ms < 20000; ++ms) {
+            bool clock = ms % 125 == 0;
+            rn.tick(0.001f, clock ? 1 : 0, &r);
+            bool above = on ? rn.rawCv > 1.f - MidiThresholdHysteresis : rn.rawCv > 1.f;
+            if (rn.stepped && above) ++stepsAbove;
+            if (rn.noteStart) { assert(above && rn.noteCv == rn.rawCv); ++starts; on = true; }
+            if (rn.noteEnd) { assert(!above); ++ends; on = false; }
+            assert(rn.noteOn == on);
+            if (!clock) assert(!rn.noteStart && !rn.noteEnd);    // stepped values change only on a step
+            MidiSource src = midiSourceOf(rn);
+            assert(src.mode == MidiSource::Notes && src.fired == rn.noteStart);
+        }
+        assert(starts == stepsAbove && starts > 20);             // one note per step above +1 V
+        assert(ends > 5 && ends <= starts);
+
+        // SLEW TRACK ramping slowly through THRESH: one note, no chatter
+        Channel sl;
+        sl.setType(EngineType::Slew, r);
+        sl.params[SlMode] = SlewTrack;
+        sl.params[SlGlide] = 10;                                 // x8: 1 V per second at 8 Hz
+        sl.midiMode = MidiMode::Note;
+        sl.midiThreshold = 0;
+        float src[NumSources] = {};
+        src[0] = -1.f;
+        for (int ms = 0; ms < 2000; ++ms) sl.tick(0.001f, 0, &r, nullptr, 0.125f, src);
+        src[0] = 1.f;
+        int slStarts = 0, slEnds = 0;
+        for (int ms = 0; ms < 3000; ++ms) {
+            sl.tick(0.001f, 0, &r, nullptr, 0.125f, src);
+            slStarts += sl.noteStart;
+        }
+        src[0] = -1.f;
+        for (int ms = 0; ms < 3000; ++ms) {
+            sl.tick(0.001f, 0, &r, nullptr, 0.125f, src);
+            slEnds += sl.noteEnd;
+        }
+        assert(slStarts == 1 && slEnds == 1);
+        printf("THRESH: RANDOM %d notes (one per step above +1 V), SLEW one note per crossing\n", starts);
     }
 
     printf("all MIDI tests passed\n");

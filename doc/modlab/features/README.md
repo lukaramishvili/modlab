@@ -8,7 +8,7 @@ where it lives in the code. The modes (engines) have their own pages in
 | Feature | Controls | Status | Page |
 |---|---|---|---|
 | Cross-modulation | SHIFT + F1–F5, SHIFT + T3, hold F + turn | implemented | [cross-modulation.md](cross-modulation.md) ([mock-up](cross-modulation-mockup.html)) |
-| MIDI page | SHIFT + T4, F1–F4, SHIFT + S1 back | implemented | [midi-page.md](midi-page.md) |
+| MIDI page (notes from any mode, THRESH) | SHIFT + T4, F1–F5, SHIFT + S1 back | implemented | [midi-page.md](midi-page.md) |
 | MIDI out (hardware, desktop, browser) | MIDI OUT jack / virtual port / Web MIDI | implemented | [desktop-midi-out.md](desktop-midi-out.md) |
 | Saving to the SD card | automatic, SHIFT + T1 now | implemented | [sd-card-storage.md](sd-card-storage.md) |
 | Play / pause | PLAY, SHIFT + PLAY | implemented | [play-pause.md](play-pause.md) |

@@ -61,7 +61,7 @@ Phase runs from 0 to 1 per cycle. All shapes are bipolar (−1…+1) before DEPT
   MIDI channel or OFF are set on the MIDI page (SHIFT + T4, see
   [../features/midi-page.md](../features/midi-page.md)). Sent only when the
   value changes, at most every 20 ms (50 per second).
-- **NOTE** (F1 on the MIDI page): a note per gate. It starts when the gate
+- **NOTE** (F1 on the MIDI page), THRESH GATE (the default): a note per gate. It starts when the gate
   rises, at the start of each cycle, with the pitch of the CV at that moment
   (1 V/oct, 0 V = C4, to the nearest semitone), and ends when the gate falls,
   so **WIDTH is the note length** (a share of the cycle).
@@ -69,6 +69,8 @@ Phase runs from 0 to 1 per cycle. All shapes are bipolar (−1…+1) before DEPT
     every time, so it's the same note (set by OFFSET). **S&H** gives a new
     random pitch every cycle. Cross-modulating OFFSET or DEPTH from another
     channel moves the pitch.
+  - THRESH a voltage instead: a note while the CV is above it, one per
+    crossing (e.g. the top of a sine).
   - The velocity is VEL, or from a source (SHIFT + F4,
     [../features/midi-velocity-source.md](../features/midi-velocity-source.md)).
 

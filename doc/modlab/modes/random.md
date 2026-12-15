@@ -60,7 +60,12 @@ is exact for the queued steps (the next 3 full steps at least) and then holds.
 
 ## MIDI out
 
-A CC following the output (like the LFO), on the channel's MIDI page.
+- **CC** (the default): a CC following the output (like the LFO), on the channel's MIDI page.
+- **NOTE** (F1 on the MIDI page; THRESH on F5, 0.0 V by default): a note on
+  each step whose value is above THRESH, at that value's pitch; it ends when
+  a step lands below. With GLIDE, the note starts when the glide crosses
+  THRESH (and again on the next step if still above).
+  ![F5 THRESH: notes on steps above +1.0 V](../screens/midi-threshold-screen.png)
 
 ## Clock and reset
 

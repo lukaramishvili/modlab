@@ -55,7 +55,10 @@ of the previous millisecond. A channel that follows itself just holds.
 
 ## MIDI out
 
-A CC following the output (like the LFO), on the channel's MIDI page.
+- **CC** (the default): a CC following the output (like the LFO), on the channel's MIDI page.
+- **NOTE** (F1 on the MIDI page; THRESH on F5, 0.0 V by default): a note
+  while the output is above THRESH. In STEP mode each step above starts a new
+  note; in TRACK mode, one note per crossing.
 
 ## Clock and reset
 

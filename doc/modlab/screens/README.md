@@ -81,6 +81,7 @@ mode), or the render fails. That way a new mode can't ship without one.
 | `slew-sampled-lfo` | SLEW sampling CH1's LFO (STEP, LIN, /2) | [slew.md](../modes/slew.md) |
 | `random-smooth` | RANDOM, GLIDE 100 %, SMOOTH | [random.md](../modes/random.md) |
 | `random-stepped` | RANDOM, GLIDE 30 %, LIN | [random.md](../modes/random.md) |
+| `midi-threshold` | MIDI page, F5 THRESH +1.0 V on a RANDOM channel | [midi-page.md](../features/midi-page.md) |
 | `tempo` | hold TEMPO + turn: 98.5 BPM in the header | [tempo.md](../features/tempo.md) |
 | `cv-in-slew` | CV1 IN at +1.5 V, SLEW ramping to it | [cv-inputs.md](../features/cv-inputs.md) |
 | `midi-velocity-source` | MIDI page, VEL from CH4 RANDOM | [midi-velocity-source.md](../features/midi-velocity-source.md) |

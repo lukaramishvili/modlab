@@ -136,20 +136,23 @@ spares the card: [features/sd-card-storage.md](../features/sd-card-storage.md).
 
 SHIFT + T4 (printed MIDI OUTPUT on the panel) opens the MIDI page of the
 selected channel; **SHIFT + S1** (printed STEPS) goes back to the main view.
-T1–T8 switch channel while it is open. One tile per setting, each with an icon above its name and value; F1–F4
-select a setting and the encoder changes it (SHIFT = ×10). The header says
-what the selected setting means.
+T1–T8 switch channel while it is open. One tile per setting, each with an icon above its name and value; F1–F5
+select a setting and the encoder changes it (SHIFT = ×10). The line under
+the tiles says what the selected setting means; the header's right corner
+shows what's being sent now ("NOTE C4", "CC74 97"), as does the main view's
+header. Details: [features/midi-page.md](../features/midi-page.md).
 
 | F | Setting | Values |
 |---|---|---|
-| F1 | MODE | OFF, NOTE (modes that play notes: TURING, LFO; later a 303), CC (any mode) |
+| F1 | MODE | OFF, NOTE, CC (any mode) |
 | F2 | CHAN | MIDI channel 1–16 |
 | F3 | CC | controller 0–119, shown with its standard MIDI name ("CC 74 CUTOFF (BRIGHTNESS)"); 120–127 are channel mode messages and can't be chosen |
 | F4 | VEL | note velocity 1–127, or from a source (below) |
-| F5 | OUT | live: the note playing (lit while the gate is high) or the CC value being sent |
+| F5 | THRESH | NOTE mode: GATE (TURING, LFO: their own gates) or −5.0…+5.0 V: a note while the CV is above it, a new one on each clocked step |
 
-Changing a channel's mode picks its natural MIDI mode (NOTE if it plays
-notes, else CC) unless MIDI is OFF for that channel, which stays OFF.
+Changing a channel's mode picks its natural MIDI mode (NOTE for TURING, else
+CC) and THRESH default (GATE for TURING and the LFO, else 0.0 V) unless MIDI
+is OFF for that channel, which stays OFF.
 
 **Velocity from a source.** **SHIFT + F4** opens the cross-modulation source
 picker for the velocity (any channel's CV, gate, taps or parameters, or CV

@@ -32,8 +32,8 @@ union EngineState {
 enum EngineFlags : uint8_t {
     HasSteps = 1 << 0,      // uses stepLevel; the UI shows step LEDs and the step view
     UsesClock = 1 << 1,     // advances on clock pulses
-    MidiNotes = 1 << 2,     // MIDI out can play its fired steps as notes; other engines only send a CC
-    MidiCcFirst = 1 << 3,   // with MidiNotes: NOTE can be chosen, but the natural MIDI mode is CC
+    MidiNotes = 1 << 2,     // MIDI's natural mode is NOTE (else CC); every engine can play notes
+    NoteGates = 1 << 3,     // its own gate can play the notes (stepped/fired): THRESH offers GATE
 };
 
 // Everything about one engine type.
@@ -84,7 +84,7 @@ static const EngineDesc engineTable[] = {
         nullptr, 0,
     },
     {
-        "LFO", lfoParams, MidiNotes | MidiCcFirst,
+        "LFO", lfoParams, NoteGates,
         [] (EngineState &s, uint32_t seed) { lfoInit(s.lfo, seed); },
         [] (EngineState &s) { lfoReset(s.lfo); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { lfoTick(s.lfo, in, out); },
@@ -98,7 +98,7 @@ static const EngineDesc engineTable[] = {
         MODLAB_FIELDS(lfoTaps),
     },
     {
-        "TURING", turingParams, HasSteps | UsesClock | MidiNotes,
+        "TURING", turingParams, HasSteps | UsesClock | MidiNotes | NoteGates,
         [] (EngineState &s, uint32_t seed) { turingInit(s.turing, seed); },
         [] (EngineState &s) { turingReset(s.turing); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { turingTick(s.turing, in, out); },
@@ -164,8 +164,16 @@ inline const EngineDesc &engineDesc(EngineType type) {
 static constexpr float DefaultClockPeriod = 0.125f;
 
 // What a channel sends on MIDI OUT (set on its MIDI page, see MidiPage.h).
-// Note only for engines with MidiNotes; CC for any engine.
+// NOTE or CC for any engine (OFF sends nothing).
 enum class MidiMode : uint8_t { Off, Note, Cc, Last };
+
+// NOTE mode's THRESH (Channel::midiThreshold): tenths of a volt, -50..+50: a
+// note sounds while the CV is above it. MidiThresholdGate: the engine's own
+// gate plays the notes (engines with NoteGates: TURING's fired steps, the LFO's WIDTH).
+static constexpr int MidiThresholdGate = -51;
+static constexpr int MidiThresholdMin = -50;
+static constexpr int MidiThresholdMax = 50;
+static constexpr float MidiThresholdHysteresis = 0.05f;   // volts below THRESH to end a note
 
 struct Channel {
     // patch data: edited by the UI, saved later; independent of the engine's internals
@@ -180,6 +188,7 @@ struct Channel {
     uint8_t midiCc = 1;              // 0..119 (120..127 are channel mode messages)
     uint8_t midiVelocity = 100;      // 1..127, notes
     ModSlot midiVelocityMod;         // the velocity's source and amount (MidiPage.h noteVelocity)
+    int midiThreshold = 0;           // NOTE: THRESH, tenths of a volt, or MidiThresholdGate
 
     // engine-owned state (written by the engine task only)
     EngineState state;
@@ -190,6 +199,13 @@ struct Channel {
     bool gate = false;
     bool stepped = false;            // this tick: a step happened
     bool fired = false;              // this tick: that step fired the gate
+    // MIDI notes (NOTE mode), from THRESH or the engine's gate: this tick a note
+    // starts / ends; one sounding now at the pitch noteCv (volts)
+    bool noteStart = false;
+    bool noteEnd = false;
+    bool noteOn = false;
+    float noteCv = 0.f;
+    bool noteAbove = false;          // THRESH: the CV was above it last tick
     uint8_t stepEdits = 0;           // S taps so far (wraps): a tap is an edit to save, not a loop change
     int lastParams[NumParams] = {};  // the params the last tick ran with (after modulation)
     float taps[MaxTaps] = {};        // the engine's taps of the last tick
@@ -207,10 +223,10 @@ struct Channel {
         for (int i = 0; i < NumParams; ++i) params[i] = desc().params[i].def;
         // MIDI: the engine's natural mode (notes if it plays notes, unless it
         // prefers CC like the LFO), unless MIDI is off
-        if (midiMode != MidiMode::Off) {
-            bool notes = (desc().flags & MidiNotes) && !(desc().flags & MidiCcFirst);
-            midiMode = notes ? MidiMode::Note : MidiMode::Cc;
-        }
+        if (midiMode != MidiMode::Off) midiMode = (desc().flags & MidiNotes) ? MidiMode::Note : MidiMode::Cc;
+        // THRESH: the engine's own gate where it has one, else 0 V
+        midiThreshold = (desc().flags & NoteGates) ? MidiThresholdGate : 0;
+        noteStart = noteEnd = noteOn = noteAbove = false;
         std::memset(&state, 0, sizeof(state));
         desc().init(state, rng.next());
     }
@@ -250,6 +266,30 @@ struct Channel {
         gate = out.gate;
         stepped = out.stepped;
         fired = out.fired;
+        updateNotes();
+    }
+
+    // Note events for MIDI out. THRESH GATE: the engine's steps (a fired step
+    // starts a note, the next step ends it). A voltage: a note starts when the
+    // engine's CV (before GLIDE) rises above it, and again on each clocked step
+    // while above; it ends when the CV falls 0.05 V below.
+    void updateNotes() {
+        bool useGate = midiThreshold == MidiThresholdGate && (desc().flags & NoteGates);
+        if (useGate) {
+            noteStart = stepped && fired;
+            noteEnd = stepped && !fired;
+            noteAbove = false;
+        } else {
+            float threshold = clampi(midiThreshold, MidiThresholdMin, MidiThresholdMax) * 0.1f;
+            bool above = noteAbove ? rawCv > threshold - MidiThresholdHysteresis : rawCv > threshold;
+            bool step = stepped && (desc().flags & UsesClock);
+            noteStart = above && (!noteAbove || step);
+            noteEnd = !above && noteAbove;
+            noteAbove = above;
+        }
+        if (type == EngineType::Off) noteStart = noteEnd = false;
+        if (noteStart) { noteOn = true; noteCv = rawCv; }
+        else if (noteEnd) noteOn = false;
     }
 
     // GLIDE: an exponential slew on rises (glide < 0) or falls (glide > 0); the
