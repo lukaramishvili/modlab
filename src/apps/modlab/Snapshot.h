@@ -40,6 +40,9 @@ static constexpr int ScopeHistoryLen = 129;
 struct UiSnapshot {
     int channel = 0;            // selected channel, 0..7 (T1..T8)
     int param = 0;              // selected parameter, 0..9: page 1 F1..F5, page 2 (PAGE) F1..F5
+    // each channel's own selection, page x 5 + column (0..9); -1 = not known
+    // (then the selected channel takes param, the others page 1, F1)
+    int channelParams[NumChannels] = { -1, -1, -1, -1, -1, -1, -1, -1 };
     int heldStep = -1;          // step button held (shows the step view), -1 = none
     int heldTrack = -1;         // T button held (shows and edits that channel's GLIDE), -1 = none
     bool encoderHeld = false;   // encoder pressed: turning changes the engine type

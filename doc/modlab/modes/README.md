@@ -25,7 +25,7 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 |---|---|---|
 | T1–T8 | Q W E R T Y U I | select a channel |
 | F1–F5 | F1–F5 | select one of the 5 parameters shown at the bottom of the screen |
-| PAGE | Left Alt | the next page of parameters, for modes with more than 5 (303); the header shows P1/2 |
+| PAGE | Left Alt | parameter pages, for modes with more than 5 (303): once = page 1, twice quickly = page 2; each channel keeps its page ([303.md](303.md#parameters)) |
 | turn encoder | mouse wheel | change the selected parameter |
 | SHIFT + turn | Left Shift + wheel | change it in steps of 10 |
 | hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING → SLEW → RANDOM → 303 → 303 VEL (303 VEL only right after a 303 channel) |

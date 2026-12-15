@@ -35,7 +35,7 @@ where it lives in the code. The modes (engines) have their own pages in
 | Source picker | SHIFT + F1–F5 (SHIFT + F4 on the MIDI page: velocity, [midi-velocity-source.md](midi-velocity-source.md)) | encoder click on a choice, a SHIFT tap, SHIFT + S1, or an F button |
 | Destination picker | SHIFT + T3 (printed ROUTING) | encoder click, a SHIFT tap, SHIFT + S1, or SHIFT + T3 again |
 | Pattern page | hold PATT | release PATT |
-| Parameter page 2 (303) | PAGE | PAGE again |
+| Parameter page 2 (303) | PAGE twice quickly | PAGE once |
 
 The panel's printed second functions are used where they fit: PROJECT
 (SHIFT + T1) saves, ROUTING (SHIFT + T3) routes, MIDI OUTPUT (SHIFT + T4)
