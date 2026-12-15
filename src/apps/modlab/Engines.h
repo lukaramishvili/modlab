@@ -32,7 +32,8 @@ union EngineState {
 enum EngineFlags : uint8_t {
     HasSteps = 1 << 0,      // uses stepLevel; the UI shows step LEDs and the step view
     UsesClock = 1 << 1,     // advances on clock pulses
-    MidiNotes = 1 << 2,     // MIDI out plays its fired steps as notes; other engines send a CC
+    MidiNotes = 1 << 2,     // MIDI out can play its fired steps as notes; other engines only send a CC
+    MidiCcFirst = 1 << 3,   // with MidiNotes: NOTE can be chosen, but the natural MIDI mode is CC
 };
 
 // Everything about one engine type.
@@ -83,7 +84,7 @@ static const EngineDesc engineTable[] = {
         nullptr, 0,
     },
     {
-        "LFO", lfoParams, 0,
+        "LFO", lfoParams, MidiNotes | MidiCcFirst,
         [] (EngineState &s, uint32_t seed) { lfoInit(s.lfo, seed); },
         [] (EngineState &s) { lfoReset(s.lfo); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { lfoTick(s.lfo, in, out); },
@@ -204,8 +205,12 @@ struct Channel {
     void setType(EngineType t, Rng &rng) {
         type = t;
         for (int i = 0; i < NumParams; ++i) params[i] = desc().params[i].def;
-        // MIDI: the engine's natural mode (notes if it plays notes), unless MIDI is off
-        if (midiMode != MidiMode::Off) midiMode = (desc().flags & MidiNotes) ? MidiMode::Note : MidiMode::Cc;
+        // MIDI: the engine's natural mode (notes if it plays notes, unless it
+        // prefers CC like the LFO), unless MIDI is off
+        if (midiMode != MidiMode::Off) {
+            bool notes = (desc().flags & MidiNotes) && !(desc().flags & MidiCcFirst);
+            midiMode = notes ? MidiMode::Note : MidiMode::Cc;
+        }
         std::memset(&state, 0, sizeof(state));
         desc().init(state, rng.next());
     }

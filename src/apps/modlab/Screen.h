@@ -485,7 +485,7 @@ private:
         else if (engineOff) info("CHANNEL IS OFF");
         else if (field == MfMode) {
             if (ch.midiMode == MidiMode::Off) info("SENDS NOTHING");
-            else if (notes) info("A NOTE PER FIRED STEP");
+            else if (notes) info("A NOTE PER GATE");
             else info("CV -5..+5V = 0..127");
         } else if (field == MfChannel) info("MIDI CHANNEL %d", ch.midiChannel + 1);
         else if (field == MfCc) info("CC %d %s", ch.midiCc, ccName);

@@ -4,7 +4,7 @@
 // OUT. Pure logic, like Engines.h: the settings as F1..F4 fields, their
 // editing and formatting, note names and the standard MIDI CC names.
 //
-//   F1 MODE   OFF / NOTE / CC   (NOTE only for engines with MidiNotes)
+//   F1 MODE   OFF / NOTE / CC   (NOTE only for engines with MidiNotes: TURING, LFO)
 //   F2 CHAN   MIDI channel 1..16
 //   F3 CC     controller 0..119, shown with its standard name (CC mode)
 //   F4 VEL    note velocity 1..127 (NOTE mode). SHIFT + F4 chooses a source

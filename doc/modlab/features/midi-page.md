@@ -24,7 +24,7 @@ SHIFT + T4 only opens the page; pressing it again keeps it open.
 
 | F | Setting | Values | Default |
 |---|---|---|---|
-| F1 | MODE | OFF, NOTE (modes that play notes: TURING), CC (any mode) | the mode's natural one |
+| F1 | MODE | OFF, NOTE (modes that play notes: TURING, LFO), CC (any mode) | the mode's natural one |
 | F2 | CHAN | MIDI channel 1–16 | CH*n* → MIDI channel *n* |
 | F3 | CC | controller 0–119, shown with its standard name, e.g. "74 CUTOFF (BRIGHTNESS)" | 1 (MOD WHEEL) |
 | F4 | VEL | note velocity 1–127, or from a source | 100 |
@@ -36,14 +36,17 @@ says what the selected setting means.
 
 ## Behaviour
 
-- **NOTE:** a step that fires its gate sends a note-on; the note lasts until
+- **NOTE, TURING:** a step that fires its gate sends a note-on; the note lasts until
   the next step starts. Pitch is the channel's CV at 1 V/oct, 0 V = C4
   (note 60). Several steps within 1 ms play as one note.
+- **NOTE, LFO:** a note per gate: on when the gate rises (each cycle's
+  start), off when it falls, so WIDTH is the note length. Pitch as above, from
+  the CV at the rise ([../modes/lfo.md](../modes/lfo.md#midi-out)).
 - **CC:** the CV, −5…+5 V → 0…127, sent when it changes, at most every
   20 ms per channel (channels staggered by 2 ms).
 - **Mode changes:** changing a channel's engine picks its natural MIDI mode
-  (NOTE if it plays notes, else CC), unless MIDI is OFF for that channel,
-  which stays OFF.
+  (NOTE for TURING, CC for the others, the LFO included), unless MIDI is OFF
+  for that channel, which stays OFF.
 - **Held notes end** when the channel's mode, MIDI channel or settings
   change, on RST IN, on SHIFT + PLAY, and when PLAY pauses. At start-up
   ModLab sends All Notes Off on all 16 MIDI channels.

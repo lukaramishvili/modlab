@@ -251,7 +251,17 @@ int main() {
         assert(fires > 0 && fires < steps);
         Channel l;
         l.setType(EngineType::Lfo, rng);
-        for (int ms = 0; ms < 1000; ++ms) { l.tick(0.001f, 1, &rng); assert(!l.stepped && !l.fired); }
+        // the LFO steps on its gate's edges only: fired on the rise, not on the fall
+        int lfoRises = 0;
+        bool lfoGate = false;
+        for (int ms = 0; ms < 1000; ++ms) {
+            l.tick(0.001f, 1, &rng);
+            assert(l.stepped == (l.gate != lfoGate));
+            assert(l.fired == (l.gate && !lfoGate));
+            lfoRises += l.fired;
+            lfoGate = l.gate;
+        }
+        assert(lfoRises >= 1);
         printf("Turing step events: %d steps, %d fired\n", steps, fires);
 
         // fractional rates: steps between clocks (period known), or several in

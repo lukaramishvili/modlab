@@ -282,17 +282,24 @@ int main() {
         assert(ch.midiMode == MidiMode::Cc);                // stops at the end
         editMidiField(ch, MfMode, -2);
         assert(ch.midiMode == MidiMode::Off);
-        ch.setType(EngineType::Lfo, rng);
+        ch.setType(EngineType::Slew, rng);
         assert(ch.midiMode == MidiMode::Off);               // OFF survives an engine change
         editMidiField(ch, MfMode, 1);
-        assert(ch.midiMode == MidiMode::Cc);                // the LFO has no NOTE
+        assert(ch.midiMode == MidiMode::Cc);                // SLEW has no NOTE
         editMidiField(ch, MfMode, -1);
         assert(ch.midiMode == MidiMode::Off);
         editMidiField(ch, MfMode, 1);
         ch.setType(EngineType::Turing, rng);
         assert(ch.midiMode == MidiMode::Note);
-        ch.setType(EngineType::Lfo, rng);
+        ch.setType(EngineType::Slew, rng);
         assert(ch.midiMode == MidiMode::Cc);                // NOTE never stays on an engine without notes
+        ch.setType(EngineType::Lfo, rng);
+        assert(ch.midiMode == MidiMode::Cc);                // the LFO can play notes but starts on CC
+        editMidiField(ch, MfMode, -1);
+        assert(ch.midiMode == MidiMode::Note);              // OFF, NOTE, CC
+        assert(midiFieldActive(ch, MfVelocity));            // so its velocity (and source) can be set
+        editMidiField(ch, MfMode, 1);
+        assert(ch.midiMode == MidiMode::Cc);
 
         editMidiField(ch, MfChannel, 100);  assert(ch.midiChannel == 15);
         editMidiField(ch, MfChannel, -100); assert(ch.midiChannel == 0);
@@ -459,6 +466,63 @@ int main() {
         formatMidiField(chs[0], MfVelocity, buf, sizeof(buf));
         assert(std::strcmp(buf, "90") == 0);
         printf("Velocity source: CV IN / gate / amount mapped to 1..127, sent on the note-on\n");
+    }
+
+    // LFO in NOTE mode: a note per gate, the pitch of the CV at the rise, off at the fall
+    {
+        Rng r;
+        Channel chs[NumChannels];
+        chs[0].setType(EngineType::Lfo, r);
+        chs[0].midiMode = MidiMode::Note;
+        chs[0].params[LfoShape] = ShapeSampleHold;            // a new random pitch every cycle
+        chs[0].params[LfoRate] = 100;                          // ~4 Hz
+        chs[0].params[LfoWidth] = 25;                          // the note lasts a quarter cycle
+        chs[1].setType(EngineType::Turing, r);
+        chs[1].midiMode = MidiMode::Off;
+        chs[0].midiVelocityMod.source = channelSource(1, SrcCv);   // velocity from CH2's CV
+        chs[0].midiVelocityMod.amount = 100;
+        MidiOut out;
+        MidiMsg m[64];
+        int ons = 0, offs = 0, held = -1, pitches[64] = {}, distinct = 0;
+        int onMs = 0, lengthMs = 0;
+        bool velocityOk = true;
+        for (int ms = 0; ms < 3000; ++ms) {
+            for (int c = 0; c < NumChannels; ++c) chs[c].tick(0.001f, ms % 125 == 0 ? 1 : 0, &r);
+            ModSources now;
+            float cvIn[NumCvInputs] = {};
+            collectSources(chs, cvIn, now);
+            MidiSource src[NumChannels];
+            for (int c = 0; c < NumChannels; ++c) src[c] = midiSourceOf(chs[c], &now);
+            int expectedNote = voltsToNote(chs[0].rawCv);
+            int expectedVel = noteVelocity(chs[0], &now);
+            out.update(src, NumChannels, uint32_t(ms));
+            int n = out.take(m, 64);
+            for (int k = 0; k < n; ++k) {
+                if (m[k].data[0] == 0x90 && m[k].data[2] > 0) {
+                    assert(held < 0);                          // never two at once
+                    assert(m[k].data[1] == expectedNote);
+                    if (m[k].data[2] != expectedVel) velocityOk = false;
+                    held = m[k].data[1];
+                    onMs = ms;
+                    bool seen = false;
+                    for (int i = 0; i < distinct; ++i) seen |= pitches[i] == held;
+                    if (!seen && distinct < 64) pitches[distinct++] = held;
+                    ++ons;
+                } else if ((m[k].data[0] == 0x80 || (m[k].data[0] == 0x90 && m[k].data[2] == 0)) && m[k].data[1] == held) {
+                    held = -1;
+                    lengthMs = ms - onMs;
+                    ++offs;
+                }
+            }
+        }
+        float period = 1.f / lfoRateHz(100);
+        assert(ons >= int(3.f / period) - 1 && ons <= int(3.f / period) + 1);
+        assert(offs >= ons - 1);
+        assert(std::fabs(lengthMs - period * 250.f) < 3.f);   // WIDTH 25 %: a quarter of the cycle
+        assert(distinct > 3);                                  // S&H: the pitch changes
+        assert(velocityOk);
+        printf("LFO notes: %d notes over 3 s, %d pitches, %d ms long (WIDTH 25%%), velocity from CH2\n",
+               ons, distinct, lengthMs);
     }
 
     printf("all MIDI tests passed\n");

@@ -73,7 +73,7 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
   port named "ModLab"; the browser simulator: Web MIDI, with **Enable MIDI**
   and a port list above the screen, in Chrome, Edge and Firefox). Each channel has a
   **MIDI page**, see below. By default channel *n* sends on MIDI channel *n*:
-  TURING plays notes, the LFO sends CC 1. At start-up ModLab sends All Notes
+  TURING plays notes, the LFO sends CC 1 (it can play notes too: NOTE on its MIDI page). At start-up ModLab sends All Notes
   Off on all 16 MIDI channels; changing a channel's mode, MIDI channel or
   MIDI settings, or RST IN, ends its held note.
 
@@ -140,7 +140,7 @@ what the selected setting means.
 
 | F | Setting | Values |
 |---|---|---|
-| F1 | MODE | OFF, NOTE (modes that play notes: TURING; later a 303), CC (any mode) |
+| F1 | MODE | OFF, NOTE (modes that play notes: TURING, LFO; later a 303), CC (any mode) |
 | F2 | CHAN | MIDI channel 1–16 |
 | F3 | CC | controller 0–119, shown with its standard MIDI name ("CC 74 CUTOFF (BRIGHTNESS)"); 120–127 are channel mode messages and can't be chosen |
 | F4 | VEL | note velocity 1–127, or from a source (below) |
