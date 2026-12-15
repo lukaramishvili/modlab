@@ -305,6 +305,9 @@ private:
             case Command::ToggleStep:
                 ch.toggleStep(cmd.value);
                 break;
+            case Command::TapStep:
+                ch.tapStep(cmd.value);
+                break;
             default:
                 applyPatternCommand(cmd, ch);
                 break;
@@ -462,6 +465,7 @@ public:
         _held[KeyShift] = ui.shiftHeld;
         _held[KeyTempo] = ui.tempoHeld;
         _stripField = clampi(ui.stripField, 0, StripFieldCount - 1);
+        _stepField = clampi(ui.stepField, 0, StepFieldCount - 1);
         _s.running.store(!ui.paused, std::memory_order_relaxed);
         if (_heldStep >= 0) _held[stepToKey(_heldStep)] = true;
         if (ui.heldTrack >= 0 && ui.heldTrack < NumChannels) _held[KeyTrack0 + ui.heldTrack] = true;
@@ -493,13 +497,14 @@ private:
         if (_patternPage) { patternPageButton(key, down); return; }
         if (!down) {
             if (key < 16 && keyToStep(key) == _heldStep) {
-                // a tap (no turn, no F while held): the step on / off
+                // a tap (no turn, no F while held): the step's gate on / off, an
+                // edit on top of the machine; SHIFT + tap: written into the machine
                 const auto &ch = _s.channels[_selected];
                 if (!_stepTurned && (ch.desc().flags & UsesPatterns)) {
                     editStep(AcidEditTap, 0);
                 } else if (!_stepTurned && (ch.desc().flags & HasSteps) && _heldStep < ch.stepCount()) {
                     Command cmd;
-                    cmd.kind = Command::ToggleStep;
+                    cmd.kind = _held[KeyShift] ? Command::ToggleStep : Command::TapStep;
                     cmd.channel = uint8_t(_selected);
                     cmd.value = int16_t(_heldStep);
                     _s.commands.push(cmd);
@@ -528,6 +533,15 @@ private:
             static const int ops[4] = { AcidEditTime, AcidEditAccent, AcidEditSlide, AcidEditOct };
             editStep(ops[key - KeyF0], 0);
             _stepTurned = true;
+            return;
+        }
+        if (_heldStep >= 0 && (sel.desc().flags & HasSteps) && key >= KeyF0 && key < KeyF0 + NumParams && !_midiPage) {
+            // a held step (TURING): then the encoder edits its level (F2) or its
+            // note (F4, over SCALE); F5 clears its edits (back to the machine)
+            if (key == KeyF0 + 1) _stepField = StepFieldLevel;
+            else if (key == KeyF0 + 3) _stepField = StepFieldNote;
+            else if (key == KeyF0 + 4) _s.channels[_selected].clearStepEdits(_heldStep);
+            _stepTurned = true;          // not a tap on release
             return;
         }
         if (key == KeyPage && !_held[KeyShift]) {
@@ -579,6 +593,7 @@ private:
         } else if (key < 16 && !_midiPage && _picker == PickNone) {
             _heldStep = keyToStep(key);
             _stepTurned = false;
+            _stepField = StepFieldNone;
         }
     }
 
@@ -846,9 +861,14 @@ private:
         } else if (_heldStep >= 0 && (ch.desc().flags & UsesPatterns)) {
             _stepTurned = true;          // hold + turn: the note's pitch (SHIFT: octaves)
             editStep(AcidEditPitch, delta * (_held[KeyShift] ? 12 : 1));
-        } else if (_heldStep >= 0) {
-            _stepTurned = true;          // hold + turn: the level, no toggle on release
+        } else if (_heldStep >= 0 && _stepField == StepFieldLevel) {
+            _stepTurned = true;          // hold + F2 + turn: the level, no toggle on release
             ch.stepLevel[_heldStep] = uint8_t(clampi(ch.stepLevel[_heldStep] + delta * 5, 0, 100));
+        } else if (_heldStep >= 0 && _stepField == StepFieldNote) {
+            _stepTurned = true;          // hold + F4 + turn: the step's own note
+            ch.editStepNote(_heldStep, delta);
+        } else if (_heldStep >= 0) {
+            _stepTurned = true;          // hold + turn alone: nothing yet (kept for more options)
         } else {
             ch.editParam(_param, delta * (_held[KeyShift] ? 10 : 1));
         }
@@ -867,6 +887,7 @@ private:
         ui.channel = _selected;
         ui.param = _param;
         ui.heldStep = _heldStep;
+        ui.stepField = _stepField;
         ui.heldTrack = heldTrack();
         ui.encoderHeld = _encoderHeld;
         ui.shiftHeld = _held[KeyShift];
@@ -908,9 +929,10 @@ private:
     int _selected = 0;
     int _param = 0;
     int _heldStep = -1;
+    int _stepField = StepFieldNone;  // what hold S + turn edits (F2 level, F4 note)
     bool _stepTurned = false;        // the encoder turned while the S button was held
-    bool _encoderForTempo = false;
-    int _stripField = StripGlide;    // the channel strip's selected setting (hold T + F1..F3)   // the encoder was pushed while TEMPO was held (until it's released)
+    bool _encoderForTempo = false;   // the encoder was pushed while TEMPO was held (until it's released)
+    int _stripField = StripGlide;    // the channel strip's selected setting (hold T + F1..F3)
     bool _encoderHeld = false;
     bool _midiPage = false;          // SHIFT + T4
     int _midiField = 0;

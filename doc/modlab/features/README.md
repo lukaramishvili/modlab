@@ -13,7 +13,7 @@ where it lives in the code. The modes (engines) have their own pages in
 | Saving to the SD card | automatic, SHIFT + T1 now | implemented | [sd-card-storage.md](sd-card-storage.md) |
 | Play / pause | PLAY, SHIFT + PLAY | implemented | [play-pause.md](play-pause.md) |
 | Tempo (internal clock) | hold TEMPO + turn (pushed: 0.1 BPM) | implemented | [tempo.md](tempo.md) |
-| Steps on / off | tap S1–S16 | implemented (TURING) | [steps-on-off.md](steps-on-off.md) |
+| Step edits: gates on / off, notes | tap S1–S16, hold S + F4 + turn | implemented (TURING) | [steps-on-off.md](steps-on-off.md) |
 | Patterns (303) | hold PATT: S1–S16, F1–F5, encoder | implemented | [../modes/303.md](../modes/303.md#patterns) |
 | Parameter pages | PAGE | implemented (303) | [../modes/303.md](../modes/303.md#parameters) |
 | 303 sequencer: research and design | | implemented | [303-plan.md](303-plan.md) |

@@ -75,7 +75,8 @@ mode), or the render fails. That way a new mode can't ship without one.
 | `lfo-default` | the power-on LFO, cable in CV1 | [lfo.md](../modes/lfo.md) |
 | `lfo-sample-hold` | S&H shape, cables in CV1 and GATE1 | [lfo.md](../modes/lfo.md) |
 | `turing-default` | the power-on Turing machine, cables in CV2 and GATE2 | [turing.md](../modes/turing.md) |
-| `turing-step-levels` | hold S5 + turn: the step view | [turing.md](../modes/turing.md) |
+| `turing-step-levels` | hold S5 + F2 + turn: the step view, levels | [turing.md](../modes/turing.md) |
+| `turing-step-edits` | hold S5 + F4: a step's own note, a tapped gate | [steps-on-off.md](../features/steps-on-off.md) |
 | `glide-rise` | hold T2 + turn CCW: GLIDE RISE 60 % | [modes/README.md](../modes/README.md) |
 | `channel-strip` | hold T4 + F3: LEVEL 60 % on RANDOM, POLAR UNI | [channel-strip.md](../features/channel-strip.md) |
 | `slew-portamento` | SLEW following CH2's Turing melody (TRACK, EXP) | [slew.md](../modes/slew.md) |

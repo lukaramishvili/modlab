@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "caption": "Holding S5 shows the step levels of the loop (here LENGTH 8)",
+  "caption": "Hold S5 + F2: the step levels of the loop (here LENGTH 8)",
   "run": 3,
-  "panel": {"turn": "cw", "patch": ["CV2", "GATE2"]},
-  "ui": { "channel": 1, "heldStep": 4 },
+  "panel": {"press": ["F2"], "turn": "cw", "patch": ["CV2", "GATE2"]},
+  "ui": { "channel": 1, "heldStep": 4, "stepField": 1 },
   "channels": [
     { "type": "LFO" },
     { "type": "TURING", "steps": [100, 40, 75, 20, 60, 100, 0, 85, 100, 100, 100, 100, 100, 100, 100, 100] }

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "caption": "Hold S5 + F4: step 5 plays its own note, A#3; S3 and S5 are turned on by taps. Only those steps change",
+  "run": 3,
+  "panel": { "press": ["F4"], "turn": "cw", "patch": ["CV2", "GATE2"] },
+  "ui": { "channel": 1, "heldStep": 4, "stepField": 2 },
+  "channels": [
+    { "type": "LFO" },
+    { "type": "TURING", "params": [0, 8, 20, 5, 5],
+      "stepGate": ["", "", "ON", "", "ON", "", "", "", "", "", "", "", "", "", "", ""],
+      "stepNote": ["", "", "", "", "A#3", "", "", "", "", "", "", "", "", "", "", ""] }
+  ]
+}

@@ -17,8 +17,11 @@ simulator. It has **not been run on real hardware yet**.
 | F1..F5 | F1..F5 | select one of the 5 parameters at the bottom of the screen |
 | Turn encoder | mouse wheel | edit the selected parameter (hold SHIFT for x10) |
 | Hold encoder + turn | hold Space + wheel | change engine type: OFF / LFO / TURING / SLEW / RANDOM |
-| Tap S1..S16 | A..K / Z..M,COMMA | step on / off (Turing; LEDs green = on, red = playing). FLIP may change it back later |
-| Hold S1..S8 / S9..S16 + turn | hold A..K / Z..M,COMMA + wheel | per-step level, 0-100 % (Turing) |
+| Tap S1..S16 | A..K / Z..M,COMMA | Turing: that step's gate on / off, as an edit on top of the machine: only that step changes (LEDs green = on, red = playing); tap again to undo |
+| SHIFT + tap S2..S16 | Left Shift + the key | Turing: write the gate into the machine's register (the next 7 notes move too; FLIP may change it back) |
+| Hold S + F4 + turn | hold the key + F4 + wheel | Turing: the step's own note (first detent: the previous step's note, then a scale note per detent) |
+| Hold S + F2 + turn | hold the key + F2 + wheel | Turing: per-step level, 0-100 % |
+| Hold S + F5 | hold the key + F5 | Turing: clear the step's edits (gate and note) |
 | SHIFT + T1 | Left Shift + Q | save to the SD card now (it also saves by itself 5 s after an edit; loads at power-on) |
 | PLAY | 1 | pause / continue every channel (CVs hold, gates low, MIDI notes end); PLAY LED green = running, red = paused |
 | SHIFT + PLAY | Left Shift + 1 | restart: every channel back to its start (like RST IN) |

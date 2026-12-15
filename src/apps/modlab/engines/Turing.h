@@ -95,12 +95,19 @@ inline void turingStep(TuringState &s, const TickIn &in, TickOut &out) {
     float value = (s.reg & 0xff) / 255.f;                  // 0..1
     value *= in.stepLevel[s.step] * 0.01f;                 // per-step attenuation
     float volts = value * p[TmRange] * 0.1f;               // 0..range V
-    s.cv = clampf(quantize(volts, p[TmScale]), -5.f, 5.f);
+    float note = quantize(volts, p[TmScale]);
+    // the user's edits on top (S1..S16): only this step changes, the register
+    // (and so every other step) stays as the machine made it
+    if (in.stepNote && in.stepNote[s.step] != StepNoteNone) note = in.stepNote[s.step] / 12.f;
+    s.cv = clampf(note, -5.f, 5.f);
+    bool gate = s.reg & 1;
+    if (in.stepGate && in.stepGate[s.step] == StepGateOn) gate = true;
+    if (in.stepGate && in.stepGate[s.step] == StepGateOff) gate = false;
 
     // several steps can land in one tick (fast rates, or sub-clocks caught up
     // on a pulse): fired then means any of them fired, like the gate
     out.stepped = true;
-    if (s.reg & 1) {
+    if (gate) {
         out.fired = true;
         s.gateTimer = TuringGateMs;
     }
@@ -156,13 +163,31 @@ inline int turingStepBit(const TuringState &s, const int *p, int t) {
     return ((s.step - t) % len + len) % len;
 }
 
+// The note the machine plays at step t on the coming loop (as the LEDs
+// predict its gate): the 8 bits of steps t, t-1, .. t-7 as they stand.
+inline float turingStepNote(const TuringState &s, const int *p, const uint8_t *stepLevel, int t) {
+    int len = clampi(p[TmLength], 2, MaxSteps);
+    if (t < 0 || t >= len) return 0.f;
+    int raw = 0;
+    for (int i = 0; i < 8; ++i) {
+        int j = ((t - i) % len + len) % len;                // the step i steps before t, round the loop
+        raw |= ((s.reg >> turingStepBit(s, p, j)) & 1) << i;
+    }
+    float value = raw / 255.f;                             // (as turingStep, to the last bit)
+    value *= stepLevel[t] * 0.01f;
+    float volts = value * p[TmRange] * 0.1f;
+    return clampf(quantize(volts, p[TmScale]), -5.f, 5.f);
+}
+
 inline bool turingStepOn(const TuringState &s, const int *p, int t) {
     int bit = turingStepBit(s, p, t);
     return bit >= 0 && ((s.reg >> bit) & 1);
 }
 
-// Turns step t on or off. The bit is also part of the next steps' CV (the low
-// 8 bits), as in any Turing machine: the pitches change along with the gate.
+// Writes step t's gate into the machine (SHIFT + tap): flips its register bit.
+// The bit is also part of the next 7 steps' CV (the low 8 bits), as in any
+// Turing machine: their pitches change along with the gate. (A plain tap is a
+// step edit instead, Channel::tapStep, which changes only that step.)
 inline void turingToggleStep(TuringState &s, const int *p, int t) {
     int bit = turingStepBit(s, p, t);
     if (bit >= 0) s.reg = uint16_t(s.reg ^ (1u << bit));

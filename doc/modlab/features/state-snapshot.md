@@ -92,6 +92,7 @@ suspending it first).
 | `ui.midiPage`, `ui.midiField` | the MIDI page is open (SHIFT + T4), and its selected setting 0–4 (F1–F5) |
 | `ui.heldTrack` | a held T button 0–7 shows that channel's strip (GLIDE, POLAR, LEVEL) in the parameter row; `-1` = none |
 | `ui.stripField` | the strip's chosen setting: 0 GLIDE, 1 POLAR, 2 LEVEL (hold T + F1–F3) |
+| `ui.stepField` | what a held step's encoder edits: 0 nothing, 1 LEVEL (F2), 2 NOTE (F4) |
 | `ui.encoderHeld`, `ui.shiftHeld` | encoder pressed (turning changes the type), SHIFT pressed (×10). Nothing on screen depends on them today; the module image draws them pressed |
 | `channels` | up to 8, CH1 first |
 | `channels[].type` | engine name as in `engineTable`: `"OFF"`, `"LFO"`, `"TURING"`. **Required** |
@@ -99,6 +100,7 @@ suspending it first).
 | `channels[].pattern`, `.queuedPattern`, `.editPattern` | 303 patterns: the slot playing (0–15), the one queued to follow (−1 none), the one the S buttons edit; written when any pattern is used |
 | `channels[].patterns` | the non-empty slots: `{ "slot": 0, "time": "NNTR…", "pitch": "C C+> D#/ A- …" }`. `time`: N note, T tie, R rest per step. `pitch`: one token per pitch-list entry: C…B or C' (high C), + UP or - DOWN, > accent, / slide. Listed = exactly these; left out, a 303 starts with a seeded random fill |
 | `channels[].steps` | 16 step levels, 0–100 % |
+| `channels[].stepGate`, `.stepNote` | the step edits (TURING): 16 gates, `""` the machine's, `"ON"` / `"OFF"` forced; 16 notes, `""` the machine's or a name like `"C4"`, `"F#3"` (0 V = C4) |
 | `channels[].glide` | GLIDE, −100 … +100 %: < 0 slows rises, > 0 slows falls |
 | `channels[].polar`, `.level` | the channel strip: POLAR `"BI"`/`"UNI"`, LEVEL −100 … +100 % (defaults `"BI"`, 100) |
 | `channels[].midi` | the MIDI page: `mode` `"OFF"`/`"NOTE"`/`"CC"`, `channel` 1–16, `cc` 0–119, `velocity` 1–127, `velocityMod` `["source tag", amount]` like a parameter's mod (`["", 0]` = none), `threshold` `"GATE"` (TURING, LFO, RANDOM) or volts −5…5. Left out: the engine's natural mode, MIDI channel = the channel's number, CC 1, velocity 100 |

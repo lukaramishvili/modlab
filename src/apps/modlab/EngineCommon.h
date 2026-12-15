@@ -89,6 +89,11 @@ struct TickIn {
     float clockPeriod;          // seconds between clocks as measured; 0 = unknown
     const int *params;          // MaxParams effective values (base + modulation, clamped)
     const uint8_t *stepLevel;   // MaxSteps levels, 0..100 %
+    // the user's step edits, on top of the machine (S1..S16): a gate forced on /
+    // off (StepGate), a note of your own (semitones from 0 V, StepNoteNone =
+    // the machine's); nullptr = none
+    const uint8_t *stepGate;
+    const int8_t *stepNote;
     const float *sources;       // NumSources volts (see above); nullptr = all 0 V
     Rng *rng;                   // nullptr = forecast: random events don't happen
     const StepPattern *pattern; // the channel's playing pattern (engines with UsesPatterns)
@@ -143,6 +148,14 @@ inline const char *scaleName(int scale) {
     return names[clampi(scale, 0, ScaleLast - 1)];
 }
 
+// A step's gate as the user set it: the machine's, or forced on / off.
+enum StepGate : uint8_t { StepGateMachine, StepGateOn, StepGateOff, StepGateLast };
+// A step's note as the user set it: semitones from 0 V (C4), -60..+60 (+-5 V),
+// or StepNoteNone: the machine's note.
+static constexpr int StepNoteNone = -128;
+static constexpr int MinStepNote = -60;
+static constexpr int MaxStepNote = 60;
+
 // Quantize volts to the nearest note in a scale.
 inline float quantize(float volts, int scale) {
     static const uint16_t masks[] = {
@@ -162,6 +175,22 @@ inline float quantize(float volts, int scale) {
             int s = semis + sgn * d;
             int pc = ((s % 12) + 12) % 12;
             if (mask & (1 << pc)) return s / 12.f;
+        }
+    }
+    return semis / 12.f;
+}
+
+// Moves a note (volts, on the scale already) by `degrees` notes of the scale;
+// SCALE OFF moves by semitones.
+inline float scaleShift(float volts, int scale, int degrees) {
+    if (degrees == 0) return volts;
+    int semis = int(std::floor(volts * 12.f + 0.5f));
+    if (scale <= ScaleChromatic) return volts + degrees / 12.f;
+    int dir = degrees > 0 ? 1 : -1;
+    for (int n = degrees * dir; n > 0; --n) {
+        // the next semitone of the scale in that direction (at most 12 away)
+        for (int d = 1; d <= 12; ++d) {
+            if (quantize((semis + dir * d) / 12.f, scale) * 12.f == float(semis + dir * d)) { semis += dir * d; break; }
         }
     }
     return semis / 12.f;

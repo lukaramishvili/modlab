@@ -29,9 +29,13 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 | turn encoder | mouse wheel | change the selected parameter |
 | SHIFT + turn | Left Shift + wheel | change it in steps of 10 |
 | hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING → SLEW → RANDOM → 303 → 303 VEL (303 VEL only right after a 303 channel) |
-| tap S1–S16 | A–K / Z–M, comma | TURING: step on / off (green LED = on; [steps-on-off.md](../features/steps-on-off.md)); 303: note ↔ rest |
-| hold S1–S16 + turn | hold A–K / Z–M, comma + wheel | TURING: per-step level; 303: the note's pitch |
-| hold S1–S16 + F1–F4 | hold A–K … + F1–F4 | 303: NOTE/TIE/REST, accent, slide, octave ([303.md](303.md#editing-steps)) |
+| tap S1–S16 | A–K / Z–M, comma | TURING: that step's gate on / off, only that step changes (green LED = on; [steps-on-off.md](../features/steps-on-off.md)); 303: note ↔ rest |
+| SHIFT + tap S2–S16 | Left Shift + the key | TURING: write the gate into the machine (the next 7 notes move too) |
+| hold S1–S16 + F4 + turn | hold the key + F4 + wheel | TURING: the step's own note (first detent: the previous step's note) |
+| hold S1–S16 + F2 + turn | hold the key + F2 + wheel | TURING: the step's level |
+| hold S1–S16 + F5 | hold the key + F5 | TURING: clear the step's edits |
+| hold S1–S16 + turn | hold the key + wheel | 303: the note's pitch |
+| hold S1–S16 + F1–F4 | hold A–K … + F1–F4 | 303: NOTE/TIE/REST, accent, slide, octave ([303.md](303.md#editing-steps)); TURING: see above |
 | hold PATT | hold 3 | the pattern page: S1–S16 switch patterns, F1–F5 LATCH, NOW, COPY, PASTE, CANCEL, encoder press = random fill ([303.md](303.md#the-pattern-page-hold-patt)) |
 | hold T1–T8 | hold Q–I | the parameter row shows that channel's strip: GLIDE, POLAR, LEVEL ([channel-strip.md](../features/channel-strip.md)) |
 | hold T1–T8 + F1–F3 | hold Q–I + F1–F3 | choose GLIDE, POLAR or LEVEL |

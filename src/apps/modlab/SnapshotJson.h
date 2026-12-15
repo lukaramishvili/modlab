@@ -270,11 +270,11 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
     w.put(" },\n");
     const UiSnapshot &ui = snap.ui;
     w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"heldTrack\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s, \"midiPage\": %s, \"midiField\": %d, "
-          "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d, \"paused\": %s, \"tempoHeld\": %s, \"stripField\": %d, "
+          "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d, \"paused\": %s, \"tempoHeld\": %s, \"stripField\": %d, \"stepField\": %d, "
           "\"patternPage\": %s, \"latchHeld\": %s },\n",
           ui.channel, ui.param, ui.heldStep, ui.heldTrack, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false",
           ui.midiPage ? "true" : "false", ui.midiField, ui.picker, ui.pickerChannel, ui.pickerHover, ui.heldParam, ui.paused ? "true" : "false",
-          ui.tempoHeld ? "true" : "false", ui.stripField, ui.patternPage ? "true" : "false", ui.latchHeld ? "true" : "false");
+          ui.tempoHeld ? "true" : "false", ui.stripField, ui.stepField, ui.patternPage ? "true" : "false", ui.latchHeld ? "true" : "false");
     w.put("  \"channels\": [\n");
     for (int i = 0; i < NumChannels; ++i) {
         const Channel &ch = snap.channels[i];
@@ -283,6 +283,15 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
         for (int k = 0; k < desc.paramCount; ++k) w.put(k ? ", %d" : "%d", ch.params[k]);
         w.put("],\n      \"steps\": [");
         for (int k = 0; k < MaxSteps; ++k) w.put(k ? ", %d" : "%d", ch.stepLevel[k]);
+        w.put("],\n      \"stepGate\": [");
+        static const char *const gateNames[StepGateLast] = { "\"\"", "\"ON\"", "\"OFF\"" };
+        for (int k = 0; k < MaxSteps; ++k) w.put(k ? ", %s" : "%s", gateNames[ch.stepGate[k] % StepGateLast]);
+        w.put("],\n      \"stepNote\": [");
+        for (int k = 0; k < MaxSteps; ++k) {
+            char name[8] = "";
+            if (ch.stepNote[k] != StepNoteNone) midiNoteName(60 + ch.stepNote[k], name, sizeof(name));
+            w.put(k ? ", \"%s\"" : "\"%s\"", name);
+        }
         w.put("],\n      \"glide\": %d,\n", ch.glide);
         w.put("      \"polar\": \"%s\",\n      \"level\": %d,\n", ch.polar == PolarUni ? "UNI" : "BI", ch.level);
         {
@@ -339,6 +348,22 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
 }
 
 namespace snapshotjson {
+
+// A note name ("C4", "F#3", "Bb2", "C-1") as semitones from C4 (0 V).
+inline bool parseNoteName(const char *name, int &semis) {
+    static const int letters[7] = { 9, 11, 0, 2, 4, 5, 7 };   // A B C D E F G
+    char l = name[0];
+    if (l >= 'a' && l <= 'g') l = char(l - 32);
+    if (l < 'A' || l > 'G') return false;
+    int pc = letters[l - 'A'];
+    const char *p = name + 1;
+    if (*p == '#') { ++pc; ++p; } else if (*p == 'b') { --pc; ++p; }
+    char *end = nullptr;
+    long octave = std::strtol(p, &end, 10);
+    if (end == p || *end != 0 || octave < -1 || octave > 9) return false;
+    semis = int(octave - 4) * 12 + pc;
+    return true;
+}
 
 inline bool readStateField(Reader &r, EngineState &state, const StateField &field) {
     void *v = stateFieldPtr(state, field);
@@ -414,6 +439,33 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history, Pendi
                 int level;
                 if (!r.integer(level, 0, 100)) return false;
                 ch.stepLevel[k++] = uint8_t(level);
+            }
+        } else if (std::strcmp(name, "stepGate") == 0) {
+            // the step edits: "" the machine's gate, "ON" / "OFF" forced
+            if (!r.beginArray()) return false;
+            int k = 0;
+            while (r.item(f1)) {
+                if (k >= MaxSteps) return r.fail("too many stepGate entries");
+                char gate[8];
+                if (!r.string(gate, sizeof(gate))) return false;
+                if (gate[0] == 0) ch.stepGate[k] = StepGateMachine;
+                else if (std::strcmp(gate, "ON") == 0) ch.stepGate[k] = StepGateOn;
+                else if (std::strcmp(gate, "OFF") == 0) ch.stepGate[k] = StepGateOff;
+                else return r.fail("stepGate entries are \"\", \"ON\" or \"OFF\"");
+                ++k;
+            }
+        } else if (std::strcmp(name, "stepNote") == 0) {
+            if (!r.beginArray()) return false;
+            int k = 0;
+            while (r.item(f1)) {
+                if (k >= MaxSteps) return r.fail("too many stepNote entries");
+                // "" the machine's note, else a name: "C4", "F#3" (0 V = C4)
+                char name[8];
+                if (!r.string(name, sizeof(name))) return false;
+                int note = StepNoteNone;
+                if (name[0] && !parseNoteName(name, note)) return r.fail("stepNote entries are \"\" or a note like \"C4\", \"F#3\"");
+                if (note != StepNoteNone && (note < MinStepNote || note > MaxStepNote)) return r.fail("stepNote is C-1 .. C9 (+-5 V)");
+                ch.stepNote[k++] = int8_t(note);
             }
         } else if (std::strcmp(name, "glide") == 0) {
             if (!r.integer(ch.glide, -100, 100)) return false;
@@ -665,6 +717,7 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         else if (std::strcmp(name, "latchHeld") == 0) r.boolean(ui.latchHeld);
                         else if (std::strcmp(name, "tempoHeld") == 0) r.boolean(ui.tempoHeld);
                         else if (std::strcmp(name, "stripField") == 0) r.integer(ui.stripField, 0, StripFieldCount - 1);
+                        else if (std::strcmp(name, "stepField") == 0) r.integer(ui.stepField, 0, StepFieldCount - 1);
                         else r.skip();
                                     }
                 }

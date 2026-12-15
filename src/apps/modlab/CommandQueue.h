@@ -17,7 +17,8 @@ struct Command {
         StepEngineType,     // value = +-1: next/previous engine type, clamped
         SetModSource,       // value = param << 8 | source id: a parameter's modulation source
                             // (Modulation.h); the amount starts at DefaultModAmount, or 0 for none
-        ToggleStep,         // value = step 0..15: turn it on / off (S1..S16)
+        ToggleStep,         // value = step 0..15: write its gate into the machine (SHIFT + tap S1..S16)
+        TapStep,            // value = step 0..15: flip the gate you hear, as an edit on top (tap S1..S16)
         // patterns (engines with UsesPatterns, the PATT page)
         PatternSelect,      // value = slot | PatternNow: play that slot at the loop's end, or now
         PatternCancel,      // drop the queued switch

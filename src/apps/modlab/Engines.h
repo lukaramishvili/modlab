@@ -72,6 +72,9 @@ struct EngineDesc {
     int paramCount;                                             // NumParams (one page) .. MaxParams (two)
     EngineType linkPrev;    // the type the previous channel must run (TickIn::link); Last = none
     void (*fillPattern)(StepPattern &, Rng &, const int *params);   // random fill (UsesPatterns), else nullptr
+    // the note the machine plays at a step on the coming loop (engines with
+    // steps; for a new note edit, Channel::editStepNote), else nullptr
+    float (*stepNote)(const EngineState &, const int *params, const uint8_t *stepLevel, int step);
 };
 
 #define MODLAB_FIELDS(table) table, int(sizeof(table) / sizeof(table[0]))
@@ -132,6 +135,7 @@ static const EngineDesc engineTable[] = {
         MODLAB_FIELDS(turingTaps),
         nullptr,
         NumParams, EngineType::Last, nullptr,
+        [] (const EngineState &s, const int *p, const uint8_t *levels, int t) { return turingStepNote(s.turing, p, levels, t); },
     },
     {
         "SLEW", slewParams, UsesClock,
@@ -241,6 +245,10 @@ struct Channel {
     EngineType type = EngineType::Off;
     int params[MaxParams] = {};      // the first desc().paramCount are used
     uint8_t stepLevel[MaxSteps];     // 0..100 %, used by engines with HasSteps
+    // the user's step edits on top of the machine (TURING; S1..S16): kept
+    // until cleared, and when the mode changes
+    uint8_t stepGate[MaxSteps];      // StepGate: the machine's, forced on, forced off
+    int8_t stepNote[MaxSteps];       // a note of your own, semitones from 0 V; StepNoteNone = the machine's
     int glide = 0;                   // -100..+100 %, any engine: <0 slows rises, >0 slows falls;
                                      // |glide| = glide time as a share of one step
     // the channel strip (hold T + F1..F3): GLIDE above, and the output stage
@@ -287,6 +295,8 @@ struct Channel {
 
     Channel() {
         for (auto &l : stepLevel) l = 100;
+        std::memset(stepGate, 0, sizeof(stepGate));
+        for (auto &n : stepNote) n = StepNoteNone;
         std::memset(patterns, 0, sizeof(patterns));
         std::memset(&state, 0, sizeof(state));
     }
@@ -337,6 +347,8 @@ struct Channel {
         in.clockPeriod = clockPeriod;
         in.params = effective ? effective : params;
         in.stepLevel = stepLevel;
+        in.stepGate = stepGate;
+        in.stepNote = stepNote;
         in.sources = sources;
         in.rng = rng;
         outputLine(in.params, in.outScale, in.outOffset);
@@ -484,11 +496,64 @@ struct Channel {
         if (desc().flags & UsesPatterns) {
             return step >= 0 && step < MaxSteps && patterns[editPattern % NumPatterns].time[step] != 0;
         }
+        if (step >= 0 && step < MaxSteps && stepGate[step] != StepGateMachine) return stepGate[step] == StepGateOn;
+        return machineStepOn(step);
+    }
+    // the machine's own gate at a step, without the user's edit
+    bool machineStepOn(int step) const {
         return desc().stepOn && desc().stepOn(state, runParams(), step);
     }
+    // A tap (engine task): flips the gate you hear at that step, as an edit on
+    // top of the machine; back to the machine's own gate, the edit goes.
+    void tapStep(int step) {
+        if (!desc().stepOn || step < 0 || step >= MaxSteps) return;      // (beyond LENGTH: the engine says off)
+        bool want = !stepOn(step);
+        stepGate[step] = want == machineStepOn(step) ? StepGateMachine : (want ? StepGateOn : StepGateOff);
+        ++stepEdits;
+    }
+    // SHIFT + tap (engine task): writes the flipped gate into the machine (its
+    // register: the next steps' notes change too, as in a Turing machine);
+    // the step's gate edit goes, its note edit stays.
     void toggleStep(int step) {
-        if (!desc().toggleStep) return;
-        desc().toggleStep(state, runParams(), step);
+        if (!desc().toggleStep || step < 0 || step >= MaxSteps) return;
+        bool want = !stepOn(step);
+        stepGate[step] = StepGateMachine;
+        if (machineStepOn(step) != want) desc().toggleStep(state, runParams(), step);
+        ++stepEdits;
+    }
+    // hold S + F5: the step back to the machine (gate and note)
+    void clearStepEdits(int step) {
+        if (step < 0 || step >= MaxSteps) return;
+        stepGate[step] = StepGateMachine;
+        stepNote[step] = StepNoteNone;
+    }
+    bool stepEdited(int step) const {
+        return step >= 0 && step < MaxSteps && (stepGate[step] != StepGateMachine || stepNote[step] != StepNoteNone);
+    }
+    int stepEditCount() const {
+        int n = 0;
+        for (int k = 0; k < stepCount() && k < MaxSteps; ++k) n += stepEdited(k);
+        return n;
+    }
+    // The note heard at a step on the coming loop: your note, else the machine's.
+    float heardStepNote(int step) const {
+        if (step < 0 || step >= MaxSteps) return 0.f;
+        if (stepNote[step] != StepNoteNone) return stepNote[step] / 12.f;
+        return desc().stepNote ? desc().stepNote(state, runParams(), stepLevel, step) : 0.f;
+    }
+    // hold S + F4 + turn: the step's note. The first detent takes the previous
+    // step's note (as heard); then each detent is a note of the scale.
+    void editStepNote(int step, int delta) {
+        if (step < 0 || step >= MaxSteps || delta == 0) return;
+        int scale = type == EngineType::Turing ? runParams()[TmScale] : int(ScaleChromatic);
+        int n = stepNote[step];
+        if (n == StepNoteNone) {
+            int len = stepCount() > 0 ? stepCount() : 1;
+            n = int(std::lround(heardStepNote(((step - 1) % len + len) % len) * 12.f));
+        } else {
+            n = int(std::lround(scaleShift(n / 12.f, scale, delta) * 12.f));
+        }
+        stepNote[step] = int8_t(clampi(n, MinStepNote, MaxStepNote));
         ++stepEdits;
     }
     void formatParam(int index, char *buf, int len) const {

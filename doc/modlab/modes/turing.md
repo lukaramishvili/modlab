@@ -22,14 +22,17 @@ no bit flips, so it shows the loop as it would repeat.*
 | F4 | SCALE | OFF, CHROM, MAJOR, MINOR, PENT, MPENT | MPENT | quantizer |
 | F5 | RATE | 1/4, 1/3, 1/2, 2/3, 3/4, 1/1, 6/4, 2/1, 3/1, 4/1, 6/1, 8/1, 12/1, 16/1 | 1/1 | step length in clocks: 1/1 = a step on every clock, 2/1 = every 2nd clock, 1/2 = two steps per clock, 6/4 = one and a half clocks |
 
-**Steps on / off:** the S1–S16 LEDs show which steps of the loop fire their
-gate (green), as the machine has them. **Tap** S*n* to turn step *n* on or off.
-It stays as you set it, loop after loop, until FLIP changes that step: the
-machine's change then replaces yours (with FLIP at 0 / LOCK, your change stays).
+**Step edits:** the S1–S16 LEDs show which steps of the loop fire their gate
+(green). **Tap** S*n* to turn step *n* on or off, and **hold S*n* + F4 +
+turn** to give it a note of its own (starting from the previous step's
+note). **Only that step changes**: the edits sit on top of the machine and
+stay until you clear them (hold S*n* + F5). SHIFT + tap writes the gate into
+the machine instead, the classic way, which also moves the next 7 notes.
+See [../features/steps-on-off.md](../features/steps-on-off.md).
 
-Per-step **levels** (0–100 %, in 5 % steps, default 100 %): hold S1–S16 and
-turn the encoder (holding and turning doesn't toggle the step). The screen
-shows bars for the loop while a step is held: filled = on, outline = off.
+Per-step **levels** (0–100 %, in 5 % steps, default 100 %): hold S1–S16,
+press F2 and turn. The screen shows bars for the loop while a step is held:
+filled = on, outline = off.
 
 ## How it works
 
@@ -79,7 +82,7 @@ bits. A locked loop and its levels therefore line up and repeat together.
 
 ![Holding S5 shows the step levels of the loop](../screens/turing-step-levels.png)
 
-*Hold S5 and turn the encoder to set step 5's level. The bars show the levels
+*Hold S5, press F2 and turn the encoder to set step 5's level. The bars show the levels
 of the 8 steps in the loop, the held one bright; steps that are off are
 outlines. Above the buttons, green LEDs mark the steps that are on, red the
 current step.*
@@ -90,12 +93,18 @@ are on (fire their gate), **red** = the current step (yellow: current and on).
 ## Steps on / off
 
 A Turing machine's gate is the register bit that shifts in at each step, so a
-step is "on" when its bit is 1. A tap on S*n* flips that bit. The bit also
-feeds the CV (the output is the low 8 bits), so turning a step on or off
-also changes the pitches of the next few steps a little: that's how the
-machine works. The bit stays until step *n* comes round with FLIP choosing to
-flip it; then the machine's value wins. Taps are saved to the SD card like
-any edit (5 s after the last one).
+step is "on" when its bit is 1. The note is that bit and the 7 before it
+(the low 8 bits), so flipping one bit, as FLIP does, changes one gate and
+the next 7 notes, the farthest by up to half the RANGE.
+
+That's why a **tap** is an edit on top of the machine: it forces the gate
+you hear and leaves the register alone, so no other step changes. A
+**note edit** (hold S + F4 + turn) works the same way. **SHIFT + tap**
+writes the flipped bit into the register instead: the machine then owns it,
+with the ripple, and FLIP may change it again. Edits are saved to the SD card
+like any edit (5 s after the last one).
+
+![S5 held with its own note: only step 5 changes](../screens/turing-step-edits-screen.png)
 
 ## MIDI out
 

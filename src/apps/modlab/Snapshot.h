@@ -37,6 +37,10 @@ inline float internalClockPeriodMs(int tempo) {
 // left edge of the screen to "now" in the middle (256 / 2 + 1 samples).
 static constexpr int ScopeHistoryLen = 129;
 
+// What turning the encoder edits while a step is held (TURING): nothing until
+// an F button chooses, F2 its level, F4 its note (F4 is SCALE: notes).
+enum StepField { StepFieldNone, StepFieldLevel, StepFieldNote, StepFieldCount };
+
 struct UiSnapshot {
     int channel = 0;            // selected channel, 0..7 (T1..T8)
     int param = 0;              // selected parameter, 0..9: page 1 F1..F5, page 2 (PAGE) F1..F5
@@ -59,6 +63,7 @@ struct UiSnapshot {
     bool latchHeld = false;     // pattern page: F1 LATCH held (switches wait for its release)
     bool tempoHeld = false;     // TEMPO held: the header shows the tempo, turning changes it
     int stripField = 0;         // the channel strip's selected setting, 0..2 (hold T + F1..F3)
+    int stepField = 0;          // what a held step's encoder edits: StepField (hold S + F1 / F2)
     // not part of the UI state, filled in for drawing: the module's TEMPO
     // (tenths of a BPM) and whether a clock on CLK IN overrides it
     int tempo = DefaultTempo;

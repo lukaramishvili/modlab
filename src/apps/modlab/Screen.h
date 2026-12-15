@@ -127,8 +127,10 @@ public:
             title(" < CH%d", ui.channel);
         }
         c.drawText(2, 7, title);
+        // a held step (TURING): its gate, and whether it is your edit
+        bool stepEditView = ui.heldStep >= 0 && ui.heldStep < MaxSteps && (ch.desc().flags & HasSteps) && !patterns;
         // a storage notice for a moment, else GLIDE while set (a held T button
-        // shows the whole channel strip in the parameter row)
+        // shows the whole channel strip in the parameter row), else the step edits
         if (ui.notice) {
             c.drawText(100, 7, storageEventText(ui.notice));
         } else if (ui.tempoHeld) {
@@ -137,11 +139,19 @@ public:
             c.fillRect(100, 2, 2, 5);                  // a pause sign
             c.fillRect(104, 2, 2, 5);
             c.drawText(109, 7, "PAUSED");
+        } else if (stepEditView) {
+            FixedStringBuilder<24> step("STEP %d %s%s", ui.heldStep + 1, ch.stepOn(ui.heldStep) ? "ON" : "OFF",
+                                        ch.stepGate[ui.heldStep] != StepGateMachine ? " EDIT" : "");
+            c.drawText(100, 7, step);
         } else if (ch.glide != 0) {
             FixedStringBuilder<24> glide;
             if (ch.glide == 0) glide("GLIDE OFF");
             else glide("GLIDE %s %d%%", ch.glide < 0 ? "RISE" : "FALL", std::abs(ch.glide));
             c.drawText(100, 7, glide);
+        } else if ((ch.desc().flags & HasSteps) && !patterns && ch.stepEditCount() > 0) {
+            // edited steps on top of the machine (hold the step, F5 clears)
+            FixedStringBuilder<16> edits("%d EDIT%s", ch.stepEditCount(), ch.stepEditCount() > 1 ? "S" : "");
+            c.drawText(100, 7, edits);
         }
         FixedStringBuilder<16> volts("%+.2fV", double(ch.cv));
         int voltsX = ScreenW - 2 - c.textWidth(volts);
@@ -173,11 +183,12 @@ public:
                 c.setColor(s == ui.heldStep ? Color::Bright : Color::Medium);
                 if (ch.stepOn(s)) c.fillRect(4 + s * 15, 42 - h, 12, h);
                 else c.drawRect(4 + s * 15, 42 - h, 12, h);
+                // a line under an edited step (gate or note)
+                if (ch.stepEdited(s)) {
+                    c.setColor(Color::Bright);
+                    c.hline(4 + s * 15, 44, 12);
+                }
             }
-            FixedStringBuilder<24> info("STEP %d  %d%%  %s", ui.heldStep + 1, ch.stepLevel[ui.heldStep],
-                                        ch.stepOn(ui.heldStep) ? "ON" : "OFF");
-            c.setColor(Color::Bright);
-            c.drawText(180, 20, info);
         } else if (ch.linksPrev() && !ch.linkedTo(prev)) {
             // a linked engine whose partner is gone: it keeps its settings and waits
             FixedStringBuilder<40> need("RESTORE PREV CHANNEL TO %s", engineDesc(ch.desc().linkPrev).name);
@@ -202,6 +213,10 @@ public:
         if (ui.heldTrack >= 0 && ui.heldStep < 0) {
             drawStrip(c, ch, ui);
             if (ui.picker != PickNone) drawPicker(c, ch, ui, channels, histories, historyStart);
+            return;
+        }
+        if (stepEditView) {
+            drawStepRow(c, ch, ui);
             return;
         }
         for (int col = 0; col < NumParams; ++col) {
@@ -497,6 +512,38 @@ private:
             c.setBlendMode(BlendMode::Set);
         }
         // a frame over the row: this is the channel's strip, not its mode's parameters
+        c.setColor(Color::Medium);
+        c.hline(0, 45, ScreenW);
+    }
+
+    // A held step's row (TURING): F2 LEVEL, F4 NOTE (yours, or "-": the
+    // machine's), F5 CLEAR; the encoder edits the chosen one.
+    static void drawStepRow(Canvas &c, const Channel &ch, const UiSnapshot &ui) {
+        static constexpr int colW = 51;
+        int step = ui.heldStep;
+        bool edited = ch.stepEdited(step);
+        char note[8] = "-", level[8];
+        if (ch.stepNote[step] != StepNoteNone) midiNoteName(60 + ch.stepNote[step], note, sizeof(note));
+        snprintf(level, sizeof(level), "%d%%", ch.stepLevel[step]);
+        const char *names[NumParams] = { "-", "LEVEL", "-", "NOTE", "CLEAR" };
+        const char *values[NumParams] = { "", level, "", note, edited ? "EDITED" : "-" };
+        int field = ui.stepField == StepFieldLevel ? 1 : ui.stepField == StepFieldNote ? 3 : -1;
+        for (int i = 0; i < NumParams; ++i) {
+            int x = i * colW;
+            bool sel = i == field;
+            bool live = i == 1 || i == 3 || (i == 4 && edited);
+            if (sel) {
+                c.setColor(Color::Bright);
+                c.fillRect(x, 46, colW - 1, 18);
+                c.setBlendMode(BlendMode::Sub);
+            } else {
+                c.setColor(live ? Color::MediumBright : Color::Medium);
+            }
+            c.drawTextCentered(x, 47, colW - 1, 8, names[i]);
+            if (!sel) c.setColor(live ? Color::Bright : Color::Medium);
+            c.drawTextCentered(x, 55, colW - 1, 8, values[i]);
+            c.setBlendMode(BlendMode::Set);
+        }
         c.setColor(Color::Medium);
         c.hline(0, 45, ScreenW);
     }

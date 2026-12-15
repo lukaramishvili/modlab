@@ -720,6 +720,10 @@ int main() {
         a.channels[5].midiVelocityMod.source = channelSource(1, SrcTap0);   // CH2 LFO PHASE
         a.channels[5].midiVelocityMod.amount = -40;
         for (int s = 0; s < MaxSteps; ++s) a.channels[5].stepLevel[s] = uint8_t(s * 6);
+        a.channels[5].stepGate[2] = StepGateOn;          // step edits
+        a.channels[5].stepGate[6] = StepGateOff;
+        a.channels[5].stepNote[2] = -3;
+        a.ui.stepField = StepFieldLevel;
         for (int ms = 0; ms < 3337; ++ms) {
             for (int i = 0; i < NumChannels; ++i) {
                 a.channels[i].tick(0.001f, ms % 125 == 0 ? 1 : 0, &r, nullptr, 0.125f);
@@ -746,6 +750,9 @@ int main() {
         assert(std::strcmp(json, json2) == 0);
         assert(b.ui.channel == 2 && b.ui.param == 4 && b.ui.heldStep == 3 && b.ui.heldTrack == 5 && b.ui.shiftHeld && !b.ui.encoderHeld);
         assert(b.channels[5].glide == -35 && b.channels[1].rawCv == a.channels[1].rawCv);
+        assert(b.channels[5].stepGate[2] == StepGateOn && b.channels[5].stepGate[6] == StepGateOff
+               && b.channels[5].stepGate[3] == StepGateMachine && b.channels[5].stepNote[2] == -3
+               && b.ui.stepField == StepFieldLevel);
         assert(b.channels[1].polar == PolarUni && b.channels[1].level == -70 && b.ui.stripField == StripLevel);
         assert(b.channels[5].midiVelocityMod.source == a.channels[5].midiVelocityMod.source
                && b.channels[5].midiVelocityMod.amount == -40);
@@ -1249,6 +1256,118 @@ int main() {
         assert(!lfo.stepOn(0));
         lfo.toggleStep(0);
         printf("Steps on / off: LEDs predict the loop, a tap holds until FLIP changes the step\n");
+    }
+
+    // step edits (tap S, hold S + turn): only the edited step changes, every
+    // other step's gate and CV stay exactly as the machine plays them
+    {
+        Rng rng;
+        for (int len : { 16, 8, 5 }) {
+            for (int scale : { int(ScaleMinorPent), int(ScaleOff) }) {
+                Channel tm;
+                tm.setType(EngineType::Turing, rng);
+                tm.params[TmProb] = 0;                   // locked: the same loop every time
+                tm.params[TmLength] = len;
+                tm.params[TmScale] = scale;
+                tm.params[TmRange] = 20;
+                tm.state.turing.reg = 0xb5a3;
+                // one loop: each step's gate and CV, by step position
+                auto loop = [&] (bool *gate, float *cv) {
+                    for (int i = 0; i < len; ++i) {
+                        bool fired = false;
+                        for (int ms = 0; ms < 20; ++ms) { tm.tick(0.001f, ms == 0 ? 1 : 0, &rng); fired |= tm.fired; }
+                        gate[tm.currentStep()] = fired;
+                        cv[tm.currentStep()] = tm.rawCv;
+                    }
+                };
+                bool g0[16], g1[16];
+                float c0[16], c1[16];
+                loop(g0, c0);                            // (a short loop settles in its first pass)
+                loop(g0, c0);
+                uint16_t reg = tm.state.turing.reg;
+                int t = 3;
+                // a tap: only step 3's gate flips; all CVs, all other gates the same, loop after loop
+                tm.tapStep(t);
+                assert(tm.stepOn(t) == !g0[t] && tm.stepGate[t] != StepGateMachine);
+                for (int n = 0; n < 3; ++n) {
+                    loop(g1, c1);
+                    for (int k = 0; k < len; ++k) {
+                        assert(g1[k] == (k == t ? !g0[k] : g0[k]));
+                        assert(c1[k] == c0[k]);
+                    }
+                }
+                assert(tm.state.turing.reg == reg);      // the machine untouched
+                // a second tap: back to the machine's own gate, the edit is gone
+                tm.tapStep(t);
+                assert(tm.stepGate[t] == StepGateMachine && tm.stepEditCount() == 0);
+                // the machine's note at each step, as the engine predicts it, is the one it plays
+                for (int k = 0; k < len; ++k) assert(tm.heardStepNote(k) == c0[k]);
+                // hold S + F4 + turn: the first detent takes the previous step's
+                // note, the next one a note of the scale higher; only step 3 changes
+                // (a note edit is a semitone: SCALE OFF's in-between voltage rounds to the nearest)
+                float prevNote = std::lround(c0[t - 1] * 12.f) / 12.f;
+                if (scale != ScaleOff) assert(prevNote == c0[t - 1]);
+                tm.editStepNote(t, 1);
+                assert(tm.stepNote[t] != StepNoteNone && tm.heardStepNote(t) == prevNote);
+                tm.editStepNote(t, 1);
+                float expected = scaleShift(prevNote, scale, 1);
+                assert(std::fabs(tm.heardStepNote(t) - expected) < 1e-6f);
+                loop(g1, c1);
+                for (int k = 0; k < len; ++k) {
+                    assert(g1[k] == g0[k]);
+                    if (k != t) assert(c1[k] == c0[k]);
+                }
+                assert(std::fabs(c1[t] - expected) < 1e-6f);
+                if (scale == ScaleOff) assert(std::fabs(c1[t] - prevNote - 1.f / 12.f) < 1e-5f);
+                // your note stays when the machine changes (FLIP): absolute, not an offset
+                tm.state.turing.reg ^= 0x00ff;
+                loop(g1, c1);
+                assert(std::fabs(c1[t] - expected) < 1e-6f);
+                tm.state.turing.reg ^= 0x00ff;
+                loop(g1, c1);
+                // the forecast includes the edits
+                ClockForecast fc; fc.period = 0.02f; fc.sinceLast = 0.019f;
+                Channel copy = tm;
+                float predicted[400];
+                for (int k = 0; k < 400; ++k) {
+                    copy.tick(0.001f, clocksBetween(fc, k * 0.001f, (k + 1) * 0.001f), nullptr, nullptr, 0.02f);
+                    predicted[k] = copy.rawCv;
+                }
+                for (int k = 0; k < 400; ++k) {
+                    tm.tick(0.001f, clocksBetween(fc, k * 0.001f, (k + 1) * 0.001f), &rng, nullptr, 0.02f);
+                    assert(tm.rawCv == predicted[k]);
+                }
+                // F5 clears; SHIFT + tap writes into the machine (the old behaviour:
+                // the register changes, so later steps' notes may move)
+                tm.clearStepEdits(t);
+                assert(tm.stepEditCount() == 0);
+                // an edit, then SHIFT + tap: flips back to the machine's own gate,
+                // nothing to write; the edit goes
+                tm.tapStep(t);
+                uint16_t kept = tm.state.turing.reg;
+                tm.toggleStep(t);
+                assert(tm.stepEditCount() == 0 && tm.state.turing.reg == kept);
+                bool heard = tm.stepOn(t);
+                uint16_t before = tm.state.turing.reg;
+                tm.toggleStep(t);
+                assert(tm.stepOn(t) == !heard && tm.stepGate[t] == StepGateMachine);
+                uint16_t changed = uint16_t(tm.state.turing.reg ^ before);
+                assert(changed != 0 && (changed & (changed - 1)) == 0);   // one bit of the machine
+            }
+        }
+        // scaleShift: the next scale notes, both ways; SCALE OFF in semitones
+        assert(scaleShift(0.f, ScaleMajor, 1) == 2 / 12.f);           // C -> D
+        assert(scaleShift(0.f, ScaleMajor, 3) == 5 / 12.f);           // C -> F
+        assert(scaleShift(0.f, ScaleMajor, -1) == -1 / 12.f);         // C -> B below
+        assert(scaleShift(0.f, ScaleMinorPent, 5) == 1.f);            // an octave: 5 notes
+        assert(std::fabs(scaleShift(0.1f, ScaleOff, -3) - (0.1f - 0.25f)) < 1e-6f);
+        int semis = 0;
+        assert(snapshotjson::parseNoteName("C4", semis) && semis == 0);
+        assert(snapshotjson::parseNoteName("F#3", semis) && semis == -6);
+        assert(snapshotjson::parseNoteName("Bb2", semis) && semis == -14);
+        assert(snapshotjson::parseNoteName("C-1", semis) && semis == -60);
+        assert(!snapshotjson::parseNoteName("H2", semis) && !snapshotjson::parseNoteName("C", semis) && !snapshotjson::parseNoteName("C4x", semis));
+        printf("Step edits: a tap or a note edit changes only its step; the machine is untouched\n");
     }
 
     // TEMPO: the internal clock's period, fractional tempos, the JSON key, the save key
