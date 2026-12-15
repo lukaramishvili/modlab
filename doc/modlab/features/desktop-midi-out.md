@@ -208,7 +208,7 @@ Choosing another port, "(no output)", or leaving the page sends All Notes Off.
 - **Stopping.** All Notes Off calls `output.clear()` where supported, and is
   sent now and again 30 ms later: messages already scheduled up to 20 ms ahead
   could otherwise land after it and leave a note on. It covers all 16 MIDI
-  channels, since a MIDI page (SHIFT + T4) can pick any of them.
+  channels, since a MIDI page (PAGE + T4) can pick any of them.
 
 **Measured** (TURING on the internal 8 Hz clock into the IAC bus, note-on
 times against the 125 ms grid, 20 s):

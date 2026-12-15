@@ -25,12 +25,12 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 |---|---|---|
 | T1–T8 | Q W E R T Y U I | select a channel |
 | F1–F5 | F1–F5 | select one of the 5 parameters shown at the bottom of the screen |
-| PAGE | Left Alt | the next page of parameters, for modes with more than 5 (303); the header shows P1/2 |
+| tap PAGE | Left Alt | parameter pages (on release), for modes with more than 5 (303): once = page 1, twice quickly = page 2; each channel keeps its page ([303.md](303.md#parameters)) |
 | turn encoder | mouse wheel | change the selected parameter |
 | SHIFT + turn | Left Shift + wheel | change it in steps of 10 |
 | hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING → SLEW → RANDOM → 303 → 303 VEL (303 VEL only right after a 303 channel) |
 | tap S1–S16 | A–K / Z–M, comma | TURING: that step's gate on / off, only that step changes (green LED = on; [steps-on-off.md](../features/steps-on-off.md)); 303: note ↔ rest |
-| SHIFT + tap S2–S16 | Left Shift + the key | TURING: write the gate into the machine (the next 7 notes move too) |
+| SHIFT + tap S1–S16 | Left Shift + the key | TURING: write the gate into the machine (the next 7 notes move too) |
 | hold S1–S16 + F4 + turn | hold the key + F4 + wheel | TURING: the step's own note (first detent: the previous step's note) |
 | hold S1–S16 + F2 + turn | hold the key + F2 + wheel | TURING: the step's level |
 | hold S1–S16 + F5 | hold the key + F5 | TURING: clear the step's edits |
@@ -45,11 +45,11 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 | SHIFT + PLAY | Left Shift + 1 | restart every channel |
 | SHIFT + F1–F5 | Left Shift + F1–F5 | choose that parameter's cross-mod source ([cross-modulation](#cross-modulation)) |
 | hold F1–F5 + turn | hold F1–F5 + wheel | a modulated parameter's amount |
-| SHIFT + T3 (ROUTING) | Left Shift + E | send the selected channel's CV to another channel's parameter |
-| SHIFT + T4 (MIDI OUTPUT) | Left Shift + R | open the MIDI page ([midi-page.md](../features/midi-page.md)) |
+| PAGE + T3 (ROUTING) | Left Alt + E | send the selected channel's CV to another channel's parameter |
+| PAGE + T4 (MIDI OUTPUT) | Left Alt + R | open the MIDI page ([midi-page.md](../features/midi-page.md)) |
 | MIDI page: SHIFT + F4 | Left Shift + F4 | the note velocity's source; hold F4 + turn: its amount ([midi-velocity-source.md](../features/midi-velocity-source.md)) |
-| SHIFT + S1 (STEPS) | Left Shift + A | back to the main view from the MIDI page or a picker |
-| SHIFT + T1 (PROJECT) | Left Shift + Q | save to the SD card now ([sd-card-storage.md](../features/sd-card-storage.md)) |
+| PAGE + S1 (STEPS) | Left Alt + A | back to the main view from the MIDI page or a picker |
+| PAGE + T1 (PROJECT) | Left Alt + Q | save to the SD card now ([sd-card-storage.md](../features/sd-card-storage.md)) |
 | CLK IN | F10 (toggles a running clock) | clock for clocked modes |
 | RST IN | F11 | reset all channels |
 | CV1–CV4 IN | the CV IN knobs below the panel (drag) | −5…+5 V for SLEW's SOURCE, cross-mod and velocity sources ([cv-inputs.md](../features/cv-inputs.md)) |
@@ -115,12 +115,12 @@ CV IN 1–4. One source per parameter.
 - **SHIFT + F*x*:** choose parameter *x*'s source. Tiles: NONE, CH1–CH8 (live
   mini-scopes), CV IN 1–4. Turn to move, click to open a channel's sources,
   click again to choose. T1–T8 jump straight to a channel's sources.
-- **SHIFT + T3** (printed ROUTING): send the selected channel's CV to a
+- **PAGE + T3** (printed ROUTING): send the selected channel's CV to a
   parameter of another channel. T1–T8 choose the channel (it opens on the
   next one); click a parameter to send there, click it again to remove.
 - **Hold F*x* + turn:** the amount, −100…+100 % (5 % a detent, SHIFT 1 %). The
   column shows the source and amount while held.
-- A SHIFT tap, or SHIFT + S1, closes a picker.
+- A SHIFT tap, or PAGE + S1, closes a picker.
 
 The amount dial has two zones. Clockwise **adds** the source, counter-
 clockwise **subtracts** it: up to ±50 % the effect grows to the source's full
@@ -141,13 +141,13 @@ Plan and details: [features/cross-modulation.md](../features/cross-modulation.md
 ### Saving (SD card)
 
 ModLab saves the whole patch, including TURING loops, to the SD card by
-itself and loads it at power-on. SHIFT + T1 saves at once. Details and how it
+itself and loads it at power-on. PAGE + T1 saves at once. Details and how it
 spares the card: [features/sd-card-storage.md](../features/sd-card-storage.md).
 
-### The MIDI page (SHIFT + T4)
+### The MIDI page (PAGE + T4)
 
-SHIFT + T4 (printed MIDI OUTPUT on the panel) opens the MIDI page of the
-selected channel; **SHIFT + S1** (printed STEPS) goes back to the main view.
+PAGE + T4 (printed MIDI OUTPUT on the panel) opens the MIDI page of the
+selected channel; **PAGE + S1** (printed STEPS) goes back to the main view.
 T1–T8 switch channel while it is open. One tile per setting, each with an icon above its name and value; F1–F5
 select a setting and the encoder changes it (SHIFT = ×10). The line under
 the tiles says what the selected setting means; the header's right corner

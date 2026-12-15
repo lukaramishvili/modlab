@@ -12,14 +12,11 @@ underneath exactly as before, and every other step plays as it did.
 | Control | Simulator | Action |
 |---|---|---|
 | tap S1–S16 | A–K, Z–M, comma | flip that step's gate (an edit on top of the machine); tap again to undo |
-| SHIFT + tap S2–S16 | Left Shift + the key | flip the gate **in the machine** (see below) |
+| SHIFT + tap S1–S16 | Left Shift + the key | flip the gate **in the machine** (see below) |
 | hold S + F4 + turn | hold the key + F4 + wheel | the step's own note: the first detent takes the **previous step's note**, then a note of the SCALE per detent |
 | hold S + F2 + turn | hold the key + F2 + wheel | the step's level, 5 % a detent |
 | hold S + F5 | hold the key + F5 | clear the step's edits: back to the machine's gate and note |
 | hold S + turn | | nothing yet: press F2 or F4 first (kept for more options) |
-
-SHIFT + S1 is still "back to the main view" for now, so SHIFT + tap S1 can't
-write step 1 into the machine until that moves to PAGE + S1.
 
 LEDs, for steps 1 to LENGTH:
 

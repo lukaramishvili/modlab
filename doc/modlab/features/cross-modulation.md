@@ -212,12 +212,12 @@ On channel *d*, SHIFT + F*x* opens the picker panel (§5) for parameter *x*:
   any F button cancels. In level 2, T*n* switches channel.
 - Assigning a new source sets the amount to **+50 %** (the full add zone).
 
-## 7. Source side: SHIFT + T3 (the destination picker)
+## 7. Source side: PAGE + T3 (the destination picker)
 
-SHIFT + T3, printed **ROUTING** on the panel, opens the destination picker
-for the selected channel *s*: the panel's SHIFT + T prints stay what they
-say (SHIFT + T1 PROJECT = save, SHIFT + T4 MIDI OUTPUT = the MIDI page).
-SHIFT + T3 again, or SHIFT, closes it.
+PAGE + T3, printed **ROUTING** on the panel, opens the destination picker
+for the selected channel *s*: PAGE + T / S opens the page printed on the
+panel, as on the stock firmware (PAGE + T4 MIDI OUTPUT = the MIDI page).
+PAGE + T3 again, or SHIFT, closes it.
 
 - The heading says **"SEND CH*s* TO CH*n*"**. It opens on the next channel
   (*s* + 1); **T1–T8 choose the destination channel *n*** while it's open, as
@@ -269,7 +269,7 @@ SHIFT + T3 again, or SHIFT, closes it.
    effective-value line.
 5. UI: the picker panel and icons (§5), then the source picker (SHIFT + F*x*):
    tiles, mini-scopes, two levels, T*n* jump.
-6. UI: destination picker (SHIFT + T3, T1–T8 choose the channel).
+6. UI: destination picker (PAGE + T3, T1–T8 choose the channel).
 7. Forecast with effective params; docs (ARCHITECTURE §4 and roadmap, README
    controls, mode pages); headless screenshots of both pickers.
 
@@ -299,13 +299,13 @@ Size: about 600–800 lines including tests. Time: about 1.5–2 hours.
   F4 on the MIDI page opens the same source picker, hold F4 + turn the
   amount. It starts at +100 % (the source alone). It is read when a note
   plays, from that tick's values rather than the previous tick's
-  ([modes/README.md](../modes/README.md#the-midi-page-shift--t4)).
+  ([modes/README.md](../modes/README.md#the-midi-page-page--t4)).
 
 ## 11. Open points
 
 - **TURING BIT:** which register bit. Fixed bit 3 to start; it could follow
   LENGTH or become a choice later.
-- **Source side:** assign only CV in version 1, or let SHIFT + T3 first ask
+- **Source side:** assign only CV in version 1, or let PAGE + T3 first ask
   which of this channel's outputs to send.
 - **GLIDE as a target:** GLIDE is a channel setting, not one of the 5
   parameters, so it has no slot yet. A later "channel" slot could add it.

@@ -271,10 +271,19 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
     const UiSnapshot &ui = snap.ui;
     w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"heldTrack\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s, \"midiPage\": %s, \"midiField\": %d, "
           "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d, \"paused\": %s, \"tempoHeld\": %s, \"stripField\": %d, \"stepField\": %d, "
-          "\"patternPage\": %s, \"latchHeld\": %s },\n",
+          "\"patternPage\": %s, \"latchHeld\": %s",
           ui.channel, ui.param, ui.heldStep, ui.heldTrack, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false",
           ui.midiPage ? "true" : "false", ui.midiField, ui.picker, ui.pickerChannel, ui.pickerHover, ui.heldParam, ui.paused ? "true" : "false",
           ui.tempoHeld ? "true" : "false", ui.stripField, ui.stepField, ui.patternPage ? "true" : "false", ui.latchHeld ? "true" : "false");
+    bool known = false;
+    for (int i = 0; i < NumChannels; ++i) known = known || ui.channelParams[i] >= 0;
+    if (known) {
+        // each channel's own page and column (PAGE): page x 5 + column
+        w.put(", \"channelParams\": [");
+        for (int i = 0; i < NumChannels; ++i) w.put(i ? ", %d" : "%d", ui.channelParams[i] < 0 ? 0 : ui.channelParams[i]);
+        w.put("]");
+    }
+    w.put(" },\n");
     w.put("  \"channels\": [\n");
     for (int i = 0; i < NumChannels; ++i) {
         const Channel &ch = snap.channels[i];
@@ -718,6 +727,16 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         else if (std::strcmp(name, "tempoHeld") == 0) r.boolean(ui.tempoHeld);
                         else if (std::strcmp(name, "stripField") == 0) r.integer(ui.stripField, 0, StripFieldCount - 1);
                         else if (std::strcmp(name, "stepField") == 0) r.integer(ui.stepField, 0, StepFieldCount - 1);
+                        else if (std::strcmp(name, "channelParams") == 0) {
+                            if (!r.beginArray()) return false;
+                            int k = 0;
+                            bool fa = true;
+                            while (r.item(fa)) {
+                                if (k >= NumChannels) return r.fail("too many channelParams");
+                                if (!r.integer(ui.channelParams[k], 0, MaxParams - 1)) return false;
+                                ++k;
+                            }
+                        }
                         else r.skip();
                                     }
                 }

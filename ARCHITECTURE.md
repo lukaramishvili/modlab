@@ -19,7 +19,7 @@ It replaces the sequencer with a small, personal **modulation workstation**:
   pages, tracks or ergonomics.
 
 Channels also send **MIDI** from MIDI OUT (by default TURING notes, LFO CC 1;
-each channel's MIDI page, SHIFT + T4, sets mode, MIDI channel, CC and
+each channel's MIDI page, PAGE + T4, sets mode, MIDI channel, CC and
 velocity: `MidiPage.h`; the desktop simulator sends to a virtual "ModLab" port, the browser simulator
 through Web MIDI):
 [doc/modlab/features/desktop-midi-out.md](doc/modlab/features/desktop-midi-out.md).
@@ -78,7 +78,7 @@ every change in §7.
 | 0–7 | S9–S16 |
 | 8–15 | S1–S8 |
 | 16–23 | T1–T8 |
-| 24–31 | globals: PLAY, TEMPO, **PATT (26)**, PERF, PREV, NEXT, **SHIFT (30)**, **PAGE (31)** (ModLab: PATT = the pattern page, PAGE = parameter pages) |
+| 24–31 | globals: PLAY, TEMPO, **PATT (26)**, PERF, PREV, NEXT, **SHIFT (30)**, **PAGE (31)** (ModLab: PATT = the pattern page, PAGE tap = parameter pages, PAGE + T / S = the pages printed on the panel) |
 | 32–36 | F1–F5 |
 
   Helpers: `stepToKey()` / `keyToStep()` in `ModLabCore.h`.
@@ -126,7 +126,7 @@ ModLabSim.cpp     simulator entry (desktop + browser): constructs sim drivers, s
 MidiOut.h         pure C++: per-channel MidiSource -> MIDI messages within a byte budget
 MidiPage.h        pure C++: the MIDI page's settings (MODE/CHAN/CC/VEL), standard CC names
 Modulation.h      pure C++: cross-mod sources and tags, the two-zone amount dial, effective params
-Picker.h          pure C++: the cross-mod pickers' tiles (SHIFT + Fx, SHIFT + T3)
+Picker.h          pure C++: the cross-mod pickers' tiles (SHIFT + Fx, PAGE + T3)
 Storage.h         pure C++: when to save to the SD card (patch/state keys, SavePolicy)
 ModLabStorage.h   StorageTask: saves MODLAB.JSN / loads it at start-up (lowest-priority task)
 ChannelMidi.h     Channel -> MidiSource (the only place that knows both)
@@ -424,7 +424,7 @@ Planned direction. Items are ordered roughly by dependency, not by priority.
 4. **Cross-modulation: done.** Any channel's output becomes a modulation source for
    any parameter of another channel. **As built (supersedes the sketch
    below):** [doc/modlab/features/cross-modulation.md](doc/modlab/features/cross-modulation.md):
-   one slot per parameter, SHIFT + F*x* / SHIFT + T3 (ROUTING) pickers, a two-zone
+   one slot per parameter, SHIFT + F*x* / PAGE + T3 (ROUTING) pickers, a two-zone
    amount dial, engine taps and parameter links. The original sketch:
    - a small mod matrix of `{sourceChannel, targetChannel, targetParam, amount}` slots;
    - the engine computes all channels in a fixed order, and sources read the

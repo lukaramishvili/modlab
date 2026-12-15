@@ -2,7 +2,7 @@
   "version": 1,
   "caption": "MIDI page: CH1 LFO in NOTE mode (S&H: a random pitch each cycle, WIDTH = note length), velocity from CH2's CV",
   "run": 6,
-  "panel": {"press": ["SHIFT", "T4"], "patch": ["MIDI OUT"]},
+  "panel": {"press": ["PAGE", "T4"], "patch": ["MIDI OUT"]},
   "ui": { "channel": 0, "midiPage": true, "midiField": 0 },
   "channels": [
     { "type": "LFO", "params": [5, 100, 30, 0, 40], "midi": { "mode": "NOTE", "velocityMod": ["2C", 100] } },

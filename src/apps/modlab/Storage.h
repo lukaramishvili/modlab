@@ -14,7 +14,7 @@
 //   - engine state worth keeping (TURING loops, EngineDesc::saveKey): saved at
 //     most every StateIntervalMs, and only while it changes; a locked loop
 //     doesn't count as changing, so a still patch writes nothing at all
-//   - SHIFT + T1: saved at once
+//   - PAGE + T1: saved at once
 //
 // A failed save (no card) waits RetryMs before the next automatic try.
 // See doc/modlab/features/sd-card-storage.md.

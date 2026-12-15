@@ -23,15 +23,15 @@ namespace modlab {
 // button indices (see apps/sequencer/ui/MatrixMap.h and ARCHITECTURE.md §3)
 static constexpr int KeyTrack0 = 16;
 static constexpr int KeyF0 = 32;
-static constexpr int KeySteps = 8;                  // SHIFT + S1, "STEPS" on the panel: back to the main view
+static constexpr int KeySteps = 8;                  // PAGE + S1, "STEPS" on the panel: back to the main view
 static constexpr int KeyPlay = 24;                  // PLAY: pause / continue; SHIFT + PLAY: restart
 static constexpr int KeyTempo = 25;                 // hold TEMPO + turn: the internal clock's tempo
 static constexpr int KeyShift = 30;
-static constexpr int KeyPage = 31;                  // PAGE: the engine's next page of parameters
+static constexpr int KeyPage = 31;                  // tap: the engine's next page of parameters; PAGE + S / T: printed pages
 static constexpr int KeyPatt = 26;                  // PATT held: the pattern page
-static constexpr int KeyMidiPage = KeyTrack0 + 3;   // SHIFT + T4, "MIDI OUTPUT" on the panel
-static constexpr int KeySave = KeyTrack0;           // SHIFT + T1, "PROJECT" on the panel: save to SD
-static constexpr int KeyRouting = KeyTrack0 + 2;    // SHIFT + T3, "ROUTING" on the panel: send to (cross-mod)
+static constexpr int KeyMidiPage = KeyTrack0 + 3;   // PAGE + T4, "MIDI OUTPUT" on the panel
+static constexpr int KeySave = KeyTrack0;           // PAGE + T1, "PROJECT" on the panel: save to SD
+static constexpr int KeyRouting = KeyTrack0 + 2;    // PAGE + T3, "ROUTING" on the panel: send to (cross-mod)
 static constexpr int NumLeds = 32;          // buttons 0..31 have an LED; F1..F5 (32..36) don't
 inline int stepToKey(int step) { return step < 8 ? 8 + step : step - 8; }
 inline int keyToStep(int key) { return key < 8 ? key + 8 : key - 8; }
@@ -667,7 +667,7 @@ private:
         }
     }
 
-    // ---- MIDI page (SHIFT + T4): one tile per setting, icon above title + value ----
+    // ---- MIDI page (PAGE + T4): one tile per setting, icon above title + value ----
 
     // 15 x 15 pixel icons: '#' = paint (MediumBright), 'o' = line (Bright),
     // '.' = black, ' ' = leave the background
