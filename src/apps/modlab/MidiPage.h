@@ -4,12 +4,14 @@
 // OUT. Pure logic, like Engines.h: the settings as F1..F4 fields, their
 // editing and formatting, note names and the standard MIDI CC names.
 //
-//   F1 MODE   OFF / NOTE / CC   (NOTE only for engines with MidiNotes)
+//   F1 MODE   OFF / NOTE / CC   (any mode; NOTE is TURING's natural one)
 //   F2 CHAN   MIDI channel 1..16
 //   F3 CC     controller 0..119, shown with its standard name (CC mode)
 //   F4 VEL    note velocity 1..127 (NOTE mode). SHIFT + F4 chooses a source
 //             for it (the cross-modulation picker), hold F4 + turn its amount:
 //             each note takes the source's value as it plays (noteVelocity).
+//   F5 THRESH NOTE mode: a note sounds while the CV is above -5.0..+5.0 V, or
+//             GATE: the mode's own gate plays them (TURING, LFO; their default)
 
 #include "Engines.h"
 #include "Modulation.h"
@@ -18,16 +20,22 @@
 
 namespace modlab {
 
-enum MidiField { MfMode, MfChannel, MfCc, MfVelocity, MidiFieldCount };
+enum MidiField { MfMode, MfChannel, MfCc, MfVelocity, MfThreshold, MidiFieldCount };
 
 static const ParamInfo midiFields[MidiFieldCount] = {
     { "MODE", 0, int(MidiMode::Last) - 1, int(MidiMode::Cc) },
     { "CHAN", 1, 16, 1 },
     { "CC",   0, 119, 1 },
     { "VEL",  1, 127, 100 },
+    { "THRESH", MidiThresholdGate, MidiThresholdMax, 0 },
 };
 
-inline bool midiCanNote(const Channel &ch) { return ch.desc().flags & MidiNotes; }
+inline bool midiCanNote(const Channel &ch) { return ch.type != EngineType::Off; }
+
+// THRESH's lowest setting: GATE for engines with their own note gates.
+inline int midiThresholdMin(const Channel &ch) {
+    return (ch.desc().flags & NoteGates) ? MidiThresholdGate : MidiThresholdMin;
+}
 
 // The velocity's slot in Command::SetModSource (after the parameters).
 static constexpr int MidiVelocitySlot = MaxParams;
@@ -63,7 +71,7 @@ inline bool midiFieldActive(const Channel &ch, int field) {
     if (field == MfMode) return true;
     if (ch.midiMode == MidiMode::Off) return false;
     if (field == MfCc) return ch.midiMode == MidiMode::Cc;
-    if (field == MfVelocity) return ch.midiMode == MidiMode::Note;
+    if (field == MfVelocity || field == MfThreshold) return ch.midiMode == MidiMode::Note;
     return true;
 }
 
@@ -90,6 +98,9 @@ inline void editMidiField(Channel &ch, int field, int delta) {
     case MfVelocity:
         ch.midiVelocity = uint8_t(clampi(ch.midiVelocity + delta, midiFields[MfVelocity].min, midiFields[MfVelocity].max));
         break;
+    case MfThreshold:
+        ch.midiThreshold = clampi(ch.midiThreshold + delta, midiThresholdMin(ch), MidiThresholdMax);
+        break;
     }
 }
 
@@ -100,6 +111,10 @@ inline void formatMidiField(const Channel &ch, int field, char *buf, int len) {
     case MfChannel:  std::snprintf(buf, len, "%d", ch.midiChannel + 1); break;
     case MfCc:       std::snprintf(buf, len, "%d", ch.midiCc); break;
     case MfVelocity: std::snprintf(buf, len, "%d", ch.midiVelocity); break;
+    case MfThreshold:
+        if (ch.midiThreshold <= MidiThresholdGate) std::snprintf(buf, len, "GATE");
+        else std::snprintf(buf, len, "%+.1fV", ch.midiThreshold * 0.1);
+        break;
     default:         std::snprintf(buf, len, "?"); break;
     }
 }

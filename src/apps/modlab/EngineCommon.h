@@ -93,6 +93,10 @@ struct TickIn {
     Rng *rng;                   // nullptr = forecast: random events don't happen
     const StepPattern *pattern; // the channel's playing pattern (engines with UsesPatterns)
     const LinkIn *link;         // the previous channel, if this engine links to it (linkPrev); else nullptr
+    // the channel's output stage (POLAR, LEVEL) as jack volts = cv x outScale +
+    // outOffset, for engines that compare their output with a threshold
+    float outScale;
+    float outOffset;
 };
 
 // One parameter's cross-modulation: a source (Modulation.h's SourceId, 0 =

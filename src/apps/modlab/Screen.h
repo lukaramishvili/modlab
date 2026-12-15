@@ -25,6 +25,7 @@ static constexpr int KeyTrack0 = 16;
 static constexpr int KeyF0 = 32;
 static constexpr int KeySteps = 8;                  // SHIFT + S1, "STEPS" on the panel: back to the main view
 static constexpr int KeyPlay = 24;                  // PLAY: pause / continue; SHIFT + PLAY: restart
+static constexpr int KeyTempo = 25;                 // hold TEMPO + turn: the internal clock's tempo
 static constexpr int KeyShift = 30;
 static constexpr int KeyPage = 31;                  // PAGE: the engine's next page of parameters
 static constexpr int KeyPatt = 26;                  // PATT held: the pattern page
@@ -126,15 +127,17 @@ public:
             title(" < CH%d", ui.channel);
         }
         c.drawText(2, 7, title);
-        // a storage notice for a moment, else GLIDE: shown while set, and while
-        // a T button is held (to edit it)
+        // a storage notice for a moment, else GLIDE while set (a held T button
+        // shows the whole channel strip in the parameter row)
         if (ui.notice) {
             c.drawText(100, 7, storageEventText(ui.notice));
+        } else if (ui.tempoHeld) {
+            drawTempo(c, ui);
         } else if (ui.paused && ui.heldTrack < 0) {
             c.fillRect(100, 2, 2, 5);                  // a pause sign
             c.fillRect(104, 2, 2, 5);
             c.drawText(109, 7, "PAUSED");
-        } else if (ch.glide != 0 || ui.heldTrack >= 0) {
+        } else if (ch.glide != 0) {
             FixedStringBuilder<24> glide;
             if (ch.glide == 0) glide("GLIDE OFF");
             else glide("GLIDE %s %d%%", ch.glide < 0 ? "RISE" : "FALL", std::abs(ch.glide));
@@ -143,10 +146,19 @@ public:
         FixedStringBuilder<16> volts("%+.2fV", double(ch.cv));
         int voltsX = ScreenW - 2 - c.textWidth(volts);
         c.drawText(voltsX, 7, volts);
+        int rightX = voltsX;
         if (pages > 1) {
             // which page of parameters F1..F5 show (PAGE switches)
             FixedStringBuilder<8> page("P%d/%d", pageBase / NumParams + 1, pages);
-            c.drawText(voltsX - 8 - c.textWidth(page), 7, page);
+            rightX -= 8 + c.textWidth(page);
+            c.drawText(rightX, 7, page);
+        }
+        // what MIDI out sends now ("NOTE C4", "CC1 64"), left of the volts,
+        // unless the tempo text needs the room
+        if (!ui.tempoHeld) {
+            char out[24];
+            midiOutReading(ch, out, sizeof(out));
+            if (out[0]) c.drawText(rightX - 8 - c.textWidth(out), 7, out);
         }
         c.setBlendMode(BlendMode::Set);
 
@@ -183,8 +195,15 @@ public:
             return;
         }
 
-        // parameter row aligned with F1..F5: the page the selected parameter is on
+        // parameter row aligned with F1..F5: the page the selected parameter
+        // is on; while a T button is held, the channel strip instead (GLIDE,
+        // POLAR, LEVEL on F1..F3)
         static constexpr int colW = 51;
+        if (ui.heldTrack >= 0 && ui.heldStep < 0) {
+            drawStrip(c, ch, ui);
+            if (ui.picker != PickNone) drawPicker(c, ch, ui, channels, histories, historyStart);
+            return;
+        }
         for (int col = 0; col < NumParams; ++col) {
             int i = pageBase + col;
             if (i >= ch.paramCount()) continue;
@@ -456,6 +475,39 @@ private:
         }
     }
 
+    // The channel strip in the parameter row: settings every channel has.
+    static void drawStrip(Canvas &c, const Channel &ch, const UiSnapshot &ui) {
+        static constexpr int colW = 51;
+        int field = clampi(ui.stripField, 0, StripFieldCount - 1);
+        for (int i = 0; i < NumParams; ++i) {
+            int x = i * colW;
+            bool sel = i == field;
+            if (sel) {
+                c.setColor(Color::Bright);
+                c.fillRect(x, 46, colW - 1, 18);
+                c.setBlendMode(BlendMode::Sub);
+            } else {
+                c.setColor(i < StripFieldCount ? Color::MediumBright : Color::Medium);
+            }
+            char value[16] = "-";
+            if (i < StripFieldCount) formatStrip(ch, i, value, sizeof(value));
+            c.drawTextCentered(x, 47, colW - 1, 8, i < StripFieldCount ? stripNames[i] : "-");
+            if (!sel) c.setColor(i < StripFieldCount ? Color::Bright : Color::Medium);
+            c.drawTextCentered(x, 55, colW - 1, 8, value);
+            c.setBlendMode(BlendMode::Set);
+        }
+        // a frame over the row: this is the channel's strip, not its mode's parameters
+        c.setColor(Color::Medium);
+        c.hline(0, 45, ScreenW);
+    }
+
+    // hold TEMPO: the internal clock's tempo; a clock on CLK IN overrides it
+    static void drawTempo(Canvas &c, const UiSnapshot &ui) {
+        FixedStringBuilder<32> tempo("TEMPO %d.%d BPM", ui.tempo / 10, ui.tempo % 10);
+        c.drawText(100, 7, tempo);
+        if (ui.externalClock) c.drawText(104 + c.textWidth(tempo), 7, "CLK IN");
+    }
+
     void drawPicker(Canvas &c, const Channel &ch, const UiSnapshot &ui,
                     const Channel *channels, const float *histories, int historyStart) {
         PickerItem items[MaxPickerItems];
@@ -661,6 +713,37 @@ private:
         c.fillRect(x + 2, y + h - 1, w - 4, 1);
     }
 
+    // THRESH: a wave crossing a dashed line (a voltage), or a gate pulse (GATE)
+    static void drawThresholdIcon(Canvas &c, int x, int y, bool gate) {
+        if (gate) {
+            c.setColor(Color::Bright);
+            c.hline(x, y + 13, 4); c.vline(x + 4, y + 3, 11); c.hline(x + 4, y + 3, 7);
+            c.vline(x + 11, y + 3, 11); c.hline(x + 11, y + 13, 4);
+            return;
+        }
+        c.setColor(Color::Medium);
+        for (int i = 0; i < 15; i += 2) c.point(x + i, y + 7);
+        static const int wave[15] = { 13, 11, 8, 5, 3, 2, 2, 3, 5, 8, 11, 13, 14, 14, 13 };
+        for (int i = 0; i < 15; ++i) {
+            c.setColor(wave[i] < 7 ? Color::Bright : Color::MediumBright);
+            c.point(x + i, y + wave[i]);
+            c.point(x + i, y + wave[i] - 1);
+        }
+    }
+
+    // What MIDI out sends now: the note sounding ("C4", "-" between notes) or the CC value.
+    static void midiOutReading(const Channel &ch, char *buf, int len) {
+        if (ch.type == EngineType::Off || ch.midiMode == MidiMode::Off) { std::snprintf(buf, len, "%s", ""); return; }
+        if (ch.midiMode == MidiMode::Note) {
+            if (!ch.noteOn) { std::snprintf(buf, len, "NOTE -"); return; }
+            char name[8];
+            midiNoteName(voltsToNote(ch.noteCv), name, sizeof(name));
+            std::snprintf(buf, len, "NOTE %s", name);
+            return;
+        }
+        std::snprintf(buf, len, "CC%d %d", ch.midiCc, voltsToCc(ch.cv));
+    }
+
     void drawMidiPage(Canvas &c, const Channel &ch, const UiSnapshot &ui, const float *sources, const Channel *channels) {
         bool engineOff = ch.type == EngineType::Off;
         // the velocity a note would get now (its source's value now, else VEL)
@@ -675,44 +758,62 @@ private:
         }
         bool velHeld = ui.heldParam == MfVelocity && velTag[0];
         bool notes = ch.midiMode == MidiMode::Note && midiCanNote(ch);
-        bool sending = !engineOff && ch.midiMode != MidiMode::Off;
+        bool gateNotes = notes && ch.midiThreshold <= MidiThresholdGate;
         int field = clampi(ui.midiField, 0, MidiFieldCount - 1);
 
-        // header: page and channel on the left, what the selected setting means on the right
+        // header: page and channel on the left; on the right what MIDI out sends
+        // now (a notice, or the tempo while TEMPO is held)
         c.setColor(Color::Bright);
         c.fillRect(0, 0, ScreenW, 10);
         c.setBlendMode(BlendMode::Sub);
         FixedStringBuilder<32> title("MIDI OUT  CH%d %s", ui.channel + 1, ch.desc().name);
         c.drawText(2, 7, title);
+        FixedStringBuilder<32> right;
+        char out[24];
+        midiOutReading(ch, out, sizeof(out));
+        if (ui.notice) right("%s", storageEventText(ui.notice));
+        else if (ui.tempoHeld) right("TEMPO %d.%d BPM%s", ui.tempo / 10, ui.tempo % 10, ui.externalClock ? " CLK IN" : "");
+        else right("%s", out);
+        c.drawText(ScreenW - 2 - c.textWidth(right), 7, right);
+        c.setBlendMode(BlendMode::Set);
+
+        // the line under the tiles: what the selected setting means
         char ccName[32];
         midiCcName(ch.midiCc, ccName, sizeof(ccName));
-        FixedStringBuilder<48> info;
-        if (ui.notice) info("%s", storageEventText(ui.notice));
-        else if (engineOff) info("CHANNEL IS OFF");
+        FixedStringBuilder<64> info;
+        if (engineOff) info("CHANNEL IS OFF");
         else if (field == MfMode) {
             if (ch.midiMode == MidiMode::Off) info("SENDS NOTHING");
-            else if (notes) info("A NOTE PER FIRED STEP");
+            else if (notes) info(gateNotes ? "A NOTE PER GATE" : "A NOTE WHILE THE CV IS ABOVE THRESH");
             else info("CV -5..+5V = 0..127");
         } else if (field == MfChannel) info("MIDI CHANNEL %d", ch.midiChannel + 1);
         else if (field == MfCc) info("CC %d %s", ch.midiCc, ccName);
-        else if (velHeld) info("VELOCITY FROM %s %+d%%", velTag, int(velMod.amount));
-        else if (velTag[0]) info("VELOCITY FROM %s, NOW %d", velTag, velocity);
-        else info("NOTE VELOCITY %d", ch.midiVelocity);
-        c.drawText(ScreenW - 2 - c.textWidth(info), 7, info);
-        c.setBlendMode(BlendMode::Set);
+        else if (field == MfVelocity) {
+            if (!notes) info("NOTE MODE ONLY");
+            else if (velHeld) info("VELOCITY FROM %s %+d%%", velTag, int(velMod.amount));
+            else if (velTag[0]) info("VELOCITY FROM %s, NOW %d", velTag, velocity);
+            else info("NOTE VELOCITY %d   SHIFT+F4: A SOURCE", ch.midiVelocity);
+        } else {
+            if (!notes) info("NOTE MODE ONLY");
+            else if (gateNotes) info("NOTES FROM THE %s GATE", ch.desc().name);
+            else info("A NOTE WHILE CV > %+.1fV", ch.midiThreshold * 0.1);
+        }
+        if (ui.picker == PickNone) {                   // a picker covers the page
+            c.setColor(Color::Medium);
+            c.drawTextCentered(0, 55, ScreenW, 8, info);
+        }
 
         // tiles, one per F button
         static constexpr int colW = 51;
-        static const char *const names[NumParams] = { "MODE", "CHAN", "CC", "VEL", "OUT" };
-        for (int i = 0; i < NumParams; ++i) {
+        for (int i = 0; i < MidiFieldCount; ++i) {
             int x = i * colW;
             bool sel = i == field;
-            bool active = i < MidiFieldCount ? !engineOff && midiFieldActive(ch, i) : sending;
+            bool active = !engineOff && midiFieldActive(ch, i);
             if (sel) {
                 c.setColor(Color::Low);
-                roundFill(c, x + 1, 12, colW - 2, 52);
+                roundFill(c, x + 1, 12, colW - 2, 42);
             }
-            int ix = x + (colW - 15) / 2, iy = 16;
+            int ix = x + (colW - 15) / 2, iy = 14;
             char value[16] = "-";
             if (active) {
                 switch (i) {
@@ -724,27 +825,10 @@ private:
                 case MfChannel: drawDinIcon(c, ix, iy); break;
                 case MfCc: drawKnob(c, ix, iy, voltsToCc(ch.cv) / 127.f); break;
                 case MfVelocity: drawVelocityIcon(c, ix, iy, velocity); break;
+                case MfThreshold: drawThresholdIcon(c, ix, iy, gateNotes); break;
                 default: break;
                 }
-                if (i < MidiFieldCount) {
-                    formatMidiField(ch, i, value, sizeof(value));
-                } else if (notes) {
-                    // the note it plays now; lit while the gate is high
-                    midiNoteName(voltsToNote(ch.rawCv), value, sizeof(value));
-                    c.setFont(Font::Small);
-                    c.setColor(ch.gate ? Color::Bright : Color::Medium);
-                    c.drawTextCentered(x, iy + 3, colW - 1, 10, value);
-                    c.setFont(Font::Tiny);
-                    std::snprintf(value, sizeof(value), "%s", ch.gate ? "ON" : "");
-                } else {
-                    // CC meter: the value being sent, 0..127
-                    int v = voltsToCc(ch.cv);
-                    c.setColor(Color::MediumLow);
-                    c.drawRect(x + 9, iy + 4, colW - 19, 7);
-                    c.setColor(Color::Bright);
-                    c.fillRect(x + 10, iy + 5, (colW - 21) * v / 127, 5);
-                    std::snprintf(value, sizeof(value), "%d", v);
-                }
+                formatMidiField(ch, i, value, sizeof(value));
             } else if (i == MfMode) {
                 drawJack(c, ix, iy, true);
                 std::snprintf(value, sizeof(value), "%s", engineOff ? "-" : "OFF");
@@ -759,12 +843,12 @@ private:
                 FixedStringBuilder<16> name;
                 if (velHeld) name("%s", velTag);
                 else name("VEL %s", velTag);
-                c.drawTextCentered(x, 37, colW - 1, 8, name);
+                c.drawTextCentered(x, 34, colW - 1, 8, name);
             } else {
-                c.drawTextCentered(x, 37, colW - 1, 8, names[i]);
+                c.drawTextCentered(x, 34, colW - 1, 8, midiFields[i].name);
             }
             c.setColor(active || i == MfMode ? Color::Bright : Color::Medium);
-            c.drawTextCentered(x, 47, colW - 1, 8, value);
+            c.drawTextCentered(x, 44, colW - 1, 8, value);
         }
     }
 

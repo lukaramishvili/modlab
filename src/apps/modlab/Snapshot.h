@@ -16,7 +16,22 @@ namespace modlab {
 static constexpr int SnapshotVersion = 1;
 
 static constexpr int UiIntervalMs = 20;     // the UI task runs (and samples the scope) this often
-static constexpr int InternalClockMs = 125; // fallback clock: 8 Hz (120 BPM 16ths)
+static constexpr int InternalClockMs = 125; // fallback clock at the default tempo: 8 Hz (120 BPM 16ths)
+
+// TEMPO: the internal clock's tempo, in tenths of a BPM (1200 = 120.0 BPM),
+// as the sequencer firmware: 1.0 .. 1000.0 BPM. The internal clock runs 16ths
+// (4 pulses a beat), used whenever no clock arrives on CLK IN.
+static constexpr int DefaultTempo = 1200;
+static constexpr int MinTempo = 10;
+static constexpr int MaxTempo = 10000;
+static constexpr int InternalPulsesPerBeat = 4;
+
+// Milliseconds between internal clock pulses at this tempo (tenths of a BPM).
+inline float internalClockPeriodMs(int tempo) {
+    if (tempo < MinTempo) tempo = MinTempo;
+    if (tempo > MaxTempo) tempo = MaxTempo;
+    return 600000.f / (float(tempo) * InternalPulsesPerBeat);
+}
 
 // Scope history kept per channel by the UI: one sample per UI frame, from the
 // left edge of the screen to "now" in the middle (256 / 2 + 1 samples).
@@ -42,6 +57,12 @@ struct UiSnapshot {
     bool paused = false;        // PLAY toggled off: the channels stand still
     bool patternPage = false;   // PATT held: the pattern page (pattern engines)
     bool latchHeld = false;     // pattern page: F1 LATCH held (switches wait for its release)
+    bool tempoHeld = false;     // TEMPO held: the header shows the tempo, turning changes it
+    int stripField = 0;         // the channel strip's selected setting, 0..2 (hold T + F1..F3)
+    // not part of the UI state, filled in for drawing: the module's TEMPO
+    // (tenths of a BPM) and whether a clock on CLK IN overrides it
+    int tempo = DefaultTempo;
+    bool externalClock = false;
 };
 
 // What the SD card storage reports to the UI (ModLabStorage.h).
@@ -107,6 +128,9 @@ struct ModuleSnapshot {
     // the CV inputs, volts (SLEW can follow them)
     float cvIn[NumCvInputs] = {};
 
+    // TEMPO, tenths of a BPM: the internal clock's tempo (part of the patch)
+    int tempo = DefaultTempo;
+
     // clock timing as the engine sees it; drives the scope forecast
     ClockForecast clock;
 
@@ -138,18 +162,26 @@ inline void snapshotSources(const ModuleSnapshot &snap, float *sources) {
 
 // Runs the module forward by `ms` milliseconds the way EngineTask does: every
 // channel ticked each ms with the shared RNG, the clock from the snapshot (or
-// the internal 8 Hz clock when it has none), the scope history sampled every
+// the internal clock at the snapshot's tempo when it has none), the scope history sampled every
 // UiIntervalMs. Deterministic: the same snapshot always gives the same result.
 inline void runSnapshot(ModuleSnapshot &snap, int ms) {
     Rng rng;
     rng.s = snap.rng ? snap.rng : Rng().s;
-    float period = snap.clock.period > 0.f ? snap.clock.period : InternalClockMs * 0.001f;
-    int periodMs = int(std::lround(period * 1000.f));
-    if (periodMs < 1) periodMs = 1;
-    int sinceMs = int(std::lround(snap.clock.sinceLast * 1000.f));
+    // the snapshot's clock (measured, or the internal one as captured), else
+    // the internal clock at the tempo; fractional, like the engine task's
+    float periodMs = snap.clock.period > 0.f ? snap.clock.period * 1000.f
+                                             : internalClockPeriodMs(snap.tempo);
+    if (periodMs < 1.f) periodMs = 1.f;
+    float period = periodMs * 0.001f;
+    float sinceMs = snap.clock.sinceLast * 1000.f;         // fractional: runs can be split up
     for (int t = 0; t < ms; ++t) {
         int clocks = 0;
-        if (++sinceMs >= periodMs) { sinceMs = 0; clocks = 1; }
+        sinceMs += 1.f;
+        if (sinceMs >= periodMs) {
+            sinceMs -= periodMs;
+            if (sinceMs >= periodMs) sinceMs = 0.f;
+            clocks = 1;
+        }
         float sources[NumSources];
         snapshotSources(snap, sources);                     // the CV inputs stay where they are
         ModSources mods;

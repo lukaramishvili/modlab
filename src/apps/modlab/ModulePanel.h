@@ -79,6 +79,7 @@ public:
         if (ui.heldStep >= 0) pressed[stepToKey(ui.heldStep)] = true;
         if (ui.heldTrack >= 0) pressed[KeyTrack0 + ui.heldTrack] = true;
         if (ui.shiftHeld) pressed[KeyShift] = true;
+        if (ui.tempoHeld) pressed[KeyTempo] = true;
         bool encoderPressed = ui.encoderHeld || marks.encoderPressed;
 
         using sim::Frontpanel::Widget;

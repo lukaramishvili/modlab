@@ -185,7 +185,12 @@ Engines are **data passed in, not class hierarchies**:
 - **RANDOM**: values rolled in advance (a queue of 4), so each glide starts
   early and **lands on the next step** (the first look-ahead glide, see
   `doc/modlab/lookahead-slew.md`). A forecast (no `rng`) reads the same
-  queue, so the scope's dotted path is exact for the queued steps.
+  queue, so the scope's dotted path is exact for the queued steps. A new
+  value every clock; the gate is high above THRESH (in jack volts, via
+  `TickIn::outScale/outOffset`), RETRIG or TIE across steps.
+- **Channel strip** (`Channel::polar`, `level`, `glide`): after the engine,
+  POLAR (UNI moves the swing from `EngineDesc::swing` above its centre),
+  LEVEL (scaling), then GLIDE. Hold T + F1–F3 + turn.
 - `Rng` is xorshift32. Engines must never call `rand()` or allocate memory.
 
 ### Core (`ModLabCore.h`)
@@ -194,8 +199,9 @@ Engines are **data passed in, not class hierarchies**:
   installs the clock/reset interrupt handlers and sets the default patch
   (CH1 LFO, CH2 TURING).
 - `EngineTask::update()` (every 1 ms): applies queued UI commands, counts new
-  clock pulses. If there has been no external clock for 2 s, it uses an
-  internal 8 Hz clock. It handles reset, collects every **cross-modulation**
+  clock pulses. If there has been no external clock for 2 s, it uses the
+  internal clock: 16ths at TEMPO (`SharedState::tempo`, tenths of a BPM;
+  a fractional period, so pulses land on whole ms and average exactly). It handles reset, collects every **cross-modulation**
   source of the previous tick (`collectSources`), builds each channel's
   **effective params** from its slots (`modulatedParams`, Modulation.h),
   ticks all channels, converts volts with the **stored calibration**

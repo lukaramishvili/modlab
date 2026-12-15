@@ -1,6 +1,9 @@
 #pragma once
 
 // LFO: sine, triangle, saw up/down, square, sample & hold.
+//
+// Gate: high for the first WIDTH % of each cycle. MIDI NOTE mode: a note
+// starts when the gate rises (pitch = the CV then) and ends when it falls.
 
 #include "../EngineCommon.h"
 
@@ -21,11 +24,13 @@ static const ParamInfo lfoParams[NumParams] = {
 struct LfoState {
     float phase;
     float sampleHold;
+    bool gate;          // the last tick's gate, for its edges (MIDI notes)
 };
 
 static const StateField lfoStateFields[] = {
     { "phase",      StateField::Float, offsetof(LfoState, phase) },
     { "sampleHold", StateField::Float, offsetof(LfoState, sampleHold) },
+    { "gate",       StateField::Bool,  offsetof(LfoState, gate) },
 };
 
 inline float lfoRateHz(int raw) {
@@ -88,6 +93,13 @@ inline void lfoTick(LfoState &s, const TickIn &in, TickOut &out) {
 
     out.cv = clampf(p[LfoOffset] * 0.1f + p[LfoDepth] * 0.1f * y, -5.f, 5.f);
     out.gate = ph < w;
+    // MIDI notes: a rising gate starts one (also a new cycle that skipped the
+    // low part, at very high rates), a falling gate ends it
+    bool rise = out.gate && (!s.gate || wrapped);
+    bool fall = !out.gate && s.gate;
+    out.stepped = rise || fall;
+    out.fired = rise;
+    s.gate = out.gate;
     out.taps[LfoTapPhase] = ph;
     float quad = ph + 0.25f;
     out.taps[LfoTapQuad] = lfoShape(p[LfoShape], quad >= 1.f ? quad - 1.f : quad, w, s.sampleHold);

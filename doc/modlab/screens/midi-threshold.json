@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "caption": "MIDI page, F5 THRESH: CH4 RANDOM plays a note on each step whose value is above +1.0 V",
+  "run": 6,
+  "panel": {"press": ["F5"], "turn": "cw", "patch": ["MIDI OUT"]},
+  "ui": { "channel": 3, "midiPage": true, "midiField": 4 },
+  "channels": [ { "type": "LFO" }, { "type": "TURING" }, { "type": "OFF" },
+    { "type": "RANDOM", "params": [0, 0, 0, 30, 0], "midi": { "mode": "NOTE", "threshold": 1.0 } } ]
+}

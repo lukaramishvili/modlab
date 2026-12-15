@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "caption": "PATT + SHIFT + S4: edit P4 (underlined, red LED) while P1 keeps playing (green)",
+  "run": 1.5,
+  "panel": {"press": ["PATT", "S4"]},
+  "ui": { "channel": 0, "patternPage": true, "shiftHeld": true },
+  "channels": [
+    { "type": "303", "pattern": 0, "editPattern": 3, "patterns": [
+      { "slot": 0, "time": "NNTNNRNNNTNNRNNN", "pitch": "C C+> D#/ C G- C C+> A#/ G C> D# F/ C C C C" },
+      { "slot": 3, "time": "NRNNTNRN", "pitch": "A- A> C/ E A- G" } ] },
+    { "type": "303 VEL" }
+  ]
+}

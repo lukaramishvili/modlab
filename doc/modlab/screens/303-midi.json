@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "caption": "CH1 303's MIDI page: NOTE, THRESH GATE (notes follow the 303's gate, slides overlap); velocity comes from CH2 303 VEL",
+  "run": 3,
+  "panel": {"patch": ["MIDI OUT"]},
+  "ui": { "channel": 0, "midiPage": true, "midiField": 4 },
+  "channels": [
+    { "type": "303", "patterns": [ { "slot": 0, "time": "NNTNNRNNNTNNRNNN", "pitch": "C C+> D#/ C G- C C+> A#/ G C> D# F/ C C C C" } ] },
+    { "type": "303 VEL", "midi": { "mode": "OFF" } }
+  ]
+}

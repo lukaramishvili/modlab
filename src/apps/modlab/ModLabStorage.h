@@ -30,13 +30,13 @@ public:
         if (!_started) {
             _started = true;
             if (!_skipLoad && load()) return;
-            _policy.baseline(nowMs, patchKey(_s.channels, NumChannels), stateKey(_s.channels, NumChannels));
+            _policy.baseline(nowMs, patchKey(_s.channels, NumChannels, _s.tempo), stateKey(_s.channels, NumChannels));
             return;
         }
         if (_loading) {
             if (_s.loadDone.load(std::memory_order_acquire) != _s.loadRequest.load(std::memory_order_relaxed)) return;
             _loading = false;
-            _policy.baseline(nowMs, patchKey(_s.channels, NumChannels), stateKey(_s.channels, NumChannels));
+            _policy.baseline(nowMs, patchKey(_s.channels, NumChannels, _s.tempo), stateKey(_s.channels, NumChannels));
             return;
         }
         if (_capturing) {
@@ -49,7 +49,7 @@ public:
         bool manual = requests != _seenRequests;
         _seenRequests = requests;
         // the live channels are read without the engine's copy: only to notice changes
-        if (_policy.due(nowMs, patchKey(_s.channels, NumChannels), stateKey(_s.channels, NumChannels), manual)) {
+        if (_policy.due(nowMs, patchKey(_s.channels, NumChannels, _s.tempo), stateKey(_s.channels, NumChannels), manual)) {
             _manual = manual;
             _capturing = true;
             _s.captureRequest.fetch_add(1, std::memory_order_release);
@@ -84,6 +84,7 @@ private:
         }
         if (!readFile(SaveFile) && !readFile(SaveTempFile)) return false;
         _s.loadFrom = _snap.channels;
+        _s.loadTempo = _snap.tempo;
         _s.loadedUi = _snap.ui;
         _s.uiLoads.fetch_add(1, std::memory_order_release);
         _s.loadRequest.fetch_add(1, std::memory_order_release);
@@ -95,12 +96,13 @@ private:
     void save(uint32_t nowMs) {
         _snap = ModuleSnapshot();
         for (int i = 0; i < NumChannels; ++i) _snap.channels[i] = _s.saveCopy[i];
+        _snap.tempo = _s.saveTempo;
         _snap.ui.channel = _s.uiChannel;
         _snap.ui.param = _s.uiParam;
         int len = writeSnapshotJson(_snap, _json, sizeof(_json), false);
         bool ok = len < int(sizeof(_json)) && mount() && writeFile(len);
         if (ok) {
-            _policy.saved(nowMs, patchKey(_s.saveCopy, NumChannels), stateKey(_s.saveCopy, NumChannels));
+            _policy.saved(nowMs, patchKey(_s.saveCopy, NumChannels, _s.saveTempo), stateKey(_s.saveCopy, NumChannels));
             if (_manual) notify(StorageSaved);
         } else {
             _mounted = false;                   // card pulled? mount again next time

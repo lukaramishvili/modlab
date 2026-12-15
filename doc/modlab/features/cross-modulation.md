@@ -280,7 +280,10 @@ Size: about 600–800 lines including tests. Time: about 1.5–2 hours.
 - **CV IN 1–4** are sources already (the ADC is read now): tiles "CV IN 1"…"4"
   at the end of the first picker level, tags "I1"…"I4".
 - **Parameter links** are tagged by F number: "1.2" = CH1's F2 parameter (a
-  letter was ambiguous: TURING has RANGE and RATE).
+  letter was ambiguous: TURING has RANGE and RATE). Modes with a second
+  parameter page (PAGE) continue the count: the 303's page 2 is "1.6",
+  "1.7" (up to "1.10" for two full pages). SHIFT + F*x* sets the source of
+  the parameter on the page shown.
 - **Tiles** are 44 × 42 px, 5 per row, filling the panel; there is no partly
   visible sixth tile: the position dots and the "3/13" counter show there is
   more.

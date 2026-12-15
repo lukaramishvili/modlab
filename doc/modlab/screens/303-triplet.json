@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "caption": "TIME 3/4: the 303's triplet time, a step 4/3 as long, LENGTH 12 keeps it in bars",
+  "run": 3,
+  "panel": {"press": ["F3"], "turn": "cw"},
+  "ui": { "channel": 0, "param": 2 },
+  "channels": [
+    { "type": "303", "params": [0, 12, 1, 0, 6], "patterns": [ { "slot": 0, "time": "NNTNNRNNNTNNRNNN", "pitch": "C C+> D#/ C G- C C+> A#/ G C> D# F/ C C C C" } ] },
+    { "type": "303 VEL" }
+  ]
+}

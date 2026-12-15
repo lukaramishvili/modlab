@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "caption": "Hold F1 + turn: CH1 TRANSP follows CH3's slow LFO at +50 %, so the line moves between keys",
+  "run": 4,
+  "panel": {"press": ["F1"], "turn": "cw", "patch": ["CV1", "GATE1"]},
+  "ui": { "channel": 0, "param": 0, "heldParam": 0 },
+  "channels": [
+    { "type": "303", "mods": [["3C", 50], ["", 0], ["", 0], ["", 0], ["", 0], ["", 0], ["", 0]], "patterns": [ { "slot": 0, "time": "NNTNNRNNNTNNRNNN", "pitch": "C C+> D#/ C G- C C+> A#/ G C> D# F/ C C C C" } ] },
+    { "type": "303 VEL" },
+    { "type": "LFO", "params": [1, 15, 50, 25, 50] }
+  ]
+}

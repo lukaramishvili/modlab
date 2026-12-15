@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "caption": "Hold S2 + F2: accent on / off for the note on S2 (the dot above its bar; S2 plays C UP)",
+  "run": 3,
+  "panel": {"press": ["F2"]},
+  "ui": { "channel": 0, "heldStep": 1 },
+  "channels": [
+    { "type": "303", "patterns": [ { "slot": 0, "time": "NNTNNRNNNTNNRNNN", "pitch": "C C+> D#/ C G- C C+> A#/ G C> D# F/ C C C C" } ] },
+    { "type": "303 VEL" }
+  ]
+}

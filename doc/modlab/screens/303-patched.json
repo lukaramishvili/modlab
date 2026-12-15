@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "caption": "Two acid lines: CH1 303 + CH2 303 VEL, CH3 303 + CH4 303 VEL (MODE ENV for a filter); a clock in CLK IN",
+  "run": 4,
+  "panel": {"patch": ["CLK IN", "CV1", "GATE1", "CV2", "GATE2", "CV3", "GATE3", "CV4"]},
+  "ui": { "channel": 2 },
+  "channels": [
+    { "type": "303", "patterns": [ { "slot": 0, "time": "NNTNNRNNNTNNRNNN", "pitch": "C C+> D#/ C G- C C+> A#/ G C> D# F/ C C C C" } ] },
+    { "type": "303 VEL" },
+    { "type": "303", "params": [7, 8, 0, -1, 12], "patterns": [ { "slot": 0, "time": "NTNRNNTN", "pitch": "C> C/ D# G-> C" } ] },
+    { "type": "303 VEL", "params": [80, 40, 90, 2, 1] }
+  ]
+}

@@ -29,6 +29,10 @@ plan below, §0 says so.
   long run of accents reaches about full ACCENT at any SWEEP (without it,
   more SWEEP made every accent quieter).
 - **The simulator's state save** moved from PAGE to SHIFT + PAGE.
+- **MIDI notes after the merge with THRESH:** the 303 has `NoteGates`, so
+  its MIDI page's THRESH defaults to GATE and `Channel::updateNotes` makes
+  its notes; `MidiGateNotes` adds the note-off at the gate's fall, and the
+  note's pitch is `Channel::notePitch` (a slide's target).
 - **RAM:** 16 slots per channel live in `Channel` (740 bytes a channel). The
   firmware now uses 96.8 KB of the 128 KB SRAM (it was 67 KB); the UI task's
   stack grew to 6 KB (a VEL forecast copies two channels), the SD save buffer

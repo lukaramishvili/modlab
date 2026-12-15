@@ -20,6 +20,7 @@
 // See doc/modlab/features/sd-card-storage.md.
 
 #include "Engines.h"
+#include "Snapshot.h"           // DefaultTempo
 
 namespace modlab {
 
@@ -34,19 +35,23 @@ inline uint32_t fnv1a(uint32_t h, const void *data, int len) {
     return h;
 }
 
-// The patch: what the user set.
-inline uint32_t patchKey(const Channel *channels, int count) {
+// The patch: what the user set (TEMPO included).
+inline uint32_t patchKey(const Channel *channels, int count, int tempo = DefaultTempo) {
     uint32_t h = 2166136261u;
+    h = fnv1a(h, &tempo, int(sizeof(tempo)));
     for (int i = 0; i < count; ++i) {
         const Channel &ch = channels[i];
         uint8_t type = uint8_t(ch.type);
-        uint8_t midi[6] = { uint8_t(ch.midiMode), ch.midiChannel, ch.midiCc, ch.midiVelocity,
-                            ch.midiVelocityMod.source, uint8_t(ch.midiVelocityMod.amount) };
+        uint8_t midi[7] = { uint8_t(ch.midiMode), ch.midiChannel, ch.midiCc, ch.midiVelocity,
+                            ch.midiVelocityMod.source, uint8_t(ch.midiVelocityMod.amount),
+                            uint8_t(int8_t(ch.midiThreshold)) };
         h = fnv1a(h, &type, 1);
         h = fnv1a(h, ch.params, int(sizeof(ch.params)));
         h = fnv1a(h, ch.stepLevel, int(sizeof(ch.stepLevel)));
         h = fnv1a(h, &ch.glide, int(sizeof(ch.glide)));
-        h = fnv1a(h, midi, 6);
+        h = fnv1a(h, &ch.polar, 1);
+        h = fnv1a(h, &ch.level, int(sizeof(ch.level)));
+        h = fnv1a(h, midi, 7);
         h = fnv1a(h, &ch.stepEdits, 1);
         // patterns only where an engine uses them (they stay when the type changes)
         if (ch.desc().flags & UsesPatterns) {

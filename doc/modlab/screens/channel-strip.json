@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "caption": "Hold T4 + F3: CH4's channel strip, LEVEL 60 % scales RANDOM's output (POLAR UNI: 0..3 V)",
+  "run": 6,
+  "panel": { "press": ["T4", "F3"], "turn": "ccw", "patch": ["CV4", "GATE4"] },
+  "ui": { "channel": 3, "heldTrack": 3, "stripField": 2 },
+  "channels": [ { "type": "LFO" }, { "type": "TURING" }, { "type": "OFF" },
+    { "type": "RANDOM", "params": [10, 40, 1, 50, 0], "polar": "UNI", "level": 60 } ]
+}

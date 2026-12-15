@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "caption": "PATT + F1 LATCH held: pick patterns on several channels (T + S), they switch together when F1 is released",
+  "run": 1.5,
+  "panel": {"press": ["PATT", "F1", "T3", "S2"]},
+  "ui": { "channel": 0, "patternPage": true, "latchHeld": true },
+  "channels": [
+    { "type": "303", "patterns": [ { "slot": 0, "time": "NNTNNRNNNTNNRNNN", "pitch": "C C+> D#/ C G- C C+> A#/ G C> D# F/ C C C C" }, { "slot": 1, "time": "NRNRNNTN", "pitch": "A- A> C/ E A-" } ] },
+    { "type": "303 VEL" },
+    { "type": "303", "patterns": [ { "slot": 0, "time": "NTNRNNTN", "pitch": "C> C/ D# G-> C" }, { "slot": 1, "time": "NNNNNNNN", "pitch": "C C' C C' D# C' C G" } ] },
+    { "type": "303 VEL" }
+  ]
+}

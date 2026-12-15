@@ -33,7 +33,10 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 | hold S1–S16 + turn | hold A–K / Z–M, comma + wheel | TURING: per-step level; 303: the note's pitch |
 | hold S1–S16 + F1–F4 | hold A–K … + F1–F4 | 303: NOTE/TIE/REST, accent, slide, octave ([303.md](303.md#editing-steps)) |
 | hold PATT | hold 3 | the pattern page: S1–S16 switch patterns, F1–F5 LATCH, NOW, COPY, PASTE, CANCEL, encoder press = random fill ([303.md](303.md#the-pattern-page-hold-patt)) |
-| hold T1–T8 + turn | hold Q–I + wheel | that channel's GLIDE, any mode: CCW slows rises, CW slows falls ([glide.md](../features/glide.md)) |
+| hold T1–T8 | hold Q–I | the parameter row shows that channel's strip: GLIDE, POLAR, LEVEL ([channel-strip.md](../features/channel-strip.md)) |
+| hold T1–T8 + F1–F3 | hold Q–I + F1–F3 | choose GLIDE, POLAR or LEVEL |
+| hold T1–T8 + turn | hold Q–I + wheel | edit it: GLIDE CCW slows rises, CW slows falls ([glide.md](../features/glide.md)); POLAR BI/UNI; LEVEL 5 % a detent (SHIFT: 1 %) |
+| hold TEMPO + turn | hold 2 + wheel | the internal clock's tempo, 1 BPM a detent; also push the encoder (hold Space): 0.1 BPM; SHIFT: ×10 ([tempo.md](../features/tempo.md)) |
 | PLAY | 1 | pause / continue the whole module ([play-pause.md](../features/play-pause.md)) |
 | SHIFT + PLAY | Left Shift + 1 | restart every channel |
 | SHIFT + F1–F5 | Left Shift + F1–F5 | choose that parameter's cross-mod source ([cross-modulation](#cross-modulation)) |
@@ -58,7 +61,8 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
   module's stored CV calibration (1 V/oct accurate on hardware; default
   calibration in the simulator).
 - **Clock:** rising edges on CLK IN. If no clock arrives for 2 s, ModLab
-  switches to an **internal clock of 8 Hz** (16th notes at 120 BPM). Only
+  switches to its **internal clock: 16th notes at TEMPO** (120 BPM = 8 Hz by
+  default; hold TEMPO + turn, [tempo.md](../features/tempo.md)). Only
   clocked modes use it; the LFO is free-running.
 - **Reset:** a rising edge on RST IN resets every channel's phase, step
   counter and clock divider (see each mode for details).
@@ -79,7 +83,7 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
   port named "ModLab"; the browser simulator: Web MIDI, with **Enable MIDI**
   and a port list above the screen, in Chrome, Edge and Firefox). Each channel has a
   **MIDI page**, see below. By default channel *n* sends on MIDI channel *n*:
-  TURING plays notes, the LFO sends CC 1. At start-up ModLab sends All Notes
+  TURING plays notes, the LFO sends CC 1 (it can play notes too: NOTE on its MIDI page). At start-up ModLab sends All Notes
   Off on all 16 MIDI channels; changing a channel's mode, MIDI channel or
   MIDI settings, or RST IN, ends its held note.
 
@@ -140,20 +144,23 @@ spares the card: [features/sd-card-storage.md](../features/sd-card-storage.md).
 
 SHIFT + T4 (printed MIDI OUTPUT on the panel) opens the MIDI page of the
 selected channel; **SHIFT + S1** (printed STEPS) goes back to the main view.
-T1–T8 switch channel while it is open. One tile per setting, each with an icon above its name and value; F1–F4
-select a setting and the encoder changes it (SHIFT = ×10). The header says
-what the selected setting means.
+T1–T8 switch channel while it is open. One tile per setting, each with an icon above its name and value; F1–F5
+select a setting and the encoder changes it (SHIFT = ×10). The line under
+the tiles says what the selected setting means; the header's right corner
+shows what's being sent now ("NOTE C4", "CC74 97"), as does the main view's
+header. Details: [features/midi-page.md](../features/midi-page.md).
 
 | F | Setting | Values |
 |---|---|---|
-| F1 | MODE | OFF, NOTE (modes that play notes: TURING, 303), CC (any mode) |
+| F1 | MODE | OFF, NOTE, CC (any mode) |
 | F2 | CHAN | MIDI channel 1–16 |
 | F3 | CC | controller 0–119, shown with its standard MIDI name ("CC 74 CUTOFF (BRIGHTNESS)"); 120–127 are channel mode messages and can't be chosen |
 | F4 | VEL | note velocity 1–127, or from a source (below) |
-| F5 | OUT | live: the note playing (lit while the gate is high) or the CC value being sent |
+| F5 | THRESH | NOTE mode: GATE (TURING, LFO: their own gates) or −5.0…+5.0 V: a note while the CV is above it, a new one on each clocked step |
 
-Changing a channel's mode picks its natural MIDI mode (NOTE if it plays
-notes, else CC) unless MIDI is OFF for that channel, which stays OFF.
+Changing a channel's mode picks its natural MIDI mode (NOTE for TURING, else
+CC) and THRESH default (GATE for TURING and the LFO, else 0.0 V) unless MIDI
+is OFF for that channel, which stays OFF.
 
 **Velocity from a source.** **SHIFT + F4** opens the cross-modulation source
 picker for the velocity (any channel's CV, gate, taps or parameters, or CV

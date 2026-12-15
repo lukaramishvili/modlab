@@ -57,6 +57,8 @@ suspending it first).
       "params": [0, 60, 50, 0, 50],
       "steps": [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100],
       "glide": 0,
+      "polar": "BI",
+      "level": 100,
       "cv": 2.93892622,
       "rawCv": 2.93892622,
       "gate": true,
@@ -72,9 +74,10 @@ suspending it first).
 | Key | Meaning |
 |---|---|
 | `panel` | only read, never written: hands and cables for doc images (`press`, `turn`, `patch`). See [../screens/README.md](../screens/README.md#hands-and-cables-panel) |
-| `run` | only read, never written: seconds (0–60) to run the module forward after loading, so a hand-written patch shows a live scope. Uses `clock`, or the internal 8 Hz clock when there is none |
+| `run` | only read, never written: seconds (0–60) to run the module forward after loading, so a hand-written patch shows a live scope. Uses `clock`, or the internal clock at `tempo` when there is none |
 | `format`, `version` | `"modlab-state"`, `1`. `version` is required. A file from a newer version is refused |
 | `cvIn` | CV1–CV4 IN in volts (−5…5), what SLEW can follow. Held constant by `"run"` |
+| `tempo` | TEMPO in BPM, to a tenth (1–1000; default 120): the internal clock, 16ths. Saved with the patch |
 | `rng` | the engine task's xorshift32 state (1 … 2³²−1). Random events after loading follow from it |
 | `clock.period` | seconds between clocks as the engine measures them; `0` = no clock expected. With no external clock the module runs at 0.125 s (8 Hz) |
 | `clock.sinceLast` | seconds since the last clock, in `[0, period)`. Places the next steps in the scope forecast |
@@ -86,8 +89,9 @@ suspending it first).
 | `ui.patternPage`, `ui.latchHeld` | PATT held: the pattern page; F1 LATCH held on it |
 | `ui.heldParam` | an F button held over a modulated parameter: the column shows its source and amount |
 | `channels[].mods` | cross-modulation, one `[source tag, amount]` per parameter: tags `"1C"` CV, `"1G"` gate, `"1P"`/`"1Q"` LFO taps, `"1R"`/`"1B"` TURING taps, `"1.2"` CH1's F2 parameter, `"I1"`–`"I4"` CV IN; `""` none; amount −100…+100 |
-| `ui.midiPage`, `ui.midiField` | the MIDI page is open (SHIFT + T4), and its selected setting 0–3 (F1–F4) |
-| `ui.heldTrack` | a held T button 0–7 shows that channel's GLIDE in the header (even when off); `-1` = none |
+| `ui.midiPage`, `ui.midiField` | the MIDI page is open (SHIFT + T4), and its selected setting 0–4 (F1–F5) |
+| `ui.heldTrack` | a held T button 0–7 shows that channel's strip (GLIDE, POLAR, LEVEL) in the parameter row; `-1` = none |
+| `ui.stripField` | the strip's chosen setting: 0 GLIDE, 1 POLAR, 2 LEVEL (hold T + F1–F3) |
 | `ui.encoderHeld`, `ui.shiftHeld` | encoder pressed (turning changes the type), SHIFT pressed (×10). Nothing on screen depends on them today; the module image draws them pressed |
 | `channels` | up to 8, CH1 first |
 | `channels[].type` | engine name as in `engineTable`: `"OFF"`, `"LFO"`, `"TURING"`. **Required** |
@@ -96,9 +100,10 @@ suspending it first).
 | `channels[].patterns` | the non-empty slots: `{ "slot": 0, "time": "NNTR…", "pitch": "C C+> D#/ A- …" }`. `time`: N note, T tie, R rest per step. `pitch`: one token per pitch-list entry: C…B or C' (high C), + UP or - DOWN, > accent, / slide. Listed = exactly these; left out, a 303 starts with a seeded random fill |
 | `channels[].steps` | 16 step levels, 0–100 % |
 | `channels[].glide` | GLIDE, −100 … +100 %: < 0 slows rises, > 0 slows falls |
-| `channels[].midi` | the MIDI page: `mode` `"OFF"`/`"NOTE"`/`"CC"`, `channel` 1–16, `cc` 0–119, `velocity` 1–127, `velocityMod` `["source tag", amount]` like a parameter's mod (`["", 0]` = none). Left out: the engine's natural mode, MIDI channel = the channel's number, CC 1, velocity 100 |
+| `channels[].polar`, `.level` | the channel strip: POLAR `"BI"`/`"UNI"`, LEVEL −100 … +100 % (defaults `"BI"`, 100) |
+| `channels[].midi` | the MIDI page: `mode` `"OFF"`/`"NOTE"`/`"CC"`, `channel` 1–16, `cc` 0–119, `velocity` 1–127, `velocityMod` `["source tag", amount]` like a parameter's mod (`["", 0]` = none), `threshold` `"GATE"` (TURING, LFO, RANDOM) or volts −5…5. Left out: the engine's natural mode, MIDI channel = the channel's number, CC 1, velocity 100 |
 | `channels[].cv`, `.gate` | last outputs: volts after GLIDE (the header shows it), gate |
-| `channels[].rawCv` | the engine's own output before GLIDE |
+| `channels[].rawCv` | the output before GLIDE (after POLAR and LEVEL) |
 | `channels[].state` | the engine's internal state by field name (from `<engine>StateFields`). OFF has none |
 | `channels[].history` | exactly 129 scope samples in volts: the left half of the scope, oldest (x = 0) first, the last one is "now" (x = 128). One sample per UI frame (20 ms) |
 

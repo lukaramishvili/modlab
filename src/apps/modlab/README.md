@@ -26,9 +26,10 @@ simulator. It has **not been run on real hardware yet**.
 | SHIFT + T3 | Left Shift + E | cross-mod: send the selected channel's CV to a parameter of another channel (T1..T8 choose it) |
 | Hold F1..F5 + turn | hold F1..F5 + wheel | a modulated parameter's amount, -100..+100 % (CCW subtracts, CW adds; the ends = the source alone) |
 | SHIFT + S1 | Left Shift + A | back to the main view (steps) from the MIDI page or a picker |
-| SHIFT + T4 | Left Shift + R | open the MIDI page: F1 MODE (OFF/NOTE/CC), F2 MIDI channel, F3 CC number (with its standard name), F4 velocity (SHIFT + F4: from a source, hold F4 + turn: amount) |
+| SHIFT + T4 | Left Shift + R | open the MIDI page: F1 MODE (OFF/NOTE/CC), F2 MIDI channel, F3 CC number (with its standard name), F4 velocity (SHIFT + F4: from a source, hold F4 + turn: amount), F5 THRESH (NOTE mode: GATE or a voltage the CV must exceed) |
 | Hold T1..T8 + turn | hold Q..I + wheel | that channel's GLIDE: CCW slows rises, CW slows falls (5 % per detent) |
 | SHIFT | Left Shift | x10 editing |
+| Hold TEMPO + turn | hold 2 + wheel | internal clock tempo: 1 BPM a detent, encoder pushed too (hold Space) 0.1 BPM, SHIFT x10; 1-1000 BPM, saved with the patch |
 | Clock in / Reset in | F10 toggles a clock on CLK IN / F11 pulses RST IN | advance Turing / reset all |
 | CV1-CV4 IN | the CV IN knobs below the panel (drag) | -5..+5 V for SLEW's SOURCE and cross-mod / velocity sources (doc/modlab/features/cv-inputs.md) |
 | - | Left Alt (PAGE) | simulator only: save the whole state to `modlab-state-<n>.json` ([snapshots](../../../doc/modlab/features/state-snapshot.md)) |
@@ -39,17 +40,24 @@ DEPTH (0-5 V), OFFSET (±5 V), WIDTH (skew/pulse width). Gate = square at WIDTH.
 **TURING** (F1-F5): FLIP (0 = locked loop, 50 % = fully random), LENGTH (2-16),
 RANGE (0.1-5 V), SCALE (off/chromatic/major/minor/pent/minor pent), RATE (step length in clocks: 1/4 to 16/1, 1/1 = one step per clock).
 Gate = 10 ms trigger when the newest bit is 1. With no clock patched it runs
-from an internal 8 Hz clock.
+from the internal clock: 16ths at TEMPO (120 BPM = 8 Hz; hold TEMPO + turn).
 
 **SLEW** (F1-F5): SOURCE (CV1-4 IN or CH1-8), GLIDE (OFF, /16 .. 1:1 .. x8 clock
 periods), CURVE (LIN/EXP), MODE (STEP: sample every DIV clocks and glide;
 TRACK: follow continuously), DIV (/1-/16). Gate = high while moving.
 
-**RANDOM** (F1-F5): DIV (/1-/16), GLIDE (0-100 % of the step), CURVE
-(LIN/SMOOTH), RANGE (0.1-5 V), POLAR (UNI/BI). Values are rolled in advance,
-so each glide lands exactly on the next step. Gate = 10 ms trigger per step.
+**RANDOM** (F1-F5): THRESH (-5..+5 V), GLIDE (0-100 % of the step), CURVE
+(LIN/SMOOTH), RANGE (0.1-5 V), GATES (RETRIG/TIE). A new value on every
+clock; values are rolled in advance, so each glide lands exactly on the next
+step. Gate = high while the output is above THRESH; a step that stays above
+retriggers it (RETRIG, a 2 ms gap) or holds it (TIE).
 
-**GLIDE** (any engine, hold the channel's T button + turn): smooths the CV
+**Channel strip** (any engine, hold the channel's T button): the parameter
+row shows GLIDE / POLAR / LEVEL on F1-F3; F1-F3 choose, turn edits (SHIFT:
+fine). POLAR UNI moves an LFO's or RANDOM's swing above its centre; LEVEL
+scales the output (-100..+100 %). See `doc/modlab/features/channel-strip.md`.
+
+**GLIDE** (strip F1: hold the channel's T button + turn): smooths the CV
 output. Centre = off. Counter-clockwise = slower rises (falls stay instant),
 clockwise = slower falls (rises stay instant). The amount is the glide time
 as a share of one step (step length x clock period), so at 100 % it settles

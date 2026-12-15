@@ -36,9 +36,10 @@ union EngineState {
 enum EngineFlags : uint8_t {
     HasSteps = 1 << 0,      // uses stepLevel; the UI shows step LEDs and the step view
     UsesClock = 1 << 1,     // advances on clock pulses
-    MidiNotes = 1 << 2,     // MIDI out plays its fired steps as notes; other engines send a CC
-    UsesPatterns = 1 << 3,  // plays Channel::patterns (PATT + S1..S16); S buttons edit the pattern
-    MidiGateNotes = 1 << 4, // MIDI notes end when the gate falls (else at the next step)
+    MidiNotes = 1 << 2,     // MIDI's natural mode is NOTE (else CC); every engine can play notes
+    NoteGates = 1 << 3,     // its own gate can play the notes (stepped/fired): THRESH offers GATE
+    UsesPatterns = 1 << 4,  // plays Channel::patterns (PATT + S1..S16); S buttons edit the pattern
+    MidiGateNotes = 1 << 5, // with THRESH GATE, a note also ends when the gate falls (else at the next step)
 };
 
 // Everything about one engine type.
@@ -65,6 +66,9 @@ struct EngineDesc {
     uint32_t (*saveKey)(const EngineState &, const int *params);
     const TapInfo *taps;                                        // cross-modulation taps (TickOut::taps),
     int tapCount;                                               // at most MaxTaps
+    // the output's swing for the channel's POLAR: it moves between centre -
+    // amplitude and centre + amplitude; nullptr = no fixed swing (POLAR does nothing)
+    void (*swing)(const int *params, float &centre, float &amplitude);
     int paramCount;                                             // NumParams (one page) .. MaxParams (two)
     EngineType linkPrev;    // the type the previous channel must run (TickIn::link); Last = none
     void (*fillPattern)(StepPattern &, Rng &, const int *params);   // random fill (UsesPatterns), else nullptr
@@ -90,10 +94,11 @@ static const EngineDesc engineTable[] = {
         nullptr, 0,
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
         nullptr, 0,
+        nullptr,                                                // no swing: POLAR does nothing
         NumParams, EngineType::Last, nullptr,
     },
     {
-        "LFO", lfoParams, 0,
+        "LFO", lfoParams, NoteGates,
         [] (EngineState &s, uint32_t seed) { lfoInit(s.lfo, seed); },
         [] (EngineState &s) { lfoReset(s.lfo); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { lfoTick(s.lfo, in, out); },
@@ -105,10 +110,11 @@ static const EngineDesc engineTable[] = {
         MODLAB_FIELDS(lfoStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
         MODLAB_FIELDS(lfoTaps),
+        [] (const int *p, float &c, float &a) { c = p[LfoOffset] * 0.1f; a = p[LfoDepth] * 0.1f; },
         NumParams, EngineType::Last, nullptr,
     },
     {
-        "TURING", turingParams, HasSteps | UsesClock | MidiNotes,
+        "TURING", turingParams, HasSteps | UsesClock | MidiNotes | NoteGates,
         [] (EngineState &s, uint32_t seed) { turingInit(s.turing, seed); },
         [] (EngineState &s) { turingReset(s.turing); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { turingTick(s.turing, in, out); },
@@ -124,6 +130,7 @@ static const EngineDesc engineTable[] = {
         MODLAB_FIELDS(turingStateFields),
         [] (const EngineState &s, const int *p) -> uint32_t { return turingSaveKey(s.turing, p); },
         MODLAB_FIELDS(turingTaps),
+        nullptr,
         NumParams, EngineType::Last, nullptr,
     },
     {
@@ -139,25 +146,27 @@ static const EngineDesc engineTable[] = {
         MODLAB_FIELDS(slewStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
         nullptr, 0,
+        nullptr,
         NumParams, EngineType::Last, nullptr,
     },
     {
-        "RANDOM", randomParams, UsesClock,
+        "RANDOM", randomParams, UsesClock | NoteGates,
         [] (EngineState &s, uint32_t seed) { randomInit(s.random, seed); },
         [] (EngineState &s) { randomReset(s.random); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { randomTick(s.random, in, out); },
         randomFormat,
         [] (const EngineState &) { return -1; },
         [] (const int *) { return 0; },
-        [] (const int *p) { return float(p[RnDiv]); },
+        [] (const int *) { return 1.f; },
         nullptr, nullptr,
         MODLAB_FIELDS(randomStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
         nullptr, 0,
+        [] (const int *p, float &c, float &a) { randomSwing(p, c, a); },
         NumParams, EngineType::Last, nullptr,
     },
     {
-        "303", acidParams, HasSteps | UsesClock | MidiNotes | UsesPatterns | MidiGateNotes,
+        "303", acidParams, HasSteps | UsesClock | MidiNotes | NoteGates | UsesPatterns | MidiGateNotes,
         [] (EngineState &s, uint32_t seed) { acidInit(s.acid, seed); },
         [] (EngineState &s) { acidReset(s.acid); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { acidTick(s.acid, in, out); },
@@ -169,6 +178,7 @@ static const EngineDesc engineTable[] = {
         MODLAB_FIELDS(acidStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },   // patterns are patch data
         MODLAB_FIELDS(acidTaps),
+        nullptr,                                                // a pitch: POLAR does nothing
         AcidParamCount, EngineType::Last, acidFill,
     },
     {
@@ -184,6 +194,7 @@ static const EngineDesc engineTable[] = {
         MODLAB_FIELDS(acidVelStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
         MODLAB_FIELDS(acidVelTaps),
+        nullptr,                                                // 0..5 V velocity: POLAR does nothing
         NumParams, EngineType::Acid, nullptr,
     },
 };
@@ -209,8 +220,21 @@ inline const EngineDesc &engineDesc(EngineType type) {
 static constexpr float DefaultClockPeriod = 0.125f;
 
 // What a channel sends on MIDI OUT (set on its MIDI page, see MidiPage.h).
-// Note only for engines with MidiNotes; CC for any engine.
+// The channel strip (hold T1..T8): settings every channel has, whatever its mode.
+enum StripField { StripGlide, StripPolar, StripLevel, StripFieldCount };
+static const char *const stripNames[StripFieldCount] = { "GLIDE", "POLAR", "LEVEL" };
+enum ChannelPolar : uint8_t { PolarBi, PolarUni, PolarLast };
+
+// NOTE or CC for any engine (OFF sends nothing).
 enum class MidiMode : uint8_t { Off, Note, Cc, Last };
+
+// NOTE mode's THRESH (Channel::midiThreshold): tenths of a volt, -50..+50: a
+// note sounds while the CV is above it. MidiThresholdGate: the engine's own
+// gate plays the notes (engines with NoteGates: TURING's fired steps, the LFO's WIDTH).
+static constexpr int MidiThresholdGate = -51;
+static constexpr int MidiThresholdMin = -50;
+static constexpr int MidiThresholdMax = 50;
+static constexpr float MidiThresholdHysteresis = 0.05f;   // volts below THRESH to end a note
 
 struct Channel {
     // patch data: edited by the UI, saved later; independent of the engine's internals
@@ -219,12 +243,16 @@ struct Channel {
     uint8_t stepLevel[MaxSteps];     // 0..100 %, used by engines with HasSteps
     int glide = 0;                   // -100..+100 %, any engine: <0 slows rises, >0 slows falls;
                                      // |glide| = glide time as a share of one step
+    // the channel strip (hold T + F1..F3): GLIDE above, and the output stage
+    uint8_t polar = 0;               // ChannelPolar: BI as the engine makes it, UNI moved above its centre
+    int level = 100;                 // -100..+100 %: output scaling (negative inverts)
     ModSlot mod[MaxParams];          // cross-modulation: one source per parameter (Modulation.h)
     MidiMode midiMode = MidiMode::Cc;
     uint8_t midiChannel = 0;         // 0..15 = MIDI channels 1..16 (SharedState gives channel n MIDI channel n)
     uint8_t midiCc = 1;              // 0..119 (120..127 are channel mode messages)
     uint8_t midiVelocity = 100;      // 1..127, notes
     ModSlot midiVelocityMod;         // the velocity's source and amount (MidiPage.h noteVelocity)
+    int midiThreshold = 0;           // NOTE: THRESH, tenths of a volt, or MidiThresholdGate
     // patterns (engines with UsesPatterns), kept across type changes like the
     // stock PER|FORMER's patterns: 16 slots, the playing one, one queued to
     // take over at the end of the loop (PATT + S), and the one S1..S16 edit
@@ -246,6 +274,13 @@ struct Channel {
     bool fired = false;              // this tick: that step fired the gate
     uint8_t events = 0;              // this tick: SeqEvent bits (sequencers)
     float stepSeconds = 0.f;         // the current step's length (sequencers)
+    // MIDI notes (NOTE mode), from THRESH or the engine's gate: this tick a note
+    // starts / ends; one sounding now at the pitch noteCv (volts)
+    bool noteStart = false;
+    bool noteEnd = false;
+    bool noteOn = false;
+    float noteCv = 0.f;
+    bool noteAbove = false;          // THRESH: the CV was above it last tick
     uint8_t stepEdits = 0;           // S taps so far (wraps): a tap is an edit to save, not a loop change
     int lastParams[MaxParams] = {};  // the params the last tick ran with (after modulation)
     float taps[MaxTaps] = {};        // the engine's taps of the last tick
@@ -264,8 +299,12 @@ struct Channel {
     void setType(EngineType t, Rng &rng) {
         type = t;
         for (int i = 0; i < MaxParams; ++i) params[i] = i < paramCount() ? desc().params[i].def : 0;
-        // MIDI: the engine's natural mode (notes if it plays notes), unless MIDI is off
+        // MIDI: the engine's natural mode (notes if it plays notes, unless it
+        // prefers CC like the LFO), unless MIDI is off
         if (midiMode != MidiMode::Off) midiMode = (desc().flags & MidiNotes) ? MidiMode::Note : MidiMode::Cc;
+        // THRESH: the engine's own gate where it has one, else 0 V
+        midiThreshold = (desc().flags & NoteGates) ? MidiThresholdGate : 0;
+        noteStart = noteEnd = noteOn = noteAbove = false;
         std::memset(&state, 0, sizeof(state));
         desc().init(state, rng.next());
         // a sequencer starts with something to play: an empty playing pattern gets a random fill
@@ -300,6 +339,7 @@ struct Channel {
         in.stepLevel = stepLevel;
         in.sources = sources;
         in.rng = rng;
+        outputLine(in.params, in.outScale, in.outOffset);
         in.pattern = &patterns[pattern < NumPatterns ? pattern : 0];
         LinkIn link;
         in.link = nullptr;
@@ -323,15 +363,16 @@ struct Channel {
         desc().tick(state, in, out);
         for (int i = 0; i < MaxParams; ++i) lastParams[i] = in.params[i];
         for (int i = 0; i < MaxTaps; ++i) taps[i] = out.taps[i];
-        rawCv = out.cv;
-        notePitch = out.pitch != NoPitch ? out.pitch : out.cv;
-        cv = applyGlide(out.cv, dt, in.params, clockPeriod);
+        rawCv = outputStage(out.cv, in.params);
+        notePitch = out.pitch != NoPitch ? outputStage(out.pitch, in.params) : rawCv;
+        cv = applyGlide(rawCv, dt, in.params, clockPeriod);
         gateFell = gate && !out.gate;
         gate = out.gate;
         stepped = out.stepped;
         fired = out.fired;
         events = out.events;
         stepSeconds = out.stepSeconds;
+        updateNotes();
         // a queued pattern takes over as the loop's last step starts, so that
         // step already looks ahead (ties, slides) into the new pattern's first
         if (out.lastStep && queuedPattern >= 0) {
@@ -353,6 +394,32 @@ struct Channel {
         }
     }
 
+    // Note events for MIDI out. THRESH GATE: the engine's steps (a fired step
+    // starts a note, the next step ends it). A voltage: a note starts when the
+    // engine's CV (before GLIDE) rises above it, and again on each clocked step
+    // while above; it ends when the CV falls 0.05 V below. A note's pitch is
+    // notePitch (a 303 slide: where it goes, not the glide).
+    void updateNotes() {
+        bool useGate = midiThreshold == MidiThresholdGate && (desc().flags & NoteGates);
+        if (useGate) {
+            noteStart = stepped && fired;
+            noteEnd = stepped && !fired;
+            // MidiGateNotes (the 303): a note also ends as the gate falls
+            if ((desc().flags & MidiGateNotes) && gateFell) noteEnd = true;
+            noteAbove = false;
+        } else {
+            float threshold = clampi(midiThreshold, MidiThresholdMin, MidiThresholdMax) * 0.1f;
+            bool above = noteAbove ? rawCv > threshold - MidiThresholdHysteresis : rawCv > threshold;
+            bool step = stepped && (desc().flags & UsesClock);
+            noteStart = above && (!noteAbove || step);
+            noteEnd = !above && noteAbove;
+            noteAbove = above;
+        }
+        if (type == EngineType::Off) noteStart = noteEnd = false;
+        if (noteStart) { noteOn = true; noteCv = notePitch; }
+        else if (noteEnd) noteOn = false;
+    }
+
     // GLIDE: an exponential slew on rises (glide < 0) or falls (glide > 0); the
     // other direction stays instant. Time = |glide| % of one step (step length
     // in clocks x clock period), so it settles (to ~1 %) by the next step at
@@ -369,6 +436,40 @@ struct Channel {
     }
 
     void editGlide(int delta) { glide = clampi(glide + delta, -100, 100); }
+
+    // The output stage, after the engine and before GLIDE: POLAR, then LEVEL.
+    // UNI moves the swing above its centre (centre .. centre + amplitude, the
+    // same top); LEVEL scales the result around 0 V. BI at 100 % changes nothing.
+    // Both are a straight line: v x scale + offset.
+    void outputLine(const int *p, float &scale, float &offset) const {
+        scale = 1.f;
+        offset = 0.f;
+        if (polar == PolarUni && desc().swing) {
+            float centre, amplitude;
+            desc().swing(p, centre, amplitude);
+            scale = 0.5f;                                   // centre + (v - centre + amplitude) / 2
+            offset = (centre + amplitude) * 0.5f;
+        }
+        if (level != 100) {
+            float l = clampi(level, -100, 100) * 0.01f;
+            scale *= l;
+            offset *= l;
+        }
+    }
+    float outputStage(float v, const int *p) const {
+        float scale, offset;
+        outputLine(p, scale, offset);
+        return clampf(v * scale + offset, -5.f, 5.f);
+    }
+
+    // The channel strip: hold T1..T8, F1..F3 choose, turn edits (fine: 1 %).
+    void editStrip(int field, int delta, bool fine) {
+        switch (field) {
+        case StripGlide: editGlide(delta * (fine ? 1 : 5)); break;
+        case StripPolar: polar = uint8_t(clampi(polar + delta, 0, PolarLast - 1)); break;
+        case StripLevel: level = clampi(level + delta * (fine ? 1 : 5), -100, 100); break;
+        }
+    }
 
     int currentStep() const { return desc().currentStep(state); }
     int stepCount() const { return desc().stepCount(runParams()); }
@@ -434,6 +535,22 @@ inline int clocksBetween(const ClockForecast &clock, float t0, float t1) {
     int a = int(std::floor((t0 + clock.sinceLast) / clock.period));
     int b = int(std::floor((t1 + clock.sinceLast) / clock.period));
     return b > a ? b - a : 0;
+}
+
+// A channel strip setting as text.
+inline void formatStrip(const Channel &ch, int field, char *buf, int len) {
+    switch (field) {
+    case StripGlide:
+        if (ch.glide == 0) snprintf(buf, len, "OFF");
+        else snprintf(buf, len, "%s %d%%", ch.glide < 0 ? "RISE" : "FALL", ch.glide < 0 ? -ch.glide : ch.glide);
+        return;
+    case StripPolar:
+        if (!ch.desc().swing) snprintf(buf, len, "-");
+        else snprintf(buf, len, "%s", ch.polar == PolarUni ? "UNI" : "BI");
+        return;
+    case StripLevel: snprintf(buf, len, "%d%%", ch.level); return;
+    }
+    snprintf(buf, len, "-");
 }
 
 // Runs a copy of the channel forward: out[k] is the expected output (volts)

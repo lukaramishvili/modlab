@@ -256,6 +256,7 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
     snapshotjson::Writer w = { buf, len, 0 };
     w.put("{\n  \"format\": \"modlab-state\",\n  \"version\": %d,\n", SnapshotVersion);
     w.put("  \"rng\": %u,\n", unsigned(snap.rng));
+    w.put("  \"tempo\": %d.%d,\n", snap.tempo / 10, snap.tempo % 10);
     w.put("  \"cvIn\": [");
     for (int i = 0; i < NumCvInputs; ++i) {
         if (i) w.put(", ");
@@ -269,11 +270,11 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
     w.put(" },\n");
     const UiSnapshot &ui = snap.ui;
     w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"heldTrack\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s, \"midiPage\": %s, \"midiField\": %d, "
-          "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d, \"paused\": %s, "
+          "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d, \"paused\": %s, \"tempoHeld\": %s, \"stripField\": %d, "
           "\"patternPage\": %s, \"latchHeld\": %s },\n",
           ui.channel, ui.param, ui.heldStep, ui.heldTrack, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false",
           ui.midiPage ? "true" : "false", ui.midiField, ui.picker, ui.pickerChannel, ui.pickerHover, ui.heldParam, ui.paused ? "true" : "false",
-          ui.patternPage ? "true" : "false", ui.latchHeld ? "true" : "false");
+          ui.tempoHeld ? "true" : "false", ui.stripField, ui.patternPage ? "true" : "false", ui.latchHeld ? "true" : "false");
     w.put("  \"channels\": [\n");
     for (int i = 0; i < NumChannels; ++i) {
         const Channel &ch = snap.channels[i];
@@ -283,13 +284,18 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
         w.put("],\n      \"steps\": [");
         for (int k = 0; k < MaxSteps; ++k) w.put(k ? ", %d" : "%d", ch.stepLevel[k]);
         w.put("],\n      \"glide\": %d,\n", ch.glide);
+        w.put("      \"polar\": \"%s\",\n      \"level\": %d,\n", ch.polar == PolarUni ? "UNI" : "BI", ch.level);
         {
             char velTag[8];
             sourceTag(ch.midiVelocityMod.source, snap.channels, velTag, sizeof(velTag));
+            char threshold[16];
+            if (ch.midiThreshold <= MidiThresholdGate) std::snprintf(threshold, sizeof(threshold), "\"GATE\"");
+            else std::snprintf(threshold, sizeof(threshold), "%s%d.%d", ch.midiThreshold < 0 ? "-" : "",
+                               std::abs(ch.midiThreshold) / 10, std::abs(ch.midiThreshold) % 10);
             w.put("      \"midi\": { \"mode\": \"%s\", \"channel\": %d, \"cc\": %d, \"velocity\": %d, "
-                  "\"velocityMod\": [\"%s\", %d] },\n",
+                  "\"velocityMod\": [\"%s\", %d], \"threshold\": %s },\n",
                   midiModeName(ch.midiMode), ch.midiChannel + 1, ch.midiCc, ch.midiVelocity,
-                  velTag, int(ch.midiVelocityMod.amount));
+                  velTag, int(ch.midiVelocityMod.amount), threshold);
         }
         // cross-modulation: [source tag, amount] per parameter, "" = none
         w.put("      \"mods\": [");
@@ -411,6 +417,14 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history, Pendi
             }
         } else if (std::strcmp(name, "glide") == 0) {
             if (!r.integer(ch.glide, -100, 100)) return false;
+        } else if (std::strcmp(name, "polar") == 0) {
+            char polar[8];
+            if (!r.string(polar, sizeof(polar))) return false;
+            if (std::strcmp(polar, "BI") == 0) ch.polar = PolarBi;
+            else if (std::strcmp(polar, "UNI") == 0) ch.polar = PolarUni;
+            else return r.fail("polar must be \"BI\" or \"UNI\"");
+        } else if (std::strcmp(name, "level") == 0) {
+            if (!r.integer(ch.level, -100, 100)) return false;
         } else if (std::strcmp(name, "mods") == 0) {
             if (!r.beginArray()) return false;
             int k = 0;
@@ -445,6 +459,21 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history, Pendi
                 } else if (std::strcmp(name, "velocity") == 0) {
                     if (!r.integer(v, 1, 127)) return false;
                     ch.midiVelocity = uint8_t(v);
+                } else if (std::strcmp(name, "threshold") == 0) {
+                    // "GATE" (engines with their own note gates) or volts -5..5, to a tenth
+                    r.ws();
+                    if (*r.p == '"') {
+                        char t[8];
+                        if (!r.string(t, sizeof(t))) return false;
+                        if (std::strcmp(t, "GATE") != 0) return r.fail("threshold is \"GATE\" or volts -5..5");
+                        if (!(ch.desc().flags & NoteGates)) return r.fail("threshold GATE: this mode has no note gates");
+                        ch.midiThreshold = MidiThresholdGate;
+                    } else {
+                        double v;
+                        if (!r.number(v)) return false;
+                        if (!(v >= -5.0 && v <= 5.0)) return r.fail("threshold is \"GATE\" or volts -5..5");
+                        ch.midiThreshold = int(std::lround(v * 10.0));
+                    }
                 } else if (std::strcmp(name, "velocityMod") == 0) {
                     // ["source tag", amount], like a parameter's mod
                     bool f2 = true;
@@ -590,6 +619,13 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         ++i;
                     }
                 }
+            } else if (std::strcmp(name, "tempo") == 0) {
+                // BPM, to a tenth
+                double bpm;
+                if (r.number(bpm)) {
+                    if (!(bpm >= MinTempo / 10.0 && bpm <= MaxTempo / 10.0)) r.fail("tempo must be 1..1000 BPM");
+                    else snap.tempo = int(std::lround(bpm * 10.0));
+                }
             } else if (std::strcmp(name, "rng") == 0) {
                 double v;
                 if (r.number(v)) {
@@ -627,6 +663,8 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         else if (std::strcmp(name, "heldParam") == 0) r.integer(ui.heldParam, -1, MaxParams - 1);
                         else if (std::strcmp(name, "patternPage") == 0) r.boolean(ui.patternPage);
                         else if (std::strcmp(name, "latchHeld") == 0) r.boolean(ui.latchHeld);
+                        else if (std::strcmp(name, "tempoHeld") == 0) r.boolean(ui.tempoHeld);
+                        else if (std::strcmp(name, "stripField") == 0) r.integer(ui.stripField, 0, StripFieldCount - 1);
                         else r.skip();
                                     }
                 }

@@ -8,6 +8,6 @@
     { "type": "LFO" },
     { "type": "TURING", "state": { "reg": 46277 }, "midi": { "mode": "NOTE", "velocityMod": ["4C", 100] } },
     { "type": "OFF" },
-    { "type": "RANDOM", "params": [1, 0, 0, 50, 0] }
+    { "type": "RANDOM", "params": [0, 0, 0, 50, 0], "polar": "UNI" }
   ]
 }
