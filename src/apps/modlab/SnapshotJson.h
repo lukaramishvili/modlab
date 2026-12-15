@@ -189,8 +189,14 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
         w.put("],\n      \"steps\": [");
         for (int k = 0; k < MaxSteps; ++k) w.put(k ? ", %d" : "%d", ch.stepLevel[k]);
         w.put("],\n      \"glide\": %d,\n", ch.glide);
-        w.put("      \"midi\": { \"mode\": \"%s\", \"channel\": %d, \"cc\": %d, \"velocity\": %d },\n",
-              midiModeName(ch.midiMode), ch.midiChannel + 1, ch.midiCc, ch.midiVelocity);
+        {
+            char velTag[8];
+            sourceTag(ch.midiVelocityMod.source, snap.channels, velTag, sizeof(velTag));
+            w.put("      \"midi\": { \"mode\": \"%s\", \"channel\": %d, \"cc\": %d, \"velocity\": %d, "
+                  "\"velocityMod\": [\"%s\", %d] },\n",
+                  midiModeName(ch.midiMode), ch.midiChannel + 1, ch.midiCc, ch.midiVelocity,
+                  velTag, int(ch.midiVelocityMod.amount));
+        }
         // cross-modulation: [source tag, amount] per parameter, "" = none
         w.put("      \"mods\": [");
         for (int k = 0; k < NumParams; ++k) {
@@ -247,6 +253,7 @@ inline bool readStateField(Reader &r, EngineState &state, const StateField &fiel
 // (a tap's tag depends on the source channel's engine).
 struct PendingMods {
     char tag[NumChannels][NumParams][8] = {};
+    char velocityTag[NumChannels][8] = {};      // midi.velocityMod
 };
 
 inline bool readChannel(Reader &r, int index, Channel &ch, float *history, PendingMods &mods) {
@@ -342,6 +349,15 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history, Pendi
                 } else if (std::strcmp(name, "velocity") == 0) {
                     if (!r.integer(v, 1, 127)) return false;
                     ch.midiVelocity = uint8_t(v);
+                } else if (std::strcmp(name, "velocityMod") == 0) {
+                    // ["source tag", amount], like a parameter's mod
+                    bool f2 = true;
+                    int amount = 0;
+                    if (!r.beginArray()) return false;
+                    if (!r.item(f2) || !r.string(mods.velocityTag[index], sizeof(mods.velocityTag[index]))) return r.fail("velocityMod: [\"source tag\", amount]");
+                    if (!r.item(f2) || !r.integer(amount, -100, 100)) return r.fail("velocityMod amount must be -100..100");
+                    if (r.item(f2)) return r.fail("velocityMod: [\"source tag\", amount]");
+                    ch.midiVelocityMod.amount = int8_t(amount);
                 } else if (!r.skip()) {
                     return false;
                 }
@@ -525,6 +541,11 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
             snap.channels[c].mod[k].source = id;
             if (id == SourceNone) snap.channels[c].mod[k].amount = 0;
         }
+        uint8_t id;
+        if (!r.ok()) break;
+        if (!parseSourceTag(pendingMods.velocityTag[c], snap.channels, id)) { r.fail("unknown velocity source tag"); break; }
+        snap.channels[c].midiVelocityMod.source = id;
+        if (id == SourceNone) snap.channels[c].midiVelocityMod.amount = 0;
     }
     if (r.ok() && version < 0) r.fail("missing \"version\"");
     if (r.ok() && snap.clock.period < 0.f) r.fail("clock period must be >= 0");

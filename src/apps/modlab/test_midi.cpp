@@ -408,6 +408,59 @@ int main() {
         printf("hidden tab catch-up: %d stale dropped, %d kept, %d releases sent\n", dropped, kept, releases);
     }
 
+    // velocity from a source: VEL without one; at +100 % the source alone over 1..127
+    {
+        Rng r;
+        Channel chs[NumChannels];
+        chs[0].setType(EngineType::Turing, r);
+        chs[1].setType(EngineType::Lfo, r);
+        chs[0].midiVelocity = 90;
+        float cvIn[NumCvInputs] = { 0.f, 0.f, 0.f, 0.f };
+        ModSources s;
+        collectSources(chs, cvIn, s);
+        assert(noteVelocity(chs[0], &s) == 90 && noteVelocity(chs[0], nullptr) == 90);
+
+        chs[0].midiVelocityMod.source = cvInSource(0);          // CV IN 1, bipolar
+        chs[0].midiVelocityMod.amount = DefaultVelocityModAmount;
+        cvIn[0] = -5.f; collectSources(chs, cvIn, s); assert(noteVelocity(chs[0], &s) == 1);
+        cvIn[0] = 0.f;  collectSources(chs, cvIn, s); assert(noteVelocity(chs[0], &s) == 64);
+        cvIn[0] = 5.f;  collectSources(chs, cvIn, s); assert(noteVelocity(chs[0], &s) == 127);
+        cvIn[0] = 9.f;  collectSources(chs, cvIn, s); assert(noteVelocity(chs[0], &s) == 127);  // clamped
+
+        chs[0].midiVelocityMod.source = channelSource(1, SrcGate);  // CH2 GATE: accents
+        chs[1].gate = false; collectSources(chs, cvIn, s); assert(noteVelocity(chs[0], &s) == 1);
+        chs[1].gate = true;  collectSources(chs, cvIn, s); assert(noteVelocity(chs[0], &s) == 127);
+        chs[0].midiVelocityMod.amount = 25;                         // half the add zone: VEL + a quarter of the range
+        assert(noteVelocity(chs[0], &s) == 90 + 32);
+        chs[0].midiVelocityMod.amount = 0;                          // no amount: VEL
+        assert(noteVelocity(chs[0], &s) == 90);
+
+        // midiSourceOf carries it; MidiOut plays it on the note-on
+        chs[0].midiVelocityMod.amount = 100;
+        chs[0].midiMode = MidiMode::Note;
+        chs[0].stepped = chs[0].fired = true;
+        MidiSource src[NumChannels];
+        for (int c = 0; c < NumChannels; ++c) src[c] = midiSourceOf(chs[c], &s);
+        assert(src[0].velocity == 127);
+        MidiOut out;
+        MidiMsg m[64];
+        while (out.take(m, 64) > 0) {}                              // the start-up All Notes Off
+        bool found = false;
+        for (int ms = 0; ms < 40 && !found; ++ms) {                 // the wire rate frees the budget
+            out.update(src, NumChannels, 1000 + ms);
+            src[0].stepped = src[0].fired = false;
+            int n = out.take(m, 64);
+            for (int k = 0; k < n; ++k) if ((m[k].data[0] & 0xf0) == 0x90) { assert(m[k].data[2] == 127); found = true; }
+        }
+        assert(found);
+
+        // the MIDI page shows the source next to the name
+        char buf[16];
+        formatMidiField(chs[0], MfVelocity, buf, sizeof(buf));
+        assert(std::strcmp(buf, "90") == 0);
+        printf("Velocity source: CV IN / gate / amount mapped to 1..127, sent on the note-on\n");
+    }
+
     printf("all MIDI tests passed\n");
     return 0;
 }

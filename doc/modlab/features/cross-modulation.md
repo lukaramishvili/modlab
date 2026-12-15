@@ -292,6 +292,11 @@ Size: about 600–800 lines including tests. Time: about 1.5–2 hours.
   bottom of every modulated column shows its value now.
 - **OFF's "-" parameters** and other fixed ones aren't offered as targets.
 - Slots are saved in snapshots and on the SD card (`"mods": [["1C", 50], …]`).
+- **MIDI note velocity** has a slot too (`Channel::midiVelocityMod`): SHIFT +
+  F4 on the MIDI page opens the same source picker, hold F4 + turn the
+  amount. It starts at +100 % (the source alone). It is read when a note
+  plays, from that tick's values rather than the previous tick's
+  ([modes/README.md](../modes/README.md#the-midi-page-shift--t4)).
 
 ## 11. Open points
 

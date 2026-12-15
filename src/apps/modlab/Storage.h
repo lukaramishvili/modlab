@@ -40,12 +40,13 @@ inline uint32_t patchKey(const Channel *channels, int count) {
     for (int i = 0; i < count; ++i) {
         const Channel &ch = channels[i];
         uint8_t type = uint8_t(ch.type);
-        uint8_t midi[4] = { uint8_t(ch.midiMode), ch.midiChannel, ch.midiCc, ch.midiVelocity };
+        uint8_t midi[6] = { uint8_t(ch.midiMode), ch.midiChannel, ch.midiCc, ch.midiVelocity,
+                            ch.midiVelocityMod.source, uint8_t(ch.midiVelocityMod.amount) };
         h = fnv1a(h, &type, 1);
         h = fnv1a(h, ch.params, int(sizeof(ch.params)));
         h = fnv1a(h, ch.stepLevel, int(sizeof(ch.stepLevel)));
         h = fnv1a(h, &ch.glide, int(sizeof(ch.glide)));
-        h = fnv1a(h, midi, 4);
+        h = fnv1a(h, midi, 6);
         h = fnv1a(h, &ch.stepEdits, 1);
         for (const auto &slot : ch.mod) {
             uint8_t m[2] = { slot.source, uint8_t(slot.amount) };

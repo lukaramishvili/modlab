@@ -93,7 +93,7 @@ suspending it first).
 | `channels[].params` | the 5 raw integer params, F1–F5 order, each in its `ParamInfo` min…max (see `doc/modlab/modes/`) |
 | `channels[].steps` | 16 step levels, 0–100 % |
 | `channels[].glide` | GLIDE, −100 … +100 %: < 0 slows rises, > 0 slows falls |
-| `channels[].midi` | the MIDI page: `mode` `"OFF"`/`"NOTE"`/`"CC"`, `channel` 1–16, `cc` 0–119, `velocity` 1–127. Left out: the engine's natural mode, MIDI channel = the channel's number, CC 1, velocity 100 |
+| `channels[].midi` | the MIDI page: `mode` `"OFF"`/`"NOTE"`/`"CC"`, `channel` 1–16, `cc` 0–119, `velocity` 1–127, `velocityMod` `["source tag", amount]` like a parameter's mod (`["", 0]` = none). Left out: the engine's natural mode, MIDI channel = the channel's number, CC 1, velocity 100 |
 | `channels[].cv`, `.gate` | last outputs: volts after GLIDE (the header shows it), gate |
 | `channels[].rawCv` | the engine's own output before GLIDE |
 | `channels[].state` | the engine's internal state by field name (from `<engine>StateFields`). OFF has none |

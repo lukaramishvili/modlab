@@ -7,9 +7,12 @@
 //   F1 MODE   OFF / NOTE / CC   (NOTE only for engines with MidiNotes)
 //   F2 CHAN   MIDI channel 1..16
 //   F3 CC     controller 0..119, shown with its standard name (CC mode)
-//   F4 VEL    note velocity 1..127 (NOTE mode)
+//   F4 VEL    note velocity 1..127 (NOTE mode). SHIFT + F4 chooses a source
+//             for it (the cross-modulation picker), hold F4 + turn its amount:
+//             each note takes the source's value as it plays (noteVelocity).
 
 #include "Engines.h"
+#include "Modulation.h"
 
 #include <cstdio>
 
@@ -25,6 +28,26 @@ static const ParamInfo midiFields[MidiFieldCount] = {
 };
 
 inline bool midiCanNote(const Channel &ch) { return ch.desc().flags & MidiNotes; }
+
+// The velocity's slot in Command::SetModSource (after the 5 parameters).
+static constexpr int MidiVelocitySlot = NumParams;
+
+// A new velocity source starts at +100 %: the velocity follows the source
+// alone over 1..127 (VEL no longer matters). Below 100 % it blends with VEL,
+// exactly like a parameter's amount (Modulation.h modulate()).
+static constexpr int DefaultVelocityModAmount = 100;
+
+// The velocity of a note played now. sources = every source's value now;
+// nullptr (or no source) = VEL.
+inline int noteVelocity(const Channel &ch, const ModSources *sources) {
+    const ModSlot &slot = ch.midiVelocityMod;
+    float v;
+    bool bipolar;
+    if (sources && slot.source != SourceNone && slot.amount != 0 && sourceValue(slot.source, *sources, v, bipolar)) {
+        return modulate(ch.midiVelocity, midiFields[MfVelocity], v, bipolar, slot.amount);
+    }
+    return ch.midiVelocity;
+}
 
 inline const char *midiModeName(MidiMode m) {
     switch (m) {

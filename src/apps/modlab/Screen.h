@@ -82,7 +82,8 @@ public:
         c.setFont(Font::Tiny);
 
         if (ui.midiPage) {
-            drawMidiPage(c, ch, ui);
+            drawMidiPage(c, ch, ui, sources, channels);
+            if (ui.picker != PickNone) drawPicker(c, ch, ui, channels, histories, historyStart);
             return;
         }
 
@@ -256,8 +257,9 @@ private:
         int hover = clampi(ui.pickerHover, 0, n > 0 ? n - 1 : 0);
         int first = pickerFirst(hover, 0, n);
         const Channel &dest = channels[clampi(ui.pickerChannel, 0, NumChannels - 1)];
-        const ParamInfo &param = ch.paramInfo(ui.param);
-        uint8_t current = ch.mod[ui.param].source;
+        // the MIDI page's picker is the velocity's (SHIFT + F4)
+        const ParamInfo &param = ui.midiPage ? midiFields[MfVelocity] : ch.paramInfo(ui.param);
+        uint8_t current = ui.midiPage ? ch.midiVelocityMod.source : ch.mod[ui.param].source;
 
         // panel: the screen minus 5 px, black, with a rounded border
         c.setColor(Color::None);
@@ -453,8 +455,19 @@ private:
         c.fillRect(x + 2, y + h - 1, w - 4, 1);
     }
 
-    void drawMidiPage(Canvas &c, const Channel &ch, const UiSnapshot &ui) {
+    void drawMidiPage(Canvas &c, const Channel &ch, const UiSnapshot &ui, const float *sources, const Channel *channels) {
         bool engineOff = ch.type == EngineType::Off;
+        // the velocity a note would get now (its source's value now, else VEL)
+        const ModSlot &velMod = ch.midiVelocityMod;
+        int velocity = ch.midiVelocity;
+        char velTag[8] = "";
+        if (velMod.source != SourceNone && channels) {
+            ModSources now;
+            collectSources(channels, sources, now);
+            velocity = noteVelocity(ch, &now);
+            sourceTag(velMod.source, channels, velTag, sizeof(velTag));
+        }
+        bool velHeld = ui.heldParam == MfVelocity && velTag[0];
         bool notes = ch.midiMode == MidiMode::Note && midiCanNote(ch);
         bool sending = !engineOff && ch.midiMode != MidiMode::Off;
         int field = clampi(ui.midiField, 0, MidiFieldCount - 1);
@@ -476,6 +489,8 @@ private:
             else info("CV -5..+5V = 0..127");
         } else if (field == MfChannel) info("MIDI CHANNEL %d", ch.midiChannel + 1);
         else if (field == MfCc) info("CC %d %s", ch.midiCc, ccName);
+        else if (velHeld) info("VELOCITY FROM %s %+d%%", velTag, int(velMod.amount));
+        else if (velTag[0]) info("VELOCITY FROM %s, NOW %d", velTag, velocity);
         else info("NOTE VELOCITY %d", ch.midiVelocity);
         c.drawText(ScreenW - 2 - c.textWidth(info), 7, info);
         c.setBlendMode(BlendMode::Set);
@@ -502,7 +517,7 @@ private:
                     break;
                 case MfChannel: drawDinIcon(c, ix, iy); break;
                 case MfCc: drawKnob(c, ix, iy, voltsToCc(ch.cv) / 127.f); break;
-                case MfVelocity: drawVelocityIcon(c, ix, iy, ch.midiVelocity); break;
+                case MfVelocity: drawVelocityIcon(c, ix, iy, velocity); break;
                 default: break;
                 }
                 if (i < MidiFieldCount) {
@@ -528,8 +543,20 @@ private:
                 drawJack(c, ix, iy, true);
                 std::snprintf(value, sizeof(value), "%s", engineOff ? "-" : "OFF");
             }
+            if (i == MfVelocity && active && velHeld) {
+                // hold F4 + turn: the source and its amount
+                std::snprintf(value, sizeof(value), "%+d%%", int(velMod.amount));
+            }
             c.setColor(sel ? Color::Bright : (active ? Color::MediumBright : Color::Medium));
-            c.drawTextCentered(x, 37, colW - 1, 8, names[i]);
+            if (i == MfVelocity && active && velTag[0]) {
+                // a velocity source: its tag next to the name ("VEL 1C"), alone while held
+                FixedStringBuilder<16> name;
+                if (velHeld) name("%s", velTag);
+                else name("VEL %s", velTag);
+                c.drawTextCentered(x, 37, colW - 1, 8, name);
+            } else {
+                c.drawTextCentered(x, 37, colW - 1, 8, names[i]);
+            }
             c.setColor(active || i == MfMode ? Color::Bright : Color::Medium);
             c.drawTextCentered(x, 47, colW - 1, 8, value);
         }

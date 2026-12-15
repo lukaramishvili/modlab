@@ -204,8 +204,25 @@ private:
     // MIDI out: TURING notes, LFO CC 1, one MIDI channel per ModLab channel.
     // MidiOut keeps within the wire rate, so _midi.send() never blocks.
     void sendMidi() {
+        // a note with a velocity source takes the source's value of this very
+        // tick, so a source stepping on the same clock (RANDOM, TURING) is in time
+        ModSources now;
+        bool haveNow = false;
         MidiSource sources[NumChannels];
-        for (int i = 0; i < NumChannels; ++i) sources[i] = midiSourceOf(_s.channels[i]);
+        for (int i = 0; i < NumChannels; ++i) {
+            const Channel &ch = _s.channels[i];
+            const ModSources *mods = nullptr;
+            if (ch.midiVelocityMod.source != SourceNone && ch.stepped && ch.fired) {
+                if (!haveNow) {
+                    float cvIn[NumCvInputs];
+                    for (int k = 0; k < NumCvInputs; ++k) cvIn[k] = _s.sources[k];
+                    collectSources(_s.channels, cvIn, now);
+                    haveNow = true;
+                }
+                mods = &now;
+            }
+            sources[i] = midiSourceOf(ch, mods);
+        }
         _midiOut.update(sources, NumChannels, _ms++);
         MidiMsg msgs[16];
         int n;
@@ -241,8 +258,13 @@ private:
             }
             case Command::SetModSource: {
                 int param = (cmd.value >> 8) & 0xff;
-                if (param >= NumParams) break;
                 uint8_t source = uint8_t(cmd.value & 0xff);
+                if (param == MidiVelocitySlot) {
+                    ch.midiVelocityMod.source = source;
+                    ch.midiVelocityMod.amount = int8_t(source == SourceNone ? 0 : DefaultVelocityModAmount);
+                    break;
+                }
+                if (param >= NumParams) break;
                 ch.mod[param].source = source;
                 ch.mod[param].amount = int8_t(source == SourceNone ? 0 : DefaultModAmount);
                 break;
@@ -402,8 +424,13 @@ private:
             _param = key - KeyF0;
             uint8_t current = _s.channels[_selected].mod[_param].source;
             openPicker(PickSourceChannels, 0);
-            if (isChannelSource(current)) _pickerHover = 1 + sourceChannel(current);
-            else if (isCvInSource(current)) _pickerHover = 1 + NumChannels + current - 1;
+            hoverSource(current);
+        } else if (key == KeyF0 + MfVelocity && _held[KeyShift] && _midiPage
+                   && midiFieldActive(_s.channels[_selected], MfVelocity)) {
+            // MIDI page, SHIFT + F4: choose the velocity's source
+            _midiField = MfVelocity;
+            openPicker(PickSourceChannels, 0);
+            hoverSource(_s.channels[_selected].midiVelocityMod.source);
         } else if (key == KeySave && _held[KeyShift]) {
             // SHIFT + T1 (printed PROJECT on the panel): save to the SD card now
             _s.saveRequests.fetch_add(1, std::memory_order_release);
@@ -425,6 +452,15 @@ private:
             _stepTurned = false;
         }
     }
+
+    // The source pickers open on the tile of the current source's channel.
+    void hoverSource(uint8_t current) {
+        if (isChannelSource(current)) _pickerHover = 1 + sourceChannel(current);
+        else if (isCvInSource(current)) _pickerHover = 1 + NumChannels + current - 1;
+    }
+
+    // What a source picker sets: the selected parameter, or on the MIDI page the velocity.
+    int pickTarget() const { return _midiPage ? MidiVelocitySlot : _param; }
 
     void openPicker(int picker, int channel) {
         _picker = picker;
@@ -465,14 +501,14 @@ private:
         const PickerItem &it = items[clampi(_pickerHover, 0, n - 1)];
         switch (it.kind) {
         case PickerItem::None:
-            setModSource(_selected, _param, SourceNone);
+            setModSource(_selected, pickTarget(), SourceNone);
             _picker = PickNone;
             break;
         case PickerItem::Channel:
             openPicker(PickSources, it.index);
             break;
         case PickerItem::Source:
-            setModSource(_selected, _param, it.source);
+            setModSource(_selected, pickTarget(), it.source);
             _picker = PickNone;
             break;
         case PickerItem::Param: {
@@ -495,9 +531,16 @@ private:
         _s.commands.push(cmd);
     }
 
-    // The F button held over a modulated parameter (0..4), or -1.
+    // The F button held over a modulated parameter (0..4), or -1. On the MIDI
+    // page: F4 (MfVelocity) held while the velocity has a source.
     int heldParam() const {
-        if (_midiPage || _picker != PickNone) return -1;
+        if (_picker != PickNone) return -1;
+        if (_midiPage) {
+            const Channel &ch = _s.channels[_selected];
+            bool velocity = _held[KeyF0 + MfVelocity] && ch.midiVelocityMod.source != SourceNone
+                            && midiFieldActive(ch, MfVelocity);
+            return velocity ? MfVelocity : -1;
+        }
         for (int i = 0; i < NumParams; ++i) {
             if (_held[KeyF0 + i] && _s.channels[_selected].mod[i].source != SourceNone) return i;
         }
@@ -526,8 +569,9 @@ private:
         int delta = event == Encoder::Right ? 1 : -1;
         int held = heldParam();
         if (held >= 0 && !_encoderHeld) {
-            // hold Fx + turn: the amount (a one-byte store, like a param edit)
-            auto &slot = ch.mod[held];
+            // hold Fx + turn: the amount (a one-byte store, like a param edit);
+            // on the MIDI page F4: the velocity's
+            auto &slot = _midiPage ? ch.midiVelocityMod : ch.mod[held];
             slot.amount = int8_t(clampi(slot.amount + delta * (_held[KeyShift] ? 1 : 5), -100, 100));
             return;
         }

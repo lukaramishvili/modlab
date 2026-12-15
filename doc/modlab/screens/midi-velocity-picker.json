@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "caption": "MIDI page, SHIFT + F4: choose the velocity's source (the cross-modulation picker)",
+  "run": 6,
+  "panel": {"press": ["SHIFT", "F4"], "patch": ["MIDI OUT"]},
+  "ui": { "channel": 1, "midiPage": true, "midiField": 3, "picker": 1, "pickerHover": 4 },
+  "channels": [
+    { "type": "LFO" },
+    { "type": "TURING", "state": { "reg": 46277 }, "midi": { "mode": "NOTE", "velocityMod": ["4C", 100] } },
+    { "type": "OFF" },
+    { "type": "RANDOM", "params": [1, 0, 0, 50, 0] }
+  ]
+}

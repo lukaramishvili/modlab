@@ -26,7 +26,7 @@ simulator. It has **not been run on real hardware yet**.
 | SHIFT + T3 | Left Shift + E | cross-mod: send the selected channel's CV to a parameter of another channel (T1..T8 choose it) |
 | Hold F1..F5 + turn | hold F1..F5 + wheel | a modulated parameter's amount, -100..+100 % (CCW subtracts, CW adds; the ends = the source alone) |
 | SHIFT + S1 | Left Shift + A | back to the main view (steps) from the MIDI page or a picker |
-| SHIFT + T4 | Left Shift + R | open the MIDI page: F1 MODE (OFF/NOTE/CC), F2 MIDI channel, F3 CC number (with its standard name), F4 velocity |
+| SHIFT + T4 | Left Shift + R | open the MIDI page: F1 MODE (OFF/NOTE/CC), F2 MIDI channel, F3 CC number (with its standard name), F4 velocity (SHIFT + F4: from a source, hold F4 + turn: amount) |
 | Hold T1..T8 + turn | hold Q..I + wheel | that channel's GLIDE: CCW slows rises, CW slows falls (5 % per detent) |
 | SHIFT | Left Shift | x10 editing |
 | Clock in / Reset in | F10 toggles a clock on CLK IN / F11 pulses RST IN | advance Turing / reset all |

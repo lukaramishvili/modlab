@@ -352,6 +352,8 @@ int main() {
         a.channels[5].params[TmProb] = 40;
         a.channels[5].glide = -35;
         a.channels[1].glide = 60;
+        a.channels[5].midiVelocityMod.source = channelSource(1, SrcTap0);   // CH2 LFO PHASE
+        a.channels[5].midiVelocityMod.amount = -40;
         for (int s = 0; s < MaxSteps; ++s) a.channels[5].stepLevel[s] = uint8_t(s * 6);
         for (int ms = 0; ms < 3337; ++ms) {
             for (int i = 0; i < NumChannels; ++i) {
@@ -378,6 +380,8 @@ int main() {
         assert(std::strcmp(json, json2) == 0);
         assert(b.ui.channel == 2 && b.ui.param == 4 && b.ui.heldStep == 3 && b.ui.heldTrack == 5 && b.ui.shiftHeld && !b.ui.encoderHeld);
         assert(b.channels[5].glide == -35 && b.channels[1].rawCv == a.channels[1].rawCv);
+        assert(b.channels[5].midiVelocityMod.source == a.channels[5].midiVelocityMod.source
+               && b.channels[5].midiVelocityMod.amount == -40);
         assert(b.clock.period == a.clock.period && b.clock.sinceLast == a.clock.sinceLast);
         assert(std::memcmp(a.history, b.history, sizeof(a.history)) == 0);
 

@@ -10,6 +10,7 @@
 //   Reset in          resets all channels
 //   SHIFT + T1        save to the SD card now (it also saves by itself, see Storage.h)
 //   SHIFT + T4        MIDI page: mode (OFF/NOTE/CC), MIDI channel, CC number, velocity
+//                     (SHIFT + F4 there: the velocity's source, hold F4 + turn: its amount)
 //   MIDI out          by default TURING channels play notes, LFOs send CC 1 (MIDI channel = channel)
 
 #include "drivers/ShiftRegister.h"

@@ -178,6 +178,7 @@ struct Channel {
     uint8_t midiChannel = 0;         // 0..15 = MIDI channels 1..16 (SharedState gives channel n MIDI channel n)
     uint8_t midiCc = 1;              // 0..119 (120..127 are channel mode messages)
     uint8_t midiVelocity = 100;      // 1..127, notes
+    ModSlot midiVelocityMod;         // the velocity's source and amount (MidiPage.h noteVelocity)
 
     // engine-owned state (written by the engine task only)
     EngineState state;
