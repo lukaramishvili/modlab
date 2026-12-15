@@ -3,7 +3,10 @@
 #include "CommandQueue.h"
 #include "SnapshotJson.h"
 #include "Storage.h"
+#include "Modulation.h"
+#include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstring>
 #include <cstdio>
 #include <set>
@@ -515,6 +518,8 @@ int main() {
         snap.channels[3].midiCc = 74;
         snap.channels[3].midiMode = MidiMode::Cc;
         snap.channels[3].glide = -40;
+        snap.channels[1].mod[TmProb] = { channelSource(0, SrcTap0 + LfoTapQuad), -70 };   // "1Q"
+        snap.channels[3].mod[TmRange] = { cvInSource(2), 35 };                             // "I3"
         for (int i = 0; i < NumChannels; ++i) snap.channels[i].midiChannel = uint8_t(i);
         static char buf[SnapshotJsonMaxSize];
         int n = writeSnapshotJson(snap, buf, sizeof(buf), false);
@@ -525,6 +530,8 @@ int main() {
         assert(patchKey(back.channels, NumChannels) == patchKey(snap.channels, NumChannels));
         assert(stateKey(back.channels, NumChannels) == stateKey(snap.channels, NumChannels));
         assert(back.channels[3].state.turing.reg == snap.channels[3].state.turing.reg);
+        assert(back.channels[1].mod[TmProb].source == channelSource(0, SrcTap0 + LfoTapQuad) && back.channels[1].mod[TmProb].amount == -70);
+        assert(std::strstr(buf, "[\"1Q\", -70]") && std::strstr(buf, "[\"I3\", 35]"));
         printf("SD saving: TURING loops kept, edits debounced, saved file %d bytes, loads back\n", n);
     }
 
@@ -650,6 +657,92 @@ int main() {
         }
         assert(lo >= -2.f && hi <= 2.f && lo < -1.5f && hi > 1.5f);
         printf("RANDOM: GLIDE 0 is stepped, BI 2.0 V spans %.2f..%.2f V\n", lo, hi);
+    }
+
+    // Cross-modulation: the two-zone amount dial (the plan's worked examples)
+    {
+        ParamInfo flip = { "FLIP", 0, 100, 10 };
+        assert(modulate(20, flip, 1.f, true, 0) == 20);
+        // +25 %: base + 0.5 x v x 50
+        assert(modulate(20, flip, 1.f, true, 25) == 45);
+        assert(modulate(20, flip, -1.f, true, 25) == 0);        // clamped
+        // +50 %: base + v x 50, the full add zone
+        assert(modulate(20, flip, 1.f, true, 50) == 70);
+        assert(modulate(20, flip, 0.5f, true, 50) == 45);
+        // +100 %: the source alone; -100 %: inverted
+        for (float v = -1.f; v <= 1.f; v += 0.25f) {
+            assert(modulate(20, flip, v, true, 100) == int(std::lround((v + 1.f) * 50.f)));
+            assert(modulate(20, flip, v, true, -100) == int(std::lround(100.f - (v + 1.f) * 50.f)));
+            assert(modulate(73, flip, v, true, 100) == modulate(20, flip, v, true, 100));   // base no longer matters
+        }
+        // -50 %: subtracts
+        assert(modulate(80, flip, 1.f, true, -50) == 30);
+        // continuous across 50 %: no jump from 50 to 51 %, for any base and v
+        for (int base = 0; base <= 100; base += 10) {
+            for (float v = -1.f; v <= 1.f; v += 0.1f) {
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    int a = modulate(base, flip, v, true, sign * 50), b = modulate(base, flip, v, true, sign * 51);
+                    assert(std::abs(a - b) <= 2);
+                }
+            }
+        }
+        // unipolar sources: a gate at +100 % switches between min and max
+        assert(modulate(20, flip, 0.f, false, 100) == 0 && modulate(20, flip, 1.f, false, 100) == 100);
+        // list params land on real entries; fixed params ("-") never move
+        ParamInfo list = { "SHAPE", 0, 5, 0 };
+        for (float v = 0.f; v <= 1.f; v += 0.05f) { int r = modulate(2, list, v, false, 100); assert(r >= 0 && r <= 5); }
+        ParamInfo fixed = { "-", 0, 0, 0 };
+        assert(modulate(0, fixed, 1.f, true, 100) == 0);
+        printf("Cross-mod: two-zone amount (examples, continuity at 50 %%, inversion, lists)\n");
+    }
+
+    // Cross-modulation: source tags, taps, a live patch, feedback
+    {
+        Rng rng;
+        Channel chs[NumChannels];
+        chs[0].setType(EngineType::Lfo, rng);
+        chs[1].setType(EngineType::Turing, rng);
+        const char *tags[] = { "1C", "1G", "1P", "1Q", "2R", "2B", "1.2", "8.5", "I1", "I4", "" };
+        for (const char *t : tags) {
+            uint8_t id;
+            char back[8];
+            assert(parseSourceTag(t, chs, id));
+            sourceTag(id, chs, back, sizeof(back));
+            assert(std::strcmp(back, t) == 0);
+        }
+        uint8_t id;
+        assert(!parseSourceTag("1R", chs, id));      // the LFO has no RAW tap
+        assert(!parseSourceTag("9C", chs, id) && !parseSourceTag("I5", chs, id) && !parseSourceTag("1.6", chs, id));
+
+        // CH1's LFO (sine, 1 Hz-ish) drives CH2's FLIP at +100 %: FLIP sweeps 0..100;
+        // CH2 also drives CH1's RATE (a feedback loop): fine, sources are last tick's
+        chs[1].mod[TmProb] = { channelSource(0, SrcCv), 100 };
+        chs[0].mod[LfoRate] = { channelSource(1, SrcGate), 30 };
+        ModSources src;
+        int lo = 100, hi = 0;
+        float phaseLo = 1.f, phaseHi = 0.f;
+        for (int ms = 0; ms < 20000; ++ms) {
+            collectSources(chs, nullptr, src);
+            for (int c = 0; c < NumChannels; ++c) {
+                int eff[NumParams];
+                modulatedParams(chs[c], src, eff);
+                for (int p = 0; p < NumParams; ++p) assert(eff[p] >= chs[c].paramInfo(p).min && eff[p] <= chs[c].paramInfo(p).max);
+                chs[c].tick(0.001f, ms % 125 == 0 ? 1 : 0, &rng, eff);
+            }
+            lo = std::min(lo, chs[1].lastParams[TmProb]);
+            hi = std::max(hi, chs[1].lastParams[TmProb]);
+            phaseLo = std::min(phaseLo, chs[0].taps[LfoTapPhase]);
+            phaseHi = std::max(phaseHi, chs[0].taps[LfoTapPhase]);
+            assert(chs[1].params[TmProb] == 10);     // the base value is never touched
+        }
+        assert(lo <= 2 && hi >= 98);
+        assert(phaseLo < 0.01f && phaseHi > 0.99f);
+        // a tap of an engine that doesn't have it: no effect
+        chs[2].mod[0] = { channelSource(0, SrcTap0 + 3), 100 };
+        collectSources(chs, nullptr, src);
+        float v; bool bp;
+        assert(!sourceValue(channelSource(0, SrcTap0 + 3), src, v, bp));
+        printf("Cross-mod: tags round trip, LFO -> TURING FLIP sweeps %d..%d, feedback ok\n", lo, hi);
     }
 
     printf("all engine tests passed\n");

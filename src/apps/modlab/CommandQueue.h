@@ -15,6 +15,8 @@ namespace modlab {
 struct Command {
     enum Kind : uint8_t {
         StepEngineType,     // value = +-1: next/previous engine type, clamped
+        SetModSource,       // value = param << 8 | source id: a parameter's modulation source
+                            // (Modulation.h); the amount starts at DefaultModAmount, or 0 for none
     };
     Kind kind;
     uint8_t channel;

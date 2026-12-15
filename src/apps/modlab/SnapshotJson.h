@@ -9,6 +9,8 @@
 // keys are skipped, and missing ones keep sensible defaults (see readSnapshotJson).
 
 #include "MidiPage.h"
+#include "Modulation.h"
+#include "Picker.h"
 #include "Snapshot.h"
 
 #include <cstdarg>
@@ -174,9 +176,10 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
     w.putFloat(snap.clock.sinceLast);
     w.put(" },\n");
     const UiSnapshot &ui = snap.ui;
-    w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"heldTrack\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s, \"midiPage\": %s, \"midiField\": %d },\n",
+    w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"heldTrack\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s, \"midiPage\": %s, \"midiField\": %d, "
+          "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d },\n",
           ui.channel, ui.param, ui.heldStep, ui.heldTrack, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false",
-          ui.midiPage ? "true" : "false", ui.midiField);
+          ui.midiPage ? "true" : "false", ui.midiField, ui.picker, ui.pickerChannel, ui.pickerHover, ui.heldParam);
     w.put("  \"channels\": [\n");
     for (int i = 0; i < NumChannels; ++i) {
         const Channel &ch = snap.channels[i];
@@ -186,8 +189,16 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
         w.put("],\n      \"steps\": [");
         for (int k = 0; k < MaxSteps; ++k) w.put(k ? ", %d" : "%d", ch.stepLevel[k]);
         w.put("],\n      \"glide\": %d,\n", ch.glide);
-        w.put("      \"midi\": { \"mode\": \"%s\", \"channel\": %d, \"cc\": %d, \"velocity\": %d },\n      \"cv\": ",
+        w.put("      \"midi\": { \"mode\": \"%s\", \"channel\": %d, \"cc\": %d, \"velocity\": %d },\n",
               midiModeName(ch.midiMode), ch.midiChannel + 1, ch.midiCc, ch.midiVelocity);
+        // cross-modulation: [source tag, amount] per parameter, "" = none
+        w.put("      \"mods\": [");
+        for (int k = 0; k < NumParams; ++k) {
+            char tag[8];
+            sourceTag(ch.mod[k].source, snap.channels, tag, sizeof(tag));
+            w.put(k ? ", [\"%s\", %d]" : "[\"%s\", %d]", tag, int(ch.mod[k].amount));
+        }
+        w.put("],\n      \"cv\": ");
         w.putFloat(ch.cv);
         w.put(",\n      \"rawCv\": ");
         w.putFloat(ch.rawCv);
@@ -232,7 +243,13 @@ inline bool readStateField(Reader &r, EngineState &state, const StateField &fiel
     return false;
 }
 
-inline bool readChannel(Reader &r, int index, Channel &ch, float *history) {
+// Mod source tags as read: resolved once every channel's engine is known
+// (a tap's tag depends on the source channel's engine).
+struct PendingMods {
+    char tag[NumChannels][NumParams][8] = {};
+};
+
+inline bool readChannel(Reader &r, int index, Channel &ch, float *history, PendingMods &mods) {
     char name[32];
     // read "type" wherever it appears: params and state depend on it, so the
     // rest of the object is read in a second pass
@@ -291,6 +308,20 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history) {
             }
         } else if (std::strcmp(name, "glide") == 0) {
             if (!r.integer(ch.glide, -100, 100)) return false;
+        } else if (std::strcmp(name, "mods") == 0) {
+            if (!r.beginArray()) return false;
+            int k = 0;
+            while (r.item(f1)) {
+                if (k >= NumParams) return r.fail("too many mods");
+                bool f2 = true;
+                int amount = 0;
+                if (!r.beginArray()) return false;
+                if (!r.item(f2) || !r.string(mods.tag[index][k], sizeof(mods.tag[index][k]))) return r.fail("mod: [\"source tag\", amount]");
+                if (!r.item(f2) || !r.integer(amount, -100, 100)) return r.fail("mod amount must be -100..100");
+                if (r.item(f2)) return r.fail("mod: [\"source tag\", amount]");
+                ch.mod[k].amount = int8_t(amount);
+                ++k;
+            }
         } else if (std::strcmp(name, "midi") == 0) {
             if (!r.beginObject()) return false;
             while (r.key(f1, name, sizeof(name))) {
@@ -406,6 +437,7 @@ inline bool readPanel(Reader &r, PanelMarks &panel) {
 // state freshly initialised (with a fixed seed), GLIDE off, rawCv = cv.
 // "type" is required per channel.
 inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char **error = nullptr, int *errorOffset = nullptr) {
+    snapshotjson::PendingMods pendingMods;
     using namespace snapshotjson;
     snap = ModuleSnapshot();
     Reader r;
@@ -460,6 +492,10 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         else if (std::strcmp(name, "shiftHeld") == 0) r.boolean(ui.shiftHeld);
                         else if (std::strcmp(name, "midiPage") == 0) r.boolean(ui.midiPage);
                         else if (std::strcmp(name, "midiField") == 0) r.integer(ui.midiField, 0, MidiFieldCount - 1);
+                        else if (std::strcmp(name, "picker") == 0) r.integer(ui.picker, 0, PickDestination);
+                        else if (std::strcmp(name, "pickerChannel") == 0) r.integer(ui.pickerChannel, 0, NumChannels - 1);
+                        else if (std::strcmp(name, "pickerHover") == 0) r.integer(ui.pickerHover, 0, MaxPickerItems - 1);
+                        else if (std::strcmp(name, "heldParam") == 0) r.integer(ui.heldParam, -1, NumParams - 1);
                         else r.skip();
                                     }
                 }
@@ -468,7 +504,7 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                     int i = 0;
                     while (r.item(f1)) {
                         if (i >= NumChannels) { r.fail("more than 8 channels"); break; }
-                        if (!readChannel(r, i, snap.channels[i], snap.history[i])) break;
+                        if (!readChannel(r, i, snap.channels[i], snap.history[i], pendingMods)) break;
                         ++i;
                                     }
                 }
@@ -480,6 +516,14 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
     if (r.ok()) {
         r.ws();
         if (*r.p) r.fail("text after the end of the snapshot");
+    }
+    for (int c = 0; c < NumChannels && r.ok(); ++c) {
+        for (int k = 0; k < NumParams; ++k) {
+            uint8_t id;
+            if (!parseSourceTag(pendingMods.tag[c][k], snap.channels, id)) { r.fail("unknown mod source tag"); break; }
+            snap.channels[c].mod[k].source = id;
+            if (id == SourceNone) snap.channels[c].mod[k].amount = 0;
+        }
     }
     if (r.ok() && version < 0) r.fail("missing \"version\"");
     if (r.ok() && snap.clock.period < 0.f) r.fail("clock period must be >= 0");

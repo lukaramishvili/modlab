@@ -14,7 +14,8 @@ changes.** It holds the hardware map, design, workarounds and roadmap.
   browser MIDI (Web MIDI), `ModLabCore.h` engine/UI tasks,
   `ModLab.cpp` hardware entry, `ModLabSim.cpp` simulator entry,
   `Snapshot.h`/`SnapshotJson.h` whole-module state, `Storage.h`/`ModLabStorage.h`
-  SD card saving, `MidiPage.h` the MIDI page, `Screen.h` the screen
+  SD card saving, `MidiPage.h` the MIDI page, `Modulation.h` cross-mod (sources, amount),
+  `Picker.h` the cross-mod pickers' tiles, `Screen.h` the screen
   and LEDs drawn from state, `ModulePanel.h` + `doc_screens.cpp` the doc
   screenshot renderer (whole module and screen alone).
 - Everything else is inherited from mebitek/westlicht. Avoid editing it. If you
@@ -84,4 +85,4 @@ publishes the simulator to https://lukaramishvili.github.io/modlab/
 
 Builds, unit tests pass, runs in the browser, CI green. **Not yet tested on
 the real module.** Next up (see ARCHITECTURE.md §9): first hardware run, more
-modulator types (the engine refactor is done), then cross-modulation.
+modulator types (the engine refactor and cross-modulation are done).

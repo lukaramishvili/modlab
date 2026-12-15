@@ -45,6 +45,10 @@ inline uint32_t patchKey(const Channel *channels, int count) {
         h = fnv1a(h, ch.stepLevel, int(sizeof(ch.stepLevel)));
         h = fnv1a(h, &ch.glide, int(sizeof(ch.glide)));
         h = fnv1a(h, midi, 4);
+        for (const auto &slot : ch.mod) {
+            uint8_t m[2] = { slot.source, uint8_t(slot.amount) };
+            h = fnv1a(h, m, 2);
+        }
     }
     return h;
 }

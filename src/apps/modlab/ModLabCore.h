@@ -21,6 +21,7 @@
 
 #include "Engines.h"
 #include "CommandQueue.h"
+#include "Modulation.h"
 #include "ChannelMidi.h"
 #include "Snapshot.h"
 #include "Screen.h"
@@ -156,10 +157,13 @@ public:
         for (int i = 0; i < NumChannels; ++i) sources[SourceCh0 + i] = _s.channels[i].cv;
         for (int i = 0; i < NumSources; ++i) _s.sources[i] = sources[i];
 
+        // cross-modulation reads every source as of the previous tick
+        collectSources(_s.channels, sources, _modSources);
+
         for (int i = 0; i < NumChannels; ++i) {
             auto &ch = _s.channels[i];
             int effective[NumParams];
-            effectiveParams(ch, effective);
+            modulatedParams(ch, _modSources, effective);
             ch.tick(0.001f, clocks, &_s.rng, effective, periodSeconds, sources);
             _dac.setValue(i, _settings.calibration().cvOutput(i).voltsToValue(ch.cv));
             _gateOutput.setGate(i, ch.gate);
@@ -171,14 +175,6 @@ public:
     }
 
 private:
-    // The params a channel actually runs with this tick. Today they equal its
-    // base params. Cross-modulation adds amount x source here, clamped to the
-    // ParamInfo min/max, and never writes back into Channel::params, so the
-    // UI keeps showing (and editing) the base values.
-    void effectiveParams(const Channel &ch, int *out) const {
-        for (int i = 0; i < NumParams; ++i) out[i] = ch.params[i];
-    }
-
     // MIDI out: TURING notes, LFO CC 1, one MIDI channel per ModLab channel.
     // MidiOut keeps within the wire rate, so _midi.send() never blocks.
     void sendMidi() {
@@ -217,6 +213,14 @@ private:
                 if (t != int(ch.type)) ch.setType(EngineType(t), _s.rng);
                 break;
             }
+            case Command::SetModSource: {
+                int param = (cmd.value >> 8) & 0xff;
+                if (param >= NumParams) break;
+                uint8_t source = uint8_t(cmd.value & 0xff);
+                ch.mod[param].source = source;
+                ch.mod[param].amount = int8_t(source == SourceNone ? 0 : DefaultModAmount);
+                break;
+            }
             }
         }
     }
@@ -227,6 +231,7 @@ private:
     GateOutput &_gateOutput;
     Midi &_midi;
     const Settings &_settings;
+    ModSources _modSources;
     MidiOut _midiOut;
     uint32_t _ms = 0;               // engine ticks, 1 per ms
     uint32_t _seenPulses = 0;
@@ -298,7 +303,11 @@ public:
         _encoderHeld = ui.encoderHeld;
         _midiPage = ui.midiPage;
         _midiField = clampi(ui.midiField, 0, MidiFieldCount - 1);
+        _picker = clampi(ui.picker, PickNone, PickDestination);
+        _pickerChannel = clampi(ui.pickerChannel, 0, NumChannels - 1);
+        _pickerHover = std::max(0, ui.pickerHover);
         for (auto &h : _held) h = false;
+        if (ui.heldParam >= 0 && ui.heldParam < NumParams) _held[KeyF0 + ui.heldParam] = true;
         _held[KeyShift] = ui.shiftHeld;
         if (_heldStep >= 0) _held[stepToKey(_heldStep)] = true;
         if (ui.heldTrack >= 0 && ui.heldTrack < NumChannels) _held[KeyTrack0 + ui.heldTrack] = true;
@@ -313,16 +322,36 @@ private:
         bool down = event.action() == ButtonLedMatrix::Event::KeyDown;
         int key = event.value();
         if (key < 64) _held[key] = down;
+        if (key == KeyShift) {
+            // a SHIFT tap (pressed and released alone) closes a picker
+            if (down) _shiftAlone = true;
+            else if (_shiftAlone && _picker != PickNone) _picker = PickNone;
+            return;
+        }
+        if (down && key != KeyShift) _shiftAlone = false;
         if (!down) {
             if (key < 16 && keyToStep(key) == _heldStep) _heldStep = -1;
             return;
         }
-        if (key == KeySave && _held[KeyShift]) {
+        if (_picker != PickNone && pickerButton(key)) return;
+        if (key == KeyRouting && _held[KeyShift]) {
+            // SHIFT + T3 (printed ROUTING): send the selected channel to another channel's parameter
+            _midiPage = false;
+            openPicker(PickDestination, (_selected + 1) % NumChannels);
+        } else if (key >= KeyF0 && key < KeyF0 + NumParams && _held[KeyShift] && !_midiPage) {
+            // SHIFT + Fx: choose the source of parameter x
+            _param = key - KeyF0;
+            uint8_t current = _s.channels[_selected].mod[_param].source;
+            openPicker(PickSourceChannels, 0);
+            if (isChannelSource(current)) _pickerHover = 1 + sourceChannel(current);
+            else if (isCvInSource(current)) _pickerHover = 1 + NumChannels + current - 1;
+        } else if (key == KeySave && _held[KeyShift]) {
             // SHIFT + T1 (printed PROJECT on the panel): save to the SD card now
             _s.saveRequests.fetch_add(1, std::memory_order_release);
         } else if (key == KeyMidiPage && _held[KeyShift]) {
             // SHIFT + T4 (printed MIDI OUTPUT on the panel): open / close the MIDI page
             _midiPage = !_midiPage;
+            _picker = PickNone;
         } else if (key >= KeyTrack0 && key < KeyTrack0 + NumChannels) {
             _selected = key - KeyTrack0;
         } else if (key >= KeyF0 && key < KeyF0 + NumParams) {
@@ -336,6 +365,84 @@ private:
         }
     }
 
+    void openPicker(int picker, int channel) {
+        _picker = picker;
+        _pickerChannel = channel;
+        _pickerHover = 0;
+    }
+
+    int pickerCount() const {
+        PickerItem items[MaxPickerItems];
+        return pickerItems(_picker, _pickerChannel, _s.channels, items);
+    }
+
+    // Buttons while a picker is open. Returns true if the picker used the key.
+    bool pickerButton(int key) {
+        if (key == KeyRouting && _held[KeyShift] && _picker == PickDestination) {
+            _picker = PickNone;                                  // SHIFT + T3 again closes
+            return true;
+        }
+        if (key >= KeyTrack0 && key < KeyTrack0 + NumChannels && !_held[KeyShift]) {
+            // T1..T8: the source channel (source pickers) or the destination channel
+            _pickerChannel = key - KeyTrack0;
+            if (_picker == PickSourceChannels) _picker = PickSources;
+            _pickerHover = 0;
+            return true;
+        }
+        if (key >= KeyF0 && key < KeyF0 + NumParams && !_held[KeyShift]) {
+            _picker = PickNone;                                  // an F button cancels
+            return false;                                        // and selects as usual
+        }
+        return false;
+    }
+
+    // Encoder click in a picker.
+    void pickerClick() {
+        PickerItem items[MaxPickerItems];
+        int n = pickerItems(_picker, _pickerChannel, _s.channels, items);
+        if (n == 0) { _picker = PickNone; return; }
+        const PickerItem &it = items[clampi(_pickerHover, 0, n - 1)];
+        switch (it.kind) {
+        case PickerItem::None:
+            setModSource(_selected, _param, SourceNone);
+            _picker = PickNone;
+            break;
+        case PickerItem::Channel:
+            openPicker(PickSources, it.index);
+            break;
+        case PickerItem::Source:
+            setModSource(_selected, _param, it.source);
+            _picker = PickNone;
+            break;
+        case PickerItem::Param: {
+            // send the selected channel's CV; again on the same parameter removes it
+            uint8_t cv = channelSource(_selected, SrcCv);
+            bool same = _s.channels[_pickerChannel].mod[it.index].source == cv;
+            setModSource(_pickerChannel, it.index, same ? SourceNone : cv);
+            _picker = PickNone;
+            break;
+        }
+        }
+    }
+
+    // source + amount together: applied by the engine task between ticks
+    void setModSource(int channel, int param, uint8_t source) {
+        Command cmd;
+        cmd.kind = Command::SetModSource;
+        cmd.channel = uint8_t(channel);
+        cmd.value = int16_t((param << 8) | source);
+        _s.commands.push(cmd);
+    }
+
+    // The F button held over a modulated parameter (0..4), or -1.
+    int heldParam() const {
+        if (_midiPage || _picker != PickNone) return -1;
+        for (int i = 0; i < NumParams; ++i) {
+            if (_held[KeyF0 + i] && _s.channels[_selected].mod[i].source != SourceNone) return i;
+        }
+        return -1;
+    }
+
     // The T button being held (0..7), or -1.
     int heldTrack() const {
         for (int i = 0; i < NumChannels; ++i) if (_held[KeyTrack0 + i]) return i;
@@ -344,10 +451,25 @@ private:
 
     void encoderEvent(Encoder::Event event) {
         auto &ch = _s.channels[_selected];
+        if (_picker != PickNone) {
+            // a picker: turn = hover, press = choose
+            if (event == Encoder::Down) pickerClick();
+            else if (event == Encoder::Left || event == Encoder::Right) {
+                _pickerHover = clampi(_pickerHover + (event == Encoder::Right ? 1 : -1), 0, std::max(0, pickerCount() - 1));
+            }
+            return;
+        }
         if (event == Encoder::Down) { _encoderHeld = true; return; }
         if (event == Encoder::Up)   { _encoderHeld = false; return; }
 
         int delta = event == Encoder::Right ? 1 : -1;
+        int held = heldParam();
+        if (held >= 0 && !_encoderHeld) {
+            // hold Fx + turn: the amount (a one-byte store, like a param edit)
+            auto &slot = ch.mod[held];
+            slot.amount = int8_t(clampi(slot.amount + delta * (_held[KeyShift] ? 1 : 5), -100, 100));
+            return;
+        }
         if (_encoderHeld) {
             // applied by the engine task between ticks (see CommandQueue.h)
             Command cmd;
@@ -387,13 +509,18 @@ private:
         ui.midiPage = _midiPage;
         ui.midiField = _midiField;
         ui.notice = _notice;
+        ui.picker = _picker;
+        ui.pickerChannel = _pickerChannel;
+        ui.pickerHover = _pickerHover;
+        ui.heldParam = heldParam();
         return ui;
     }
 
     void draw() {
         float sources[NumSources];
         for (int i = 0; i < NumSources; ++i) sources[i] = _s.sources[i];
-        _screen.draw(_canvas, _s.channels[_selected], uiState(), _history[_selected], _historyPos, _s.clockForecast(), sources);
+        _screen.draw(_canvas, _s.channels[_selected], uiState(), _history[_selected], _historyPos, _s.clockForecast(), sources,
+                     _s.channels, &_history[0][0]);
         _lcd.draw(_frameBufferData);
     }
 
@@ -413,6 +540,10 @@ private:
     bool _encoderHeld = false;
     bool _midiPage = false;          // SHIFT + T4
     int _midiField = 0;
+    int _picker = PickNone;          // cross-mod pickers (Picker.h)
+    int _pickerChannel = 0;
+    int _pickerHover = 0;
+    bool _shiftAlone = false;        // SHIFT pressed with no other key (yet)
     static constexpr int NoticeFrames = 75;   // 1.5 s
     int _notice = StorageNone;
     int _noticeFrames = 0;

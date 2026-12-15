@@ -122,6 +122,8 @@ ModLab.cpp        STM32 entry: constructs drivers, RTOS tasks, reads calibration
 ModLabSim.cpp     simulator entry (desktop + browser): constructs sim drivers, steps tasks.
 MidiOut.h         pure C++: per-channel MidiSource -> MIDI messages within a byte budget
 MidiPage.h        pure C++: the MIDI page's settings (MODE/CHAN/CC/VEL), standard CC names
+Modulation.h      pure C++: cross-mod sources and tags, the two-zone amount dial, effective params
+Picker.h          pure C++: the cross-mod pickers' tiles (SHIFT + Fx, SHIFT + T3)
 Storage.h         pure C++: when to save to the SD card (patch/state keys, SavePolicy)
 ModLabStorage.h   StorageTask: saves MODLAB.JSN / loads it at start-up (lowest-priority task)
 ChannelMidi.h     Channel -> MidiSource (the only place that knows both)
@@ -190,8 +192,9 @@ Engines are **data passed in, not class hierarchies**:
   (CH1 LFO, CH2 TURING).
 - `EngineTask::update()` (every 1 ms): applies queued UI commands, counts new
   clock pulses. If there has been no external clock for 2 s, it uses an
-  internal 8 Hz clock. It handles reset, builds each channel's **effective
-  params** (today a copy of the base params: the hook for cross-modulation),
+  internal 8 Hz clock. It handles reset, collects every **cross-modulation**
+  source of the previous tick (`collectSources`), builds each channel's
+  **effective params** from its slots (`modulatedParams`, Modulation.h),
   ticks all channels, converts volts with the **stored calibration**
   (`settings.calibration().cvOutput(i).voltsToValue(v)`), and writes the DAC
   and gates. Then `sendMidi()`: each channel becomes a `MidiSource`, `MidiOut`
@@ -398,8 +401,8 @@ Planned direction. Items are ordered roughly by dependency, not by priority.
    ([doc/modlab/engine-refactor.md](doc/modlab/engine-refactor.md)). Still
    open from that plan: per-channel RNG (§6 there), and a first new engine to
    prove the structure.
-4. **Cross-modulation.** Any channel's output becomes a modulation source for
-   any parameter of another channel. **Current plan (supersedes the sketch
+4. **Cross-modulation: done.** Any channel's output becomes a modulation source for
+   any parameter of another channel. **As built (supersedes the sketch
    below):** [doc/modlab/features/cross-modulation.md](doc/modlab/features/cross-modulation.md):
    one slot per parameter, SHIFT + F*x* / SHIFT + T3 (ROUTING) pickers, a two-zone
    amount dial, engine taps and parameter links. The original sketch:

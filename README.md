@@ -37,9 +37,9 @@ browser and CI is green. **It has not been tested on real hardware yet.**
 
 ### Plans
 
-More modulator types (envelopes, smooth random, slew, clock and Euclidean
-gates, …) and **cross-modulation**, where any channel can modulate
-another's parameters. Later, maybe tempo-synced LFOs and saved state.
+More modulator types (envelopes, clock and Euclidean gates, …). Done
+recently: **cross-modulation** (any channel, tap, parameter or CV input can
+modulate any parameter), saving to the SD card, a MIDI page.
 
 ### Docs
 

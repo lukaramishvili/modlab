@@ -81,6 +81,9 @@ suspending it first).
 | `ui.channel` | selected channel 0–7 (T1–T8): the one on screen |
 | `ui.param` | selected parameter 0–4 (F1–F5): highlighted in the bottom row |
 | `ui.heldStep` | a held step button 0–15 shows the **step view** instead of the scope (engines with steps); `-1` = none |
+| `ui.picker`, `ui.pickerChannel`, `ui.pickerHover` | a cross-mod picker: 0 none, 1 source channels (SHIFT + F*x*), 2 one channel's sources, 3 destination (SHIFT + T3); its channel (2: the source, 3: the destination) and hovered tile |
+| `ui.heldParam` | an F button held over a modulated parameter: the column shows its source and amount |
+| `channels[].mods` | cross-modulation, one `[source tag, amount]` per parameter: tags `"1C"` CV, `"1G"` gate, `"1P"`/`"1Q"` LFO taps, `"1R"`/`"1B"` TURING taps, `"1.2"` CH1's F2 parameter, `"I1"`–`"I4"` CV IN; `""` none; amount −100…+100 |
 | `ui.midiPage`, `ui.midiField` | the MIDI page is open (SHIFT + T4), and its selected setting 0–3 (F1–F4) |
 | `ui.heldTrack` | a held T button 0–7 shows that channel's GLIDE in the header (even when off); `-1` = none |
 | `ui.encoderHeld`, `ui.shiftHeld` | encoder pressed (turning changes the type), SHIFT pressed (×10). Nothing on screen depends on them today; the module image draws them pressed |

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "caption": "CH1 SHAPE follows CH2's CV (tag 2C on the selected column); the line underneath shows the shape in use now",
+  "run": 6,
+  "panel": {"patch": ["CV1"]},
+  "ui": { "channel": 0, "param": 0 },
+  "channels": [ { "type": "LFO", "params": [0, 70, 50, 0, 50], "mods": [["2C", 100], ["", 0], ["", 0], ["", 0], ["", 0]] }, { "type": "TURING", "state": { "reg": 46277 } } ]
+}

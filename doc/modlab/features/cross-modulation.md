@@ -1,7 +1,10 @@
 # Cross-modulation: wiring one channel into another's parameters
 
-Status: **plan, not implemented.** Decisions so far are from the design
-discussion of December 2026; open points are in §11.
+Status: **implemented** (desktop simulator tested; not yet on a real module).
+Built as planned, with the differences listed in §12. Code: `Modulation.h`
+(sources, the amount dial), `Picker.h` (the pickers' tiles), `Screen.h`
+(drawing), `ModLabCore.h` (input, the engine task). How to use it:
+[modes/README.md](../modes/README.md#cross-modulation).
 
 ## 1. Goal
 
@@ -272,6 +275,24 @@ SHIFT + T3 again, or SHIFT, closes it.
 
 Size: about 600–800 lines including tests. Time: about 1.5–2 hours.
 
+## 12. As built: differences from this plan
+
+- **CV IN 1–4** are sources already (the ADC is read now): tiles "CV IN 1"…"4"
+  at the end of the first picker level, tags "I1"…"I4".
+- **Parameter links** are tagged by F number: "1.2" = CH1's F2 parameter (a
+  letter was ambiguous: TURING has RANGE and RATE).
+- **Tiles** are 44 × 42 px, 5 per row, filling the panel; there is no partly
+  visible sixth tile: the position dots and the "3/13" counter show there is
+  more.
+- **The destination picker** opens on the next channel (CH*s* + 1); T1–T8
+  change it. A SHIFT tap (pressed and released alone) closes either picker;
+  an F button closes the source picker.
+- **The selected column** with a source shows its name on the left and the
+  tag on the right (centred names collided with tags). A 1 px line along the
+  bottom of every modulated column shows its value now.
+- **OFF's "-" parameters** and other fixed ones aren't offered as targets.
+- Slots are saved in snapshots and on the SD card (`"mods": [["1C", 50], …]`).
+
 ## 11. Open points
 
 - **TURING BIT:** which register bit. Fixed bit 3 to start; it could follow
@@ -280,6 +301,4 @@ Size: about 600–800 lines including tests. Time: about 1.5–2 hours.
   which of this channel's outputs to send.
 - **GLIDE as a target:** GLIDE is a channel setting, not one of the 5
   parameters, so it has no slot yet. A later "channel" slot could add it.
-- **Saving:** the slots are channel data, so the SD card saves them with the
-  patch ([sd-card-storage.md](sd-card-storage.md)): add them to `patchKey`
-  (Storage.h) and to the snapshot JSON.
+- **Saving:** done: snapshots and the SD card carry the slots.

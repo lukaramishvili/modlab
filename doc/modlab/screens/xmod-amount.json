@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "caption": "Hold F3 + turn: CH2 RANGE follows CH1's LFO at +80 %; the line under a modulated column shows its value now",
+  "run": 6,
+  "panel": {"press": ["F3"], "turn": "cw", "patch": ["CV2", "GATE2"]},
+  "ui": { "channel": 1, "param": 2, "heldParam": 2 },
+  "channels": [ { "type": "LFO", "params": [0, 60, 50, 0, 50] }, { "type": "TURING", "mods": [["", 0], ["", 0], ["1C", 80], ["", 0], ["1G", 30]], "state": { "reg": 46277 } } ]
+}

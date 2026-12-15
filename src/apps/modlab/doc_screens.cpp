@@ -57,7 +57,8 @@ static void renderScreen(const ModuleSnapshot &snap, uint8_t *pixels) {
     const UiSnapshot &ui = snap.ui;
     float sources[NumSources];
     snapshotSources(snap, sources);
-    screen.draw(canvas, snap.channels[ui.channel], ui, snap.history[ui.channel], 0, snap.clock, sources);
+    screen.draw(canvas, snap.channels[ui.channel], ui, snap.history[ui.channel], 0, snap.clock, sources,
+                snap.channels, &snap.history[0][0]);
 }
 
 // The screen alone, as a scaled-up greyscale PNG.

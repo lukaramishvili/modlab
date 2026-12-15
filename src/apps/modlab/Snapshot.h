@@ -9,6 +9,7 @@
 // Format and fields: doc/modlab/features/state-snapshot.md.
 
 #include "Engines.h"
+#include "Modulation.h"
 
 namespace modlab {
 
@@ -31,6 +32,12 @@ struct UiSnapshot {
     bool midiPage = false;      // the MIDI page is open (SHIFT + T4)
     int midiField = 0;          // its selected setting, 0..3 (F1..F4, MidiPage.h)
     int notice = 0;             // a StorageEvent shown in the header for a moment; not saved
+    // cross-modulation (Picker.h)
+    int picker = 0;             // 0 none, 1 source channels (SHIFT + Fx), 2 one channel's sources,
+                                // 3 destination (SHIFT + T3)
+    int pickerChannel = 0;      // 2: the source channel; 3: the destination channel
+    int pickerHover = 0;        // the hovered tile
+    int heldParam = -1;         // an F button held over a modulated parameter: turning sets its amount
 };
 
 // What the SD card storage reports to the UI (ModLabStorage.h).
@@ -131,8 +138,12 @@ inline void runSnapshot(ModuleSnapshot &snap, int ms) {
         if (++sinceMs >= periodMs) { sinceMs = 0; clocks = 1; }
         float sources[NumSources];
         snapshotSources(snap, sources);                     // the CV inputs stay where they are
+        ModSources mods;
+        collectSources(snap.channels, sources, mods);       // cross-modulation, as the engine task does
         for (int i = 0; i < NumChannels; ++i) {
-            snap.channels[i].tick(0.001f, clocks, &rng, nullptr, period, sources);
+            int effective[NumParams];
+            modulatedParams(snap.channels[i], mods, effective);
+            snap.channels[i].tick(0.001f, clocks, &rng, effective, period, sources);
         }
         if ((t + 1) % UiIntervalMs == 0) {
             for (int i = 0; i < NumChannels; ++i) {

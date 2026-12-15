@@ -58,12 +58,30 @@ struct TickIn {
     Rng *rng;                   // nullptr = forecast: random events don't happen
 };
 
+// One parameter's cross-modulation: a source (Modulation.h's SourceId, 0 =
+// none) and an amount, -100..+100 %.
+struct ModSlot {
+    uint8_t source = 0;
+    int8_t amount = 0;
+};
+
+// Extra signals an engine offers as cross-modulation sources ("taps", e.g. an
+// LFO's phase), declared in its EngineDesc::taps.
+static constexpr int MaxTaps = 4;
+
+struct TapInfo {
+    const char *name;           // picker title, at most 6 characters
+    char tag;                   // the source tag after the channel number ("1P")
+    bool bipolar;               // value -1..1; else 0..1
+};
+
 // What an engine produces each tick.
 struct TickOut {
     float cv;                   // volts
     bool gate;
     bool stepped;               // a step happened this tick (clocked engines)
     bool fired;                 // that step fired the gate (a new note, for MIDI out)
+    float taps[MaxTaps];        // the engine's taps, in its TapInfo order (zeroed before the tick)
 };
 
 // ---------------------------------------------------------------------------

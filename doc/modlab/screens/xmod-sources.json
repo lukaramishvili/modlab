@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "caption": "A channel's sources: CV, GATE, its taps (LFO PHASE and QUAD), its parameters",
+  "run": 6,
+  "panel": {"turn": "cw"},
+  "ui": { "channel": 1, "param": 0, "picker": 2, "pickerChannel": 0, "pickerHover": 2 },
+  "channels": [ { "type": "LFO" }, { "type": "TURING", "state": { "reg": 46277 } } ]
+}

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "caption": "SHIFT + F1 on CH2: choose FLIP's source. Channel tiles show live mini-scopes",
+  "run": 6,
+  "panel": {"press": ["SHIFT", "F1"]},
+  "ui": { "channel": 1, "param": 0, "picker": 1, "pickerHover": 1 },
+  "channels": [ { "type": "LFO" }, { "type": "TURING", "state": { "reg": 46277 } }, { "type": "RANDOM" }, { "type": "LFO", "params": [1, 40, 30, 0, 50] } ]
+}

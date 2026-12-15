@@ -74,6 +74,14 @@ inline void turingReset(TuringState &s) {
     s.subCount = 0;
 }
 
+// Cross-modulation taps: RAW (the register's value before step level, range
+// and scale, 0..1) and BIT (register bit 3 as a gate, 0 or 1).
+enum TuringTap { TuringTapRaw, TuringTapBit };
+static const TapInfo turingTaps[] = {
+    { "RAW", 'R', false },
+    { "BIT", 'B', false },
+};
+
 inline void turingStep(TuringState &s, const TickIn &in, TickOut &out) {
     const int *p = in.params;
     int len = p[TmLength];
@@ -134,6 +142,8 @@ inline void turingTick(TuringState &s, const TickIn &in, TickOut &out) {
     if (s.gateTimer > 0) --s.gateTimer;
     out.cv = s.cv;
     out.gate = s.gateTimer > 0;
+    out.taps[TuringTapRaw] = (s.reg & 0xff) / 255.f;
+    out.taps[TuringTapBit] = float((s.reg >> 3) & 1);
 }
 
 inline void turingFormat(int index, int v, char *buf, int len) {

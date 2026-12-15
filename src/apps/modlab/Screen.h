@@ -11,6 +11,7 @@
 #include "Engines.h"
 #include "MidiOut.h"
 #include "MidiPage.h"
+#include "Picker.h"
 #include "Snapshot.h"
 
 #include <algorithm>
@@ -26,6 +27,7 @@ static constexpr int KeyShift = 30;
 static constexpr int KeyPage = 31;
 static constexpr int KeyMidiPage = KeyTrack0 + 3;   // SHIFT + T4, "MIDI OUTPUT" on the panel
 static constexpr int KeySave = KeyTrack0;           // SHIFT + T1, "PROJECT" on the panel: save to SD
+static constexpr int KeyRouting = KeyTrack0 + 2;    // SHIFT + T3, "ROUTING" on the panel: send to (cross-mod)
 static constexpr int NumLeds = 32;          // buttons 0..31 have an LED; F1..F5 (32..36) don't
 inline int stepToKey(int step) { return step < 8 ? 8 + step : step - 8; }
 inline int keyToStep(int key) { return key < 8 ? key + 8 : key - 8; }
@@ -65,9 +67,11 @@ public:
     // whose oldest sample is at index historyStart (0 for a snapshot's history).
     // sources: NumSources volts the engines follow (CV inputs, channel outputs),
     // held where they are for the forecast; nullptr = 0 V.
+    // channels: all channels; histories: every channel's ring, NumChannels x
+    // ScopeHistoryLen, same historyStart (for source tags and the pickers' mini-scopes).
     void draw(Canvas &c, const Channel &ch, const UiSnapshot &ui,
               const float *history, int historyStart, const ClockForecast &clock,
-              const float *sources) {
+              const float *sources, const Channel *channels, const float *histories) {
         c.setBlendMode(BlendMode::Set);
         c.setColor(Color::None);
         c.fill();
@@ -125,16 +129,226 @@ public:
                 c.setColor(Color::MediumBright);
             }
             const auto &info = ch.paramInfo(i);
+            const ModSlot &slot = ch.mod[i];
             char value[16];
-            ch.formatParam(i, value, sizeof(value));
-            c.drawTextCentered(x, 47, colW - 1, 8, info.name);
+            char tag[8];
+            sourceTag(slot.source, channels, tag, sizeof(tag));
+            if (i == ui.heldParam && slot.source) {
+                // hold F + turn: the source and its amount
+                std::snprintf(value, sizeof(value), "%+d%%", int(slot.amount));
+                c.drawTextCentered(x, 47, colW - 1, 8, tag);
+            } else {
+                ch.formatParam(i, value, sizeof(value));
+                if (sel && slot.source) {
+                    // the source tag, on the selected column only: name left, tag right
+                    c.drawText(x + 3, 53, info.name);
+                    c.drawText(x + colW - 3 - c.textWidth(tag), 53, tag);
+                } else {
+                    c.drawTextCentered(x, 47, colW - 1, 8, info.name);
+                }
+            }
             c.setColor(Color::Bright);
             c.drawTextCentered(x, 55, colW - 1, 8, value);
+            // modulated: a line along the bottom showing where the value is now
+            if (slot.source && slot.amount && info.max > info.min) {
+                int w = (colW - 3) * (ch.lastParams[i] - info.min) / (info.max - info.min);
+                c.setColor(sel ? Color::Bright : Color::Medium);
+                c.hline(x + 1, 63, std::max(1, w));
+            }
             c.setBlendMode(BlendMode::Set);
         }
+
+        if (ui.picker != PickNone) drawPicker(c, ch, ui, channels, histories, historyStart);
     }
 
 private:
+    // ---- cross-modulation pickers (Picker.h): a panel of tiles, icon above title ----
+
+    void drawGateIcon(Canvas &c, int x, int y, bool high) {
+        c.setColor(high ? Color::Bright : Color::Medium);
+        c.hline(x, y + 11, 4);
+        c.vline(x + 4, y + 3, 9);
+        c.hline(x + 4, y + 3, 7);
+        c.vline(x + 10, y + 3, 9);
+        c.hline(x + 10, y + 11, 5);
+        if (high) { c.setColor(Color::MediumLow); c.fillRect(x + 5, y + 4, 5, 7); }
+    }
+
+    // a tap's icon, by its tag: P sawtooth with a dot at the phase, Q two
+    // curves a quarter apart, R a random walk, B four register bits
+    void drawTapIcon(Canvas &c, int x, int y, char tag, const Channel &src) {
+        switch (tag) {
+        case 'P': {
+            c.setColor(Color::MediumBright);
+            c.line(x, y + 13, x + 13, y + 1);
+            c.vline(x + 14, y + 1, 13);
+            int px = int(clampf(src.taps[0], 0.f, 1.f) * 13.f);
+            c.setColor(Color::Bright);
+            c.fillRect(x + px - 1, y + 12 - px * 12 / 13, 3, 3);
+            break;
+        }
+        case 'Q': {
+            float phase = src.taps[0];
+            for (int k = 0; k < 2; ++k) {
+                c.setColor(k ? Color::Bright : Color::Medium);
+                int prev = 0;
+                for (int i = 0; i < 15; ++i) {
+                    float a = 6.2831853f * (i / 14.f + phase + (k ? 0.f : 0.25f));
+                    int yy = y + 7 - int(std::lround(5.f * std::sin(a)));
+                    if (i) c.line(x + i - 1, prev, x + i, yy);
+                    prev = yy;
+                }
+            }
+            break;
+        }
+        case 'R': {
+            static const int pts[8][2] = { { 0, 9 }, { 2, 6 }, { 4, 8 }, { 6, 3 }, { 8, 5 }, { 10, 11 }, { 12, 7 }, { 14, 4 } };
+            c.setColor(Color::Bright);
+            for (int i = 1; i < 8; ++i) c.line(x + pts[i - 1][0], y + pts[i - 1][1], x + pts[i][0], y + pts[i][1]);
+            break;
+        }
+        case 'B': {
+            const TuringState &t = src.state.turing;
+            for (int b = 0; b < 4; ++b) {
+                bool on = (t.reg >> (3 - b)) & 1;
+                c.setColor(on ? Color::Bright : Color::Medium);
+                if (on) c.fillRect(x + b * 4, y + 6, 3, 3);
+                else c.drawRect(x + b * 4, y + 6, 3, 3);
+            }
+            break;
+        }
+        default:
+            drawJack(c, x, y, false);
+            break;
+        }
+    }
+
+    // the last 1.2 s of a channel's history (every other sample), in a 32 x 15 box
+    void drawMiniScope(Canvas &c, int x, int y, const float *ring, int start, bool off) {
+        c.setColor(Color::MediumLow);
+        c.drawRect(x, y, 32, 15);
+        int prev = 0;
+        for (int i = 0; i < 30; ++i) {
+            int k = (start + ScopeHistoryLen - 60 + i * 2 + 1) % ScopeHistoryLen;
+            float v = ring ? ring[k] : 0.f;
+            int yy = y + 7 - int(std::lround(clampf(v, -5.f, 5.f) * 1.3f));
+            c.setColor(off ? Color::Medium : Color::Bright);
+            if (i) c.line(x + i, prev, x + 1 + i, yy);
+            prev = yy;
+        }
+    }
+
+    void drawPicker(Canvas &c, const Channel &ch, const UiSnapshot &ui,
+                    const Channel *channels, const float *histories, int historyStart) {
+        PickerItem items[MaxPickerItems];
+        int n = pickerItems(ui.picker, ui.pickerChannel, channels, items);
+        int hover = clampi(ui.pickerHover, 0, n > 0 ? n - 1 : 0);
+        int first = pickerFirst(hover, 0, n);
+        const Channel &dest = channels[clampi(ui.pickerChannel, 0, NumChannels - 1)];
+        const ParamInfo &param = ch.paramInfo(ui.param);
+        uint8_t current = ch.mod[ui.param].source;
+
+        // panel: the screen minus 5 px, black, with a rounded border
+        c.setColor(Color::None);
+        c.fillRect(5, 5, 246, 54);
+        c.setColor(Color::Medium);
+        c.hline(7, 5, 242); c.hline(7, 58, 242);
+        c.vline(5, 7, 50); c.vline(250, 7, 50);
+        c.point(6, 6); c.point(249, 6); c.point(6, 57); c.point(249, 57);
+
+        FixedStringBuilder<40> head;
+        if (ui.picker == PickSourceChannels) head("SOURCE FOR CH%d %s", ui.channel + 1, param.name);
+        else if (ui.picker == PickSources) head("SOURCE FOR CH%d %s > CH%d", ui.channel + 1, param.name, ui.pickerChannel + 1);
+        else head("SEND CH%d TO CH%d", ui.channel + 1, ui.pickerChannel + 1);
+        c.setColor(Color::MediumBright);
+        c.drawText(10, 12, head);
+        if (n == 0) {
+            c.setColor(Color::Medium);
+            c.drawTextCentered(5, 28, 246, 8, "NOTHING TO MODULATE");
+            return;
+        }
+        FixedStringBuilder<8> count("%d/%d", hover + 1, n);
+        c.setColor(Color::Medium);
+        c.drawText(246 - c.textWidth(count), 12, count);
+
+        for (int i = first; i < n && i < first + PickerVisible; ++i) {
+            const PickerItem &it = items[i];
+            int tx = 9 + (i - first) * 48, ty = 15;
+            bool hov = i == hover;
+            if (hov) { c.setColor(Color::Low); roundFill(c, tx, ty, 44, 42); }
+            int ix = tx + 15, iy = ty + 4;
+            char name[12] = "", sub[12] = "";
+            bool mark = false;
+            if (it.kind == PickerItem::None) {
+                drawJack(c, ix, iy, true);
+                std::snprintf(name, sizeof(name), "NONE");
+                mark = current == SourceNone;
+            } else if (it.kind == PickerItem::Channel) {
+                const Channel &src = channels[it.index];
+                drawMiniScope(c, tx + 6, iy, histories ? histories + it.index * ScopeHistoryLen : nullptr, historyStart,
+                              src.type == EngineType::Off);
+                std::snprintf(name, sizeof(name), "CH%d", it.index + 1);
+                std::snprintf(sub, sizeof(sub), "%s", src.desc().name);
+                mark = isChannelSource(current) && sourceChannel(current) == it.index;
+            } else if (it.kind == PickerItem::Source) {
+                mark = current == it.source;
+                if (isCvInSource(it.source)) {
+                    drawJack(c, ix, iy, false);
+                    std::snprintf(name, sizeof(name), "CV IN");
+                    std::snprintf(sub, sizeof(sub), "%d", it.source);
+                } else {
+                    const Channel &src = channels[sourceChannel(it.source)];
+                    int kind = sourceKind(it.source);
+                    if (kind == SrcCv) {
+                        drawJack(c, ix, iy, false);
+                        std::snprintf(name, sizeof(name), "CV");
+                        std::snprintf(sub, sizeof(sub), "OUT");
+                    } else if (kind == SrcGate) {
+                        drawGateIcon(c, ix, iy, src.gate);
+                        std::snprintf(name, sizeof(name), "GATE");
+                        std::snprintf(sub, sizeof(sub), "OUT");
+                    } else if (kind >= SrcParam0) {
+                        int p = kind - SrcParam0;
+                        const ParamInfo &info = src.paramInfo(p);
+                        drawKnob(c, ix, iy, paramUnit(info, src.lastParams[p]));
+                        std::snprintf(name, sizeof(name), "%s", info.name);
+                        src.formatParam(p, sub, sizeof(sub));
+                    } else {
+                        const TapInfo &tap = src.desc().taps[kind - SrcTap0];
+                        drawTapIcon(c, ix, iy, tap.tag, src);
+                        std::snprintf(name, sizeof(name), "%s", tap.name);
+                        std::snprintf(sub, sizeof(sub), "TAP");
+                    }
+                }
+            } else {
+                const ParamInfo &info = dest.paramInfo(it.index);
+                drawKnob(c, ix, iy, paramUnit(info, dest.lastParams[it.index]));
+                std::snprintf(name, sizeof(name), "%s", info.name);
+                dest.formatParam(it.index, sub, sizeof(sub));
+                // the parameter's current source, in the corner
+                char tag[8];
+                sourceTag(dest.mod[it.index].source, channels, tag, sizeof(tag));
+                if (tag[0]) {
+                    c.setColor(Color::MediumBright);
+                    c.drawText(tx + 42 - c.textWidth(tag), ty + 7, tag);
+                }
+            }
+            if (mark) { c.setColor(Color::Bright); c.fillRect(tx + 39, ty + 2, 3, 3); }
+            c.setColor(hov ? Color::Bright : Color::Medium);
+            c.drawTextCentered(tx, ty + 22, 44, 8, name);
+            if (sub[0]) {
+                c.setColor(hov ? Color::MediumBright : Color::MediumLow);
+                c.drawTextCentered(tx, ty + 30, 44, 8, sub);
+            }
+        }
+        // position dots
+        int w = n * 3 - 1, x0 = 128 - w / 2;
+        for (int i = 0; i < n; ++i) {
+            c.setColor(i == hover ? Color::Bright : Color::Medium);
+            c.point(x0 + i * 3, 57);
+        }
+    }
+
     // ---- MIDI page (SHIFT + T4): one tile per setting, icon above title + value ----
 
     // 15 x 15 pixel icons: '#' = paint (MediumBright), 'o' = line (Bright),

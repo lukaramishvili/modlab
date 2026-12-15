@@ -59,6 +59,38 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
   Off on all 16 MIDI channels; changing a channel's mode, MIDI channel or
   MIDI settings, or RST IN, ends its held note.
 
+### Cross-modulation
+
+Any parameter can follow a **source**: another channel's CV or gate, one of
+its taps (LFO PHASE and QUAD, TURING RAW and BIT), one of its parameters, or
+CV IN 1–4. One source per parameter.
+
+- **SHIFT + F*x*:** choose parameter *x*'s source. Tiles: NONE, CH1–CH8 (live
+  mini-scopes), CV IN 1–4. Turn to move, click to open a channel's sources,
+  click again to choose. T1–T8 jump straight to a channel's sources.
+- **SHIFT + T3** (printed ROUTING): send the selected channel's CV to a
+  parameter of another channel. T1–T8 choose the channel (it opens on the
+  next one); click a parameter to send there, click it again to remove.
+- **Hold F*x* + turn:** the amount, −100…+100 % (5 % a detent, SHIFT 1 %). The
+  column shows the source and amount while held.
+- A SHIFT tap closes a picker.
+
+The amount dial has two zones. Clockwise **adds** the source, counter-
+clockwise **subtracts** it: up to ±50 % the effect grows to the source's full
+swing (half the parameter's range either way); from there to ±100 % it blends
+into **the source alone**, so at +100 % the parameter follows the source over
+its whole range (inverted at −100 %). The base value stays what you set.
+
+The selected column shows its source's tag (e.g. "1C"), and a line along the
+bottom of every modulated column shows its value now. Sources are read as of
+the previous millisecond, so loops (a channel modulating itself) are safe.
+Plan and details: [features/cross-modulation.md](../features/cross-modulation.md).
+
+![Source picker](../screens/xmod-source-channels-screen.png)
+![A channel's sources](../screens/xmod-sources-screen.png)
+![Destination picker](../screens/xmod-destination-screen.png)
+![Hold F + turn: the amount](../screens/xmod-amount-screen.png)
+
 ### Saving (SD card)
 
 ModLab saves the whole patch, including TURING loops, to the SD card by

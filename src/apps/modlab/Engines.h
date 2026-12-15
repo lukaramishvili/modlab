@@ -53,6 +53,8 @@ struct EngineDesc {
     // makes the SD card save it now and then (Storage.h); 0 = nothing (an LFO's
     // phase is not worth a write)
     uint32_t (*saveKey)(const EngineState &, const int *params);
+    const TapInfo *taps;                                        // cross-modulation taps (TickOut::taps),
+    int tapCount;                                               // at most MaxTaps
 };
 
 #define MODLAB_FIELDS(table) table, int(sizeof(table) / sizeof(table[0]))
@@ -73,6 +75,7 @@ static const EngineDesc engineTable[] = {
         [] (const int *) { return 1.f; },
         nullptr, 0,
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
+        nullptr, 0,
     },
     {
         "LFO", lfoParams, 0,
@@ -85,6 +88,7 @@ static const EngineDesc engineTable[] = {
         [] (const int *) { return 1.f; },
         MODLAB_FIELDS(lfoStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
+        MODLAB_FIELDS(lfoTaps),
     },
     {
         "TURING", turingParams, HasSteps | UsesClock | MidiNotes,
@@ -100,6 +104,7 @@ static const EngineDesc engineTable[] = {
         },
         MODLAB_FIELDS(turingStateFields),
         [] (const EngineState &s, const int *p) -> uint32_t { return turingSaveKey(s.turing, p); },
+        MODLAB_FIELDS(turingTaps),
     },
     {
         "SLEW", slewParams, UsesClock,
@@ -112,6 +117,7 @@ static const EngineDesc engineTable[] = {
         [] (const int *p) { return float(p[SlMode] == SlewStep ? p[SlDiv] : 1); },
         MODLAB_FIELDS(slewStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
+        nullptr, 0,
     },
     {
         "RANDOM", randomParams, UsesClock,
@@ -124,11 +130,14 @@ static const EngineDesc engineTable[] = {
         [] (const int *p) { return float(p[RnDiv]); },
         MODLAB_FIELDS(randomStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
+        nullptr, 0,
     },
 };
 
 static_assert(sizeof(engineTable) / sizeof(engineTable[0]) == size_t(EngineType::Last),
               "one engineTable row per EngineType");
+static_assert(sizeof(lfoTaps) / sizeof(lfoTaps[0]) <= size_t(MaxTaps) &&
+              sizeof(turingTaps) / sizeof(turingTaps[0]) <= size_t(MaxTaps), "at most MaxTaps taps");
 
 #undef MODLAB_FIELDS
 
@@ -154,6 +163,7 @@ struct Channel {
     uint8_t stepLevel[MaxSteps];     // 0..100 %, used by engines with HasSteps
     int glide = 0;                   // -100..+100 %, any engine: <0 slows rises, >0 slows falls;
                                      // |glide| = glide time as a share of one step
+    ModSlot mod[NumParams];          // cross-modulation: one source per parameter (Modulation.h)
     MidiMode midiMode = MidiMode::Cc;
     uint8_t midiChannel = 0;         // 0..15 = MIDI channels 1..16 (SharedState gives channel n MIDI channel n)
     uint8_t midiCc = 1;              // 0..119 (120..127 are channel mode messages)
@@ -168,6 +178,8 @@ struct Channel {
     bool gate = false;
     bool stepped = false;            // this tick: a step happened
     bool fired = false;              // this tick: that step fired the gate
+    int lastParams[NumParams] = {};  // the params the last tick ran with (after modulation)
+    float taps[MaxTaps] = {};        // the engine's taps of the last tick
 
     Channel() {
         for (auto &l : stepLevel) l = 100;
@@ -212,7 +224,10 @@ struct Channel {
         out.gate = false;
         out.stepped = false;
         out.fired = false;
+        for (auto &t : out.taps) t = 0.f;
         desc().tick(state, in, out);
+        for (int i = 0; i < NumParams; ++i) lastParams[i] = in.params[i];
+        for (int i = 0; i < MaxTaps; ++i) taps[i] = out.taps[i];
         rawCv = out.cv;
         cv = applyGlide(out.cv, dt, in.params, clockPeriod);
         gate = out.gate;
@@ -263,11 +278,16 @@ inline int clocksBetween(const ClockForecast &clock, float t0, float t1) {
 
 // Runs a copy of the channel forward: out[k] is the expected output (volts)
 // at (k + 1) * dt seconds from now. The channel itself is not changed. The
-// sources are assumed to stay where they are now (nullptr = 0 V).
+// sources are assumed to stay where they are now (nullptr = 0 V), and so are
+// modulated params: a modulated channel runs on with the params of its last tick.
 inline void forecast(Channel ch, const ClockForecast &clock, float dt, float *out, int count,
                      const float *sources = nullptr) {
+    bool modulated = false;
+    for (const auto &slot : ch.mod) if (slot.source) modulated = true;
+    int held[NumParams];
+    for (int i = 0; i < NumParams; ++i) held[i] = ch.lastParams[i];
     for (int k = 0; k < count; ++k) {
-        ch.tick(dt, clocksBetween(clock, k * dt, (k + 1) * dt), nullptr, nullptr, clock.period, sources);
+        ch.tick(dt, clocksBetween(clock, k * dt, (k + 1) * dt), nullptr, modulated ? held : nullptr, clock.period, sources);
         out[k] = ch.cv;
     }
 }
