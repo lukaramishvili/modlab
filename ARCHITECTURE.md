@@ -78,7 +78,7 @@ every change in §7.
 | 0–7 | S9–S16 |
 | 8–15 | S1–S8 |
 | 16–23 | T1–T8 |
-| 24–31 | globals: PLAY, TEMPO, PATT, PERF, PREV, NEXT, **SHIFT (30)**, PAGE |
+| 24–31 | globals: PLAY, TEMPO, **PATT (26)**, PERF, PREV, NEXT, **SHIFT (30)**, **PAGE (31)** (ModLab: PATT = the pattern page, PAGE = parameter pages) |
 | 32–36 | F1–F5 |
 
   Helpers: `stepToKey()` / `keyToStep()` in `ModLabCore.h`.
@@ -110,7 +110,10 @@ bootloader checks the **version tag** placed at offset 0x400 of the app
 EngineCommon.h    shared by engines: sizes, Rng, ParamInfo, TickIn/TickOut, scales, quantizer
 engines/Lfo.h     one header per engine: params, state struct, init/reset/tick/format
 engines/Turing.h
-Engines.h         engine table (EngineDesc per EngineType), EngineState union, Channel, forecast()
+engines/Acid.h    the 303: pattern playback, random fill, step editing (patterns are Channel data)
+engines/AcidVel.h 303 VEL: the 303's accent circuit, linked to the channel before (EngineDesc::linkPrev)
+Engines.h         engine table (EngineDesc per EngineType), EngineState union, Channel (with its 16
+                  pattern slots), forecast() (a linked channel runs with a copy of the one before)
 CommandQueue.h    lock-free UI -> engine command queue
 Snapshot.h        ModuleSnapshot: the whole module state as plain data (for doc screenshots)
 SnapshotJson.h    ModuleSnapshot <-> JSON (simulator, tests, screenshot generator; not in the firmware)
@@ -228,7 +231,7 @@ state, outputs), the RNG, the clock phase, the UI selection and the scope
 history. `captureModule()` / `restoreModule()` in `ModLabCore.h` fill it from
 a module and load it back, and `UiTask::redraw()` draws a loaded state
 without advancing anything. Its JSON form is the input of the doc screenshot
-generator. In the simulator, PAGE (Left Alt) saves one and `MODLAB_STATE=<file>`
+generator. In the simulator, SHIFT + PAGE (Left Shift + Left Alt) saves one and `MODLAB_STATE=<file>`
 loads one at start. The format and its defaults:
 [doc/modlab/features/state-snapshot.md](doc/modlab/features/state-snapshot.md).
 
@@ -395,14 +398,16 @@ parameters change.
 ## 9. Roadmap
 
 Done beyond the items below: the MIDI page, saving to the SD card,
-play / pause, steps on / off, GLIDE: see
+play / pause, steps on / off, GLIDE, the 303 and 303 VEL modes with
+patterns on PATT and a second parameter page on PAGE: see
 [doc/modlab/features/](doc/modlab/features/README.md).
 
 Planned direction. Items are ordered roughly by dependency, not by priority.
 
 1. **First hardware run** with the checklist in §6. Fix whatever it reveals.
 2. **More modulator types.** Done: SLEW (slew/lag, clocked S&H of CV inputs
-   and channels) and RANDOM (smooth random, on-time glides). Candidates:
+   and channels), RANDOM (smooth random, on-time glides), 303 + 303 VEL
+   ([doc/modlab/modes/303.md](doc/modlab/modes/303.md)). Candidates:
    envelope (AD/ADSR on gate or clock), clock divider/multiplier, Euclidean
    or probability gates, step sequencer-lite.
 3. ~~**Engine refactor before the 4th type.**~~ Done: engine descriptors,

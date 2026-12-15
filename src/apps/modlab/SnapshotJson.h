@@ -156,6 +156,98 @@ struct Reader {
 
 } // namespace snapshotjson
 
+namespace snapshotjson {
+
+// Patterns (Channel::patterns), written when any is used: the playing,
+// queued and edited slot, and each non-empty slot as two strings in the 303's
+// terms (engines/Acid.h): "time" one letter per step (N note, T tie, R rest),
+// "pitch" one token per pitch list entry: a note C..B or C' (the high C),
+// then + (UP) or - (DOWN), then > (accent) and / (slide). Example:
+//   { "slot": 0, "time": "NNTRNNRN...", "pitch": "C C+> D#/ A- ..." }
+inline void writePatterns(Writer &w, const Channel &ch) {
+    bool any = ch.pattern != 0 || ch.queuedPattern >= 0 || ch.editPattern != 0;
+    for (const auto &pat : ch.patterns) if (!patternEmpty(pat)) any = true;
+    if (!any) return;
+    w.put("      \"pattern\": %d, \"queuedPattern\": %d, \"editPattern\": %d,\n      \"patterns\": [",
+          ch.pattern, ch.queuedPattern, ch.editPattern);
+    bool first = true;
+    for (int s = 0; s < NumPatterns; ++s) {
+        const StepPattern &pat = ch.patterns[s];
+        if (patternEmpty(pat)) continue;
+        w.put(first ? "\n        { \"slot\": %d, \"time\": \"" : ",\n        { \"slot\": %d, \"time\": \"", s);
+        first = false;
+        for (int k = 0; k < MaxSteps; ++k) w.put("%c", pat.time[k] == AcidNote ? 'N' : (pat.time[k] == AcidTie ? 'T' : 'R'));
+        w.put("\", \"pitch\": \"");
+        for (int k = 0; k < MaxSteps; ++k) {
+            char name[8];
+            acidPitchName(pat.pitch[k], name, sizeof(name));
+            w.put(k ? " %s%s%s" : "%s%s%s", name, (pat.pitch[k] & AcidAccent) ? ">" : "", (pat.pitch[k] & AcidSlideBit) ? "/" : "");
+        }
+        w.put("\" }");
+    }
+    w.put(first ? "],\n" : "\n      ],\n");
+}
+
+// One pitch token (see writePatterns). Returns false if malformed.
+inline bool parsePitchToken(const char *&s, uint8_t &out) {
+    static const char letters[] = "CDEFGAB";
+    static const int semis[] = { 0, 2, 4, 5, 7, 9, 11 };
+    const char *l = std::strchr(letters, *s);
+    if (!*s || !l) return false;
+    int note = semis[l - letters];
+    ++s;
+    if (*s == '#') { if (note == 4 || note == 11) return false; ++note; ++s; }
+    if (*s == '\'') { if (note != 0) return false; note = 12; ++s; }
+    int oct = 0;
+    if (*s == '+') { oct = 1; ++s; } else if (*s == '-') { oct = -1; ++s; }
+    bool accent = false, slide = false;
+    while (*s == '>' || *s == '/') { if (*s == '>') accent = true; else slide = true; ++s; }
+    if (*s && *s != ' ') return false;
+    out = acidMakePitch(note, oct, accent, slide);
+    return true;
+}
+
+inline bool readPattern(Reader &r, Channel &ch) {
+    bool first = true;
+    char name[16];
+    int slot = -1;
+    StepPattern pat;
+    std::memset(&pat, 0, sizeof(pat));
+    if (!r.beginObject()) return false;
+    while (r.key(first, name, sizeof(name))) {
+        if (std::strcmp(name, "slot") == 0) {
+            if (!r.integer(slot, 0, NumPatterns - 1)) return false;
+        } else if (std::strcmp(name, "time") == 0) {
+            char s[MaxSteps + 1];
+            if (!r.string(s, sizeof(s))) return false;
+            for (int k = 0; s[k]; ++k) {
+                if (s[k] == 'N') pat.time[k] = AcidNote;
+                else if (s[k] == 'T') pat.time[k] = AcidTie;
+                else if (s[k] == 'R') pat.time[k] = AcidRest;
+                else return r.fail("pattern time: N, T or R per step");
+            }
+        } else if (std::strcmp(name, "pitch") == 0) {
+            char s[MaxSteps * 8];
+            if (!r.string(s, sizeof(s))) return false;
+            const char *q = s;
+            for (int k = 0; *q; ++k) {
+                while (*q == ' ') ++q;
+                if (!*q) break;
+                if (k >= MaxSteps) return r.fail("pattern pitch: at most 16 entries");
+                if (!parsePitchToken(q, pat.pitch[k])) return r.fail("pattern pitch: a note C..B or C', then + or -, > and /");
+            }
+        } else if (!r.skip()) {
+            return false;
+        }
+    }
+    if (!r.ok()) return false;
+    if (slot < 0) return r.fail("pattern without \"slot\"");
+    ch.patterns[slot] = pat;
+    return true;
+}
+
+} // namespace snapshotjson
+
 // Writes the snapshot as JSON into buf (always 0-terminated if len > 0).
 // Returns the length the JSON needs, like snprintf: if it is >= len, the
 // output was cut off.
@@ -177,15 +269,17 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
     w.put(" },\n");
     const UiSnapshot &ui = snap.ui;
     w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"heldTrack\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s, \"midiPage\": %s, \"midiField\": %d, "
-          "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d, \"paused\": %s },\n",
+          "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d, \"paused\": %s, "
+          "\"patternPage\": %s, \"latchHeld\": %s },\n",
           ui.channel, ui.param, ui.heldStep, ui.heldTrack, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false",
-          ui.midiPage ? "true" : "false", ui.midiField, ui.picker, ui.pickerChannel, ui.pickerHover, ui.heldParam, ui.paused ? "true" : "false");
+          ui.midiPage ? "true" : "false", ui.midiField, ui.picker, ui.pickerChannel, ui.pickerHover, ui.heldParam, ui.paused ? "true" : "false",
+          ui.patternPage ? "true" : "false", ui.latchHeld ? "true" : "false");
     w.put("  \"channels\": [\n");
     for (int i = 0; i < NumChannels; ++i) {
         const Channel &ch = snap.channels[i];
         const EngineDesc &desc = ch.desc();
         w.put("    {\n      \"type\": \"%s\",\n      \"params\": [", desc.name);
-        for (int k = 0; k < NumParams; ++k) w.put(k ? ", %d" : "%d", ch.params[k]);
+        for (int k = 0; k < desc.paramCount; ++k) w.put(k ? ", %d" : "%d", ch.params[k]);
         w.put("],\n      \"steps\": [");
         for (int k = 0; k < MaxSteps; ++k) w.put(k ? ", %d" : "%d", ch.stepLevel[k]);
         w.put("],\n      \"glide\": %d,\n", ch.glide);
@@ -199,12 +293,14 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
         }
         // cross-modulation: [source tag, amount] per parameter, "" = none
         w.put("      \"mods\": [");
-        for (int k = 0; k < NumParams; ++k) {
+        for (int k = 0; k < desc.paramCount; ++k) {
             char tag[8];
             sourceTag(ch.mod[k].source, snap.channels, tag, sizeof(tag));
             w.put(k ? ", [\"%s\", %d]" : "[\"%s\", %d]", tag, int(ch.mod[k].amount));
         }
-        w.put("],\n      \"cv\": ");
+        w.put("],\n");
+        snapshotjson::writePatterns(w, ch);
+        w.put("      \"cv\": ");
         w.putFloat(ch.cv);
         w.put(",\n      \"rawCv\": ");
         w.putFloat(ch.rawCv);
@@ -252,7 +348,7 @@ inline bool readStateField(Reader &r, EngineState &state, const StateField &fiel
 // Mod source tags as read: resolved once every channel's engine is known
 // (a tap's tag depends on the source channel's engine).
 struct PendingMods {
-    char tag[NumChannels][NumParams][8] = {};
+    char tag[NumChannels][MaxParams][8] = {};
     char velocityTag[NumChannels][8] = {};      // midi.velocityMod
 };
 
@@ -299,7 +395,7 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history, Pendi
             if (!r.beginArray()) return false;
             int k = 0;
             while (r.item(f1)) {
-                if (k >= NumParams) return r.fail("too many params");
+                if (k >= desc.paramCount) return r.fail("too many params");
                 const ParamInfo &info = desc.params[k];
                 if (!r.integer(ch.params[k], info.min, info.max)) return false;
                 ++k;
@@ -319,7 +415,7 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history, Pendi
             if (!r.beginArray()) return false;
             int k = 0;
             while (r.item(f1)) {
-                if (k >= NumParams) return r.fail("too many mods");
+                if (k >= desc.paramCount) return r.fail("too many mods");
                 bool f2 = true;
                 int amount = 0;
                 if (!r.beginArray()) return false;
@@ -361,6 +457,22 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history, Pendi
                 } else if (!r.skip()) {
                     return false;
                 }
+            }
+        } else if (std::strcmp(name, "pattern") == 0 || std::strcmp(name, "editPattern") == 0) {
+            int v;
+            if (!r.integer(v, 0, NumPatterns - 1)) return false;
+            if (name[0] == 'p') ch.pattern = uint8_t(v);
+            else ch.editPattern = uint8_t(v);
+        } else if (std::strcmp(name, "queuedPattern") == 0) {
+            int v;
+            if (!r.integer(v, -1, NumPatterns - 1)) return false;
+            ch.queuedPattern = int8_t(v);
+        } else if (std::strcmp(name, "patterns") == 0) {
+            // listed: exactly these (the random fill a new 303 gets is dropped)
+            std::memset(ch.patterns, 0, sizeof(ch.patterns));
+            if (!r.beginArray()) return false;
+            while (r.item(f1)) {
+                if (!readPattern(r, ch)) return false;
             }
         } else if (std::strcmp(name, "cv") == 0) {
             if (!r.real(ch.cv)) return false;
@@ -501,7 +613,7 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                 if (r.beginObject()) {
                     while (r.key(f1, name, sizeof(name))) {
                         if (std::strcmp(name, "channel") == 0) r.integer(ui.channel, 0, NumChannels - 1);
-                        else if (std::strcmp(name, "param") == 0) r.integer(ui.param, 0, NumParams - 1);
+                        else if (std::strcmp(name, "param") == 0) r.integer(ui.param, 0, MaxParams - 1);
                         else if (std::strcmp(name, "heldStep") == 0) r.integer(ui.heldStep, -1, MaxSteps - 1);
                         else if (std::strcmp(name, "heldTrack") == 0) r.integer(ui.heldTrack, -1, NumChannels - 1);
                         else if (std::strcmp(name, "encoderHeld") == 0) r.boolean(ui.encoderHeld);
@@ -512,7 +624,9 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         else if (std::strcmp(name, "pickerChannel") == 0) r.integer(ui.pickerChannel, 0, NumChannels - 1);
                         else if (std::strcmp(name, "pickerHover") == 0) r.integer(ui.pickerHover, 0, MaxPickerItems - 1);
                         else if (std::strcmp(name, "paused") == 0) r.boolean(ui.paused);
-                        else if (std::strcmp(name, "heldParam") == 0) r.integer(ui.heldParam, -1, NumParams - 1);
+                        else if (std::strcmp(name, "heldParam") == 0) r.integer(ui.heldParam, -1, MaxParams - 1);
+                        else if (std::strcmp(name, "patternPage") == 0) r.boolean(ui.patternPage);
+                        else if (std::strcmp(name, "latchHeld") == 0) r.boolean(ui.latchHeld);
                         else r.skip();
                                     }
                 }
@@ -535,7 +649,7 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
         if (*r.p) r.fail("text after the end of the snapshot");
     }
     for (int c = 0; c < NumChannels && r.ok(); ++c) {
-        for (int k = 0; k < NumParams; ++k) {
+        for (int k = 0; k < MaxParams; ++k) {
             uint8_t id;
             if (!parseSourceTag(pendingMods.tag[c][k], snap.channels, id)) { r.fail("unknown mod source tag"); break; }
             snap.channels[c].mod[k].source = id;

@@ -18,7 +18,8 @@ cycle. The selected channel and parameter come back too.
   start-up. It never formats a card.
 
 The file is `MODLAB.JSN` in the card's root: the module state as JSON (the
-[snapshot format](state-snapshot.md) without the scope history), about 3 KB.
+[snapshot format](state-snapshot.md) without the scope history), about 3 KB
+(up to about 17 KB when every 303 pattern slot of every channel is filled).
 You can read and edit it on a computer. A save writes `MODLAB.TMP` in full,
 then replaces `MODLAB.JSN` with it, so a power cut during a save leaves one of
 the two intact, and loading falls back to `MODLAB.TMP`.

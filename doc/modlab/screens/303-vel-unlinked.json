@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "caption": "CH2 303 VEL after CH1 became an LFO: it outputs 0 V and keeps its settings until CH1 is a 303 again",
+  "run": 2,
+  "ui": { "channel": 1 },
+  "channels": [
+    { "type": "LFO" },
+    { "type": "303 VEL", "params": [80, 40, 50, 0, 0] }
+  ]
+}

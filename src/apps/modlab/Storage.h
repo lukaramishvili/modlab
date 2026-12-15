@@ -8,7 +8,7 @@
 // would lose has changed, and not at a fixed rate:
 //
 //   - the patch (engine types, params, step levels, GLIDE, MIDI settings,
-//     cross-mod routing, S taps that turn steps on / off):
+//     cross-mod routing, S taps that turn steps on / off, 303 patterns):
 //     saved EditDelayMs after the last edit, so a burst of encoder turns
 //     is one write
 //   - engine state worth keeping (TURING loops, EngineDesc::saveKey): saved at
@@ -48,6 +48,11 @@ inline uint32_t patchKey(const Channel *channels, int count) {
         h = fnv1a(h, &ch.glide, int(sizeof(ch.glide)));
         h = fnv1a(h, midi, 6);
         h = fnv1a(h, &ch.stepEdits, 1);
+        // patterns only where an engine uses them (they stay when the type changes)
+        if (ch.desc().flags & UsesPatterns) {
+            h = fnv1a(h, ch.patterns, int(sizeof(ch.patterns)));
+            h = fnv1a(h, &ch.pattern, 1);
+        }
         for (const auto &slot : ch.mod) {
             uint8_t m[2] = { slot.source, uint8_t(slot.amount) };
             h = fnv1a(h, m, 2);

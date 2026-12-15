@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "caption": "Holding PATT: the pattern page. CH1 plays P1, P3 is queued to follow at the end of the loop",
+  "run": 1.5,
+  "panel": {"press": ["PATT"]},
+  "ui": { "channel": 0, "patternPage": true },
+  "channels": [
+    { "type": "303", "pattern": 0, "queuedPattern": 2, "editPattern": 0, "patterns": [
+      { "slot": 0, "time": "NNTNNRNNNTNNRNNN", "pitch": "C C+> D#/ C G- C C+> A#/ G C> D# F/ C C C C" },
+      { "slot": 1, "time": "NRNRNNTN", "pitch": "A- A> C/ E A-" },
+      { "slot": 2, "time": "NNNNNNNNNNNNNNNN", "pitch": "D D+ D> F/ G D D+ C D D> F G/ A C D D" },
+      { "slot": 5, "time": "NTTTNTTT", "pitch": "C G-" } ] },
+    { "type": "303 VEL" },
+    { "type": "LFO" },
+    { "type": "303" }
+  ]
+}

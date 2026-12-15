@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "caption": "303 VEL in MODE ENV: the accent sweep itself, for a filter cutoff",
+  "run": 3,
+  "panel": {"patch": ["CV1", "GATE1", "CV2"]},
+  "ui": { "channel": 1, "param": 4 },
+  "channels": [
+    { "type": "303", "patterns": [ { "slot": 0, "time": "NNTNNRNNNTNNRNNN", "pitch": "C C+> D#/ C G- C C+> A#/ G C> D# F/ C C C C" } ] },
+    { "type": "303 VEL", "params": [80, 30, 70, 1, 1] }
+  ]
+}

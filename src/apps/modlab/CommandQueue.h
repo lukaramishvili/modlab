@@ -18,7 +18,19 @@ struct Command {
         SetModSource,       // value = param << 8 | source id: a parameter's modulation source
                             // (Modulation.h); the amount starts at DefaultModAmount, or 0 for none
         ToggleStep,         // value = step 0..15: turn it on / off (S1..S16)
+        // patterns (engines with UsesPatterns, the PATT page)
+        PatternSelect,      // value = slot | PatternNow: play that slot at the loop's end, or now
+        PatternCancel,      // drop the queued switch
+        PatternSetEdit,     // value = slot: the one the S buttons edit
+        PatternCopy,        // value = slot: to the clipboard
+        PatternPaste,       // value = slot: from the clipboard
+        PatternInit,        // value = slot: empty it (all rests)
+        PatternFill,        // value = slot: random fill (the last fill can be undone)
+        PatternUndo,        // the channel's last fill, back as it was
+        EditStep,           // value = op << 12 | step << 8 | uint8_t(arg): a step of the edit
+                            // pattern (engines/Acid.h AcidEditOp)
     };
+    static constexpr int PatternNow = 0x100;
     Kind kind;
     uint8_t channel;
     int16_t value;

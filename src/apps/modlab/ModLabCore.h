@@ -37,7 +37,15 @@ namespace modlab {
 struct SharedState {
     Channel channels[NumChannels];
     Rng rng;                                // engine task only (and init, before the tasks run)
-    CommandQueue<16> commands;              // UI -> engine, applied at the start of a tick
+    CommandQueue<32> commands;              // UI -> engine, applied at the start of a tick (a PATT
+                                            // switch sends one per channel)
+    // patterns (engine task only, but clipboardFull which the UI reads): the
+    // clipboard (COPY / PASTE, also across channels) and each channel's last
+    // random fill, kept for undo
+    StepPattern clipboard;
+    std::atomic<bool> clipboardFull{false};
+    StepPattern undo[NumChannels];
+    int8_t undoSlot[NumChannels];           // the slot the undo belongs to; -1 = nothing to undo
     volatile uint32_t clockPulses = 0;
     volatile uint32_t resetPulses = 0;
     std::atomic<bool> running{true};        // PLAY: false = paused (UI writes, engine reads)
@@ -71,6 +79,9 @@ struct SharedState {
 
     SharedState() {
         for (int i = 0; i < NumChannels; ++i) channels[i].midiChannel = uint8_t(i);   // CH n -> MIDI channel n
+        std::memset(&clipboard, 0, sizeof(clipboard));
+        std::memset(undo, 0, sizeof(undo));
+        for (auto &u : undoSlot) u = -1;
     }
 
     void init(Dio &dio) {
@@ -188,9 +199,10 @@ public:
 
         for (int i = 0; i < NumChannels; ++i) {
             auto &ch = _s.channels[i];
-            int effective[NumParams];
+            int effective[MaxParams];
             modulatedParams(ch, _modSources, effective);
-            ch.tick(0.001f, clocks, &_s.rng, effective, periodSeconds, sources);
+            // a linked engine (303 VEL) reads the channel before, already ticked: same tick
+            ch.tick(0.001f, clocks, &_s.rng, effective, periodSeconds, sources, i > 0 ? &_s.channels[i - 1] : nullptr);
             _dac.setValue(i, _settings.calibration().cvOutput(i).voltsToValue(ch.cv));
             _gateOutput.setGate(i, ch.gate);
         }
@@ -221,7 +233,7 @@ private:
                 }
                 mods = &now;
             }
-            sources[i] = midiSourceOf(ch, mods);
+            sources[i] = midiSourceOf(ch, mods, i + 1 < NumChannels ? &_s.channels[i + 1] : nullptr);
         }
         _midiOut.update(sources, NumChannels, _ms++);
         MidiMsg msgs[16];
@@ -252,8 +264,9 @@ private:
             auto &ch = _s.channels[cmd.channel];
             switch (cmd.kind) {
             case Command::StepEngineType: {
-                int t = clampi(int(ch.type) + cmd.value, 0, int(EngineType::Last) - 1);
-                if (t != int(ch.type)) ch.setType(EngineType(t), _s.rng);
+                // types that link to the channel before (303 VEL) only where it runs their partner
+                EngineType t = stepEngineType(_s.channels, cmd.channel, cmd.value);
+                if (t != ch.type) ch.setType(t, _s.rng);
                 break;
             }
             case Command::SetModSource: {
@@ -272,7 +285,58 @@ private:
             case Command::ToggleStep:
                 ch.toggleStep(cmd.value);
                 break;
+            default:
+                applyPatternCommand(cmd, ch);
+                break;
             }
+        }
+    }
+
+    // PATT page and step edits (engines with UsesPatterns).
+    void applyPatternCommand(const Command &cmd, Channel &ch) {
+        int slot = clampi(cmd.value & 0xff, 0, NumPatterns - 1);
+        int c = cmd.channel;
+        switch (cmd.kind) {
+        case Command::PatternSelect:
+            ch.selectPattern(slot, cmd.value & Command::PatternNow);
+            break;
+        case Command::PatternCancel:
+            ch.queuedPattern = -1;
+            break;
+        case Command::PatternSetEdit:
+            ch.editPattern = uint8_t(slot);
+            break;
+        case Command::PatternCopy:
+            _s.clipboard = ch.patterns[slot];
+            _s.clipboardFull.store(true, std::memory_order_release);
+            break;
+        case Command::PatternPaste:
+            if (_s.clipboardFull.load(std::memory_order_relaxed)) ch.patterns[slot] = _s.clipboard;
+            break;
+        case Command::PatternInit:
+            std::memset(&ch.patterns[slot], 0, sizeof(StepPattern));
+            break;
+        case Command::PatternFill:
+            if (!ch.desc().fillPattern) break;
+            _s.undo[c] = ch.patterns[slot];
+            _s.undoSlot[c] = int8_t(slot);
+            ch.desc().fillPattern(ch.patterns[slot], _s.rng, ch.params);
+            break;
+        case Command::PatternUndo:
+            if (_s.undoSlot[c] >= 0) {
+                StepPattern now = ch.patterns[_s.undoSlot[c]];
+                ch.patterns[_s.undoSlot[c]] = _s.undo[c];
+                _s.undo[c] = now;                   // undo again = redo
+            }
+            break;
+        case Command::EditStep:
+            if (ch.desc().flags & UsesPatterns) {
+                acidEdit(ch.patterns[ch.editPattern % NumPatterns], (cmd.value >> 8) & 0x0f, (cmd.value >> 12) & 0x0f,
+                         int8_t(cmd.value & 0xff));
+            }
+            break;
+        default:
+            break;
         }
     }
 
@@ -309,6 +373,10 @@ public:
         Encoder::Event eev;
         while (_encoder.nextEvent(eev)) encoderEvent(eev);
 
+        // an engine with fewer parameters (type changed): back onto a page it has
+        int count = _s.channels[_selected].paramCount();
+        if (_param >= count) _param = std::min(_param % NumParams, count - 1);
+
         // SD card: the selection to save, a loaded selection, notices
         _s.uiChannel = _selected;
         _s.uiParam = _param;
@@ -316,7 +384,7 @@ public:
         if (loads != _seenUiLoads) {
             _seenUiLoads = loads;
             _selected = clampi(_s.loadedUi.channel, 0, NumChannels - 1);
-            _param = clampi(_s.loadedUi.param, 0, NumParams - 1);
+            _param = clampi(_s.loadedUi.param, 0, MaxParams - 1);
         }
         uint32_t events = _s.storageEvents.load(std::memory_order_acquire);
         if (events != _seenStorageEvents) {
@@ -354,7 +422,9 @@ public:
     void restore(const ModuleSnapshot &snap) {
         const UiSnapshot &ui = snap.ui;
         _selected = clampi(ui.channel, 0, NumChannels - 1);
-        _param = clampi(ui.param, 0, NumParams - 1);
+        _param = clampi(ui.param, 0, MaxParams - 1);
+        _patternPage = ui.patternPage;
+        for (auto &l : _latched) l = -1;
         _heldStep = clampi(ui.heldStep, -1, MaxSteps - 1);
         _encoderHeld = ui.encoderHeld;
         _midiPage = ui.midiPage;
@@ -363,7 +433,9 @@ public:
         _pickerChannel = clampi(ui.pickerChannel, 0, NumChannels - 1);
         _pickerHover = std::max(0, ui.pickerHover);
         for (auto &h : _held) h = false;
-        if (ui.heldParam >= 0 && ui.heldParam < NumParams) _held[KeyF0 + ui.heldParam] = true;
+        if (ui.heldParam >= 0 && ui.heldParam < MaxParams) _held[KeyF0 + ui.heldParam % NumParams] = true;
+        _held[KeyPatt] = ui.patternPage;
+        _held[KeyF0] = _held[KeyF0] || (ui.patternPage && ui.latchHeld);
         _held[KeyShift] = ui.shiftHeld;
         _s.running.store(!ui.paused, std::memory_order_relaxed);
         if (_heldStep >= 0) _held[stepToKey(_heldStep)] = true;
@@ -386,11 +458,21 @@ private:
             return;
         }
         if (down && key != KeyShift) _shiftAlone = false;
+        if (key == KeyPatt) {
+            // PATT held: the pattern page (as on the stock PER|FORMER); release commits LATCH picks
+            _patternPage = down;
+            if (down) { _picker = PickNone; _heldStep = -1; }
+            else commitLatched();
+            return;
+        }
+        if (_patternPage) { patternPageButton(key, down); return; }
         if (!down) {
             if (key < 16 && keyToStep(key) == _heldStep) {
-                // a tap (no turn while held): the step on / off
+                // a tap (no turn, no F while held): the step on / off
                 const auto &ch = _s.channels[_selected];
-                if (!_stepTurned && (ch.desc().flags & HasSteps) && _heldStep < ch.stepCount()) {
+                if (!_stepTurned && (ch.desc().flags & UsesPatterns)) {
+                    editStep(AcidEditTap, 0);
+                } else if (!_stepTurned && (ch.desc().flags & HasSteps) && _heldStep < ch.stepCount()) {
                     Command cmd;
                     cmd.kind = Command::ToggleStep;
                     cmd.channel = uint8_t(_selected);
@@ -415,22 +497,41 @@ private:
             return;
         }
         if (_picker != PickNone && pickerButton(key)) return;
+        const Channel &sel = _s.channels[_selected];
+        if (_heldStep >= 0 && (sel.desc().flags & UsesPatterns) && key >= KeyF0 && key < KeyF0 + 4 && !_midiPage) {
+            // a held step of a pattern: F1 NOTE/TIE/REST, F2 accent, F3 slide, F4 octave
+            static const int ops[4] = { AcidEditTime, AcidEditAccent, AcidEditSlide, AcidEditOct };
+            editStep(ops[key - KeyF0], 0);
+            _stepTurned = true;
+            return;
+        }
+        if (key == KeyPage && !_held[KeyShift]) {
+            // PAGE: the engine's next page of parameters (SHIFT + PAGE is the simulator's state save)
+            if (!_midiPage && _picker == PickNone && sel.pageCount() > 1) {
+                int page = (_param / NumParams + 1) % sel.pageCount();
+                _param = std::min(page * NumParams + _param % NumParams, sel.paramCount() - 1);
+            }
+            return;
+        }
+        int pageBase = (_param / NumParams) * NumParams;
         if (key == KeyRouting && _held[KeyShift]) {
             // SHIFT + T3 (printed ROUTING): send the selected channel to another channel's parameter
             _midiPage = false;
             openPicker(PickDestination, (_selected + 1) % NumChannels);
         } else if (key >= KeyF0 && key < KeyF0 + NumParams && _held[KeyShift] && !_midiPage) {
-            // SHIFT + Fx: choose the source of parameter x
-            _param = key - KeyF0;
-            uint8_t current = _s.channels[_selected].mod[_param].source;
+            // SHIFT + Fx: choose the source of parameter x (of this page)
+            int param = pageBase + key - KeyF0;
+            if (param >= sel.paramCount()) return;
+            _param = param;
+            uint8_t current = sel.mod[_param].source;
             openPicker(PickSourceChannels, 0);
             hoverSource(current);
         } else if (key == KeyF0 + MfVelocity && _held[KeyShift] && _midiPage
-                   && midiFieldActive(_s.channels[_selected], MfVelocity)) {
+                   && midiFieldActive(sel, MfVelocity)) {
             // MIDI page, SHIFT + F4: choose the velocity's source
             _midiField = MfVelocity;
             openPicker(PickSourceChannels, 0);
-            hoverSource(_s.channels[_selected].midiVelocityMod.source);
+            hoverSource(sel.midiVelocityMod.source);
         } else if (key == KeySave && _held[KeyShift]) {
             // SHIFT + T1 (printed PROJECT on the panel): save to the SD card now
             _s.saveRequests.fetch_add(1, std::memory_order_release);
@@ -444,13 +545,112 @@ private:
         } else if (key >= KeyF0 && key < KeyF0 + NumParams) {
             if (_midiPage) {
                 if (key - KeyF0 < MidiFieldCount) _midiField = key - KeyF0;
-            } else {
-                _param = key - KeyF0;
+            } else if (pageBase + key - KeyF0 < sel.paramCount()) {
+                _param = pageBase + key - KeyF0;
             }
         } else if (key < 16 && !_midiPage && _picker == PickNone) {
             _heldStep = keyToStep(key);
             _stepTurned = false;
         }
+    }
+
+    // A step edit of the selected channel's edit pattern (engines/Acid.h AcidEditOp).
+    void editStep(int op, int arg) {
+        Command cmd;
+        cmd.kind = Command::EditStep;
+        cmd.channel = uint8_t(_selected);
+        cmd.value = int16_t((op << 12) | ((_heldStep & 0x0f) << 8) | uint8_t(int8_t(arg)));
+        _s.commands.push(cmd);
+    }
+
+    void patternCommand(Command::Kind kind, int channel, int value) {
+        Command cmd;
+        cmd.kind = kind;
+        cmd.channel = uint8_t(channel);
+        cmd.value = int16_t(value);
+        _s.commands.push(cmd);
+    }
+
+    // The channels a PATT + S switch applies to: the held T buttons' channels,
+    // else every channel whose engine plays patterns.
+    int patternTargets(bool *targets) const {
+        int n = 0;
+        bool anyHeld = heldTrack() >= 0;
+        for (int i = 0; i < NumChannels; ++i) {
+            targets[i] = anyHeld ? _held[KeyTrack0 + i] : bool(_s.channels[i].desc().flags & UsesPatterns);
+            if (targets[i]) ++n;
+        }
+        return n;
+    }
+
+    // The pattern page (PATT held), like the stock firmware's:
+    //   S1..S16          every 303 switches to that pattern at the end of its loop
+    //   T + S            only that channel (several T: those channels)
+    //   F2 (NOW) + S     at once
+    //   F1 (LATCH) + S   picks wait, and switch together when F1 (or PATT) is released
+    //   SHIFT + S        the pattern the S buttons edit (selected channel), not played
+    //   F3 COPY, F4 PASTE (the selected channel's edit pattern), SHIFT + F3 INIT
+    //   F5 CANCEL        drop queued and latched switches
+    //   encoder          turn: the edit pattern; press: random fill; SHIFT + press: undo
+    void patternPageButton(int key, bool down) {
+        if (key == KeyF0 && !down) { commitLatched(); return; }   // LATCH released
+        if (!down) return;
+        if (key == KeyPlay) {
+            if (_held[KeyShift]) _s.restartRequests.fetch_add(1, std::memory_order_release);
+            else _s.running.store(!_s.running.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            return;
+        }
+        const Channel &sel = _s.channels[_selected];
+        int edit = sel.editPattern;
+        if (key < 16) {
+            int slot = keyToStep(key);
+            if (_held[KeyShift]) {
+                patternCommand(Command::PatternSetEdit, _selected, slot);
+                return;
+            }
+            bool targets[NumChannels];
+            patternTargets(targets);
+            for (int i = 0; i < NumChannels; ++i) {
+                if (!targets[i]) continue;
+                if (_held[KeyF0]) _latched[i] = int8_t(slot);
+                else patternCommand(Command::PatternSelect, i, slot | (_held[KeyF0 + 1] ? Command::PatternNow : 0));
+            }
+            return;
+        }
+        switch (key - KeyF0) {
+        case 2:
+            if (_held[KeyShift]) { patternCommand(Command::PatternInit, _selected, edit); notice(NoticeInit); }
+            else { patternCommand(Command::PatternCopy, _selected, edit); notice(NoticeCopied); }
+            break;
+        case 3:
+            if (_s.clipboardFull.load(std::memory_order_acquire)) {
+                patternCommand(Command::PatternPaste, _selected, edit);
+                notice(NoticePasted);
+            } else {
+                notice(NoticeNothingToPaste);
+            }
+            break;
+        case 4:
+            for (auto &l : _latched) l = -1;
+            for (int i = 0; i < NumChannels; ++i) patternCommand(Command::PatternCancel, i, 0);
+            break;
+        default:
+            break;
+        }
+    }
+
+    // LATCH released (or PATT): the picked switches, all at once.
+    void commitLatched() {
+        for (int i = 0; i < NumChannels; ++i) {
+            if (_latched[i] < 0) continue;
+            patternCommand(Command::PatternSelect, i, _latched[i] | (_held[KeyF0 + 1] ? Command::PatternNow : 0));
+            _latched[i] = -1;
+        }
+    }
+
+    void notice(int which) {
+        _notice = which;
+        _noticeFrames = NoticeFrames;
     }
 
     // The source pickers open on the tile of the current source's channel.
@@ -541,8 +741,12 @@ private:
                             && midiFieldActive(ch, MfVelocity);
             return velocity ? MfVelocity : -1;
         }
+        if (_patternPage) return -1;
+        int base = (_param / NumParams) * NumParams;
+        const Channel &ch = _s.channels[_selected];
         for (int i = 0; i < NumParams; ++i) {
-            if (_held[KeyF0 + i] && _s.channels[_selected].mod[i].source != SourceNone) return i;
+            int p = base + i;
+            if (p < ch.paramCount() && _held[KeyF0 + i] && ch.mod[p].source != SourceNone) return p;
         }
         return -1;
     }
@@ -560,6 +764,17 @@ private:
             if (event == Encoder::Down) pickerClick();
             else if (event == Encoder::Left || event == Encoder::Right) {
                 _pickerHover = clampi(_pickerHover + (event == Encoder::Right ? 1 : -1), 0, std::max(0, pickerCount() - 1));
+            }
+            return;
+        }
+        if (_patternPage) {
+            // pattern page: turn = the edit pattern; press = random fill; SHIFT + press = undo it
+            if (event == Encoder::Down && (ch.desc().flags & UsesPatterns)) {
+                if (_held[KeyShift]) { patternCommand(Command::PatternUndo, _selected, 0); notice(NoticeUndone); }
+                else { patternCommand(Command::PatternFill, _selected, ch.editPattern); notice(NoticeFilled); }
+            } else if (event == Encoder::Left || event == Encoder::Right) {
+                int slot = clampi(ch.editPattern + (event == Encoder::Right ? 1 : -1), 0, NumPatterns - 1);
+                patternCommand(Command::PatternSetEdit, _selected, slot);
             }
             return;
         }
@@ -588,6 +803,9 @@ private:
         } else if (heldTrack() >= 0) {
             // hold T1..T8 + turn: that channel's GLIDE (CCW slows rises, CW slows falls)
             _s.channels[heldTrack()].editGlide(delta * 5);
+        } else if (_heldStep >= 0 && (ch.desc().flags & UsesPatterns)) {
+            _stepTurned = true;          // hold + turn: the note's pitch (SHIFT: octaves)
+            editStep(AcidEditPitch, delta * (_held[KeyShift] ? 12 : 1));
         } else if (_heldStep >= 0) {
             _stepTurned = true;          // hold + turn: the level, no toggle on release
             ch.stepLevel[_heldStep] = uint8_t(clampi(ch.stepLevel[_heldStep] + delta * 5, 0, 100));
@@ -598,7 +816,7 @@ private:
 
     void updateLeds() {
         PanelLeds leds;
-        panelLeds(_s.channels, _selected, leds, _s.running.load(std::memory_order_relaxed));
+        panelLeds(_s.channels, _selected, leds, _s.running.load(std::memory_order_relaxed), _patternPage, _latched[_selected]);
         // only indices 0..31 have LEDs (F1..F5 have none)
         for (int i = 0; i < NumLeds; ++i) _blm.setLed(i, leds.red[i] ? 0xff : 0, leds.green[i] ? 0xff : 0);
     }
@@ -620,6 +838,8 @@ private:
         ui.pickerHover = _pickerHover;
         ui.heldParam = heldParam();
         ui.paused = !_s.running.load(std::memory_order_relaxed);
+        ui.patternPage = _patternPage;
+        ui.latchHeld = _patternPage && _held[KeyF0];
         return ui;
     }
 
@@ -652,6 +872,8 @@ private:
     int _pickerChannel = 0;
     int _pickerHover = 0;
     bool _shiftAlone = false;        // SHIFT pressed with no other key (yet)
+    bool _patternPage = false;       // PATT held
+    int8_t _latched[NumChannels] = { -1, -1, -1, -1, -1, -1, -1, -1 };   // LATCH picks, per channel
     static constexpr int NoticeFrames = 75;   // 1.5 s
     int _notice = StorageNone;
     int _noticeFrames = 0;

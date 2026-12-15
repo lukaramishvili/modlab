@@ -29,8 +29,8 @@ static const ParamInfo midiFields[MidiFieldCount] = {
 
 inline bool midiCanNote(const Channel &ch) { return ch.desc().flags & MidiNotes; }
 
-// The velocity's slot in Command::SetModSource (after the 5 parameters).
-static constexpr int MidiVelocitySlot = NumParams;
+// The velocity's slot in Command::SetModSource (after the parameters).
+static constexpr int MidiVelocitySlot = MaxParams;
 
 // A new velocity source starts at +100 %: the velocity follows the source
 // alone over 1..127 (VEL no longer matters). Below 100 % it blends with VEL,

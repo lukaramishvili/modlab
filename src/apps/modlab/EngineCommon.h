@@ -12,8 +12,10 @@
 namespace modlab {
 
 static constexpr int NumChannels = 8;
-static constexpr int NumParams = 5;
+static constexpr int NumParams = 5;         // parameters per page (F1..F5)
+static constexpr int MaxParams = 10;        // at most 2 pages (PAGE switches); EngineDesc::paramCount
 static constexpr int MaxSteps = 16;
+static constexpr int NumPatterns = 16;      // pattern slots per channel (PATT + S1..S16)
 
 // Voltages an engine can follow (SLEW's SOURCE, later cross-modulation):
 // the 4 CV inputs, then the 8 channel outputs of the previous tick. Reading
@@ -47,15 +49,50 @@ struct StateField {
     uint16_t offset;    // offsetof(<Engine>State, field)
 };
 
+// One stored pattern of a sequencer engine (the 303): a pitch list and a
+// time list, one byte per entry, meaning defined by the engine. A time byte of
+// 0 is a rest for every engine, so a zeroed pattern is empty (silent).
+struct StepPattern {
+    uint8_t pitch[MaxSteps];
+    uint8_t time[MaxSteps];
+};
+
+inline bool patternEmpty(const StepPattern &p) {
+    for (auto t : p.time) if (t) return false;
+    return true;
+}
+
+// Sequencer events of a tick (TickOut::events), for a linked channel
+// (EngineDesc::linkPrev) and MIDI. Engines without steps leave them 0.
+enum SeqEvent : uint8_t {
+    EvStep   = 1 << 0,      // a step started this tick
+    EvNote   = 1 << 1,      // that step is a note (it has a pitch); else a tie or a rest
+    EvAttack = 1 << 2,      // that note starts a new envelope (not slid into)
+    EvAccent = 1 << 3,      // the accent line (held, not only on the step)
+    EvSlide  = 1 << 4,      // the slide line: the current note slides into the next
+    EvRest   = 1 << 5,      // that step is a rest
+    EvLegato = 1 << 6,      // that note was slid into from a different pitch (MIDI: overlap)
+};
+
+// What a linked channel sees of the channel before it (this tick, already ticked).
+struct LinkIn {
+    float cv;
+    bool gate;
+    uint8_t events;         // SeqEvent bits
+    float stepSeconds;      // the length of its current step
+};
+
 // What an engine is given each tick.
 struct TickIn {
     float dt;                   // seconds since the last tick
     int clocks;                 // raw clock pulses since the last tick; engines apply their own rates
     float clockPeriod;          // seconds between clocks as measured; 0 = unknown
-    const int *params;          // NumParams effective values (base + modulation, clamped)
+    const int *params;          // MaxParams effective values (base + modulation, clamped)
     const uint8_t *stepLevel;   // MaxSteps levels, 0..100 %
     const float *sources;       // NumSources volts (see above); nullptr = all 0 V
     Rng *rng;                   // nullptr = forecast: random events don't happen
+    const StepPattern *pattern; // the channel's playing pattern (engines with UsesPatterns)
+    const LinkIn *link;         // the previous channel, if this engine links to it (linkPrev); else nullptr
 };
 
 // One parameter's cross-modulation: a source (Modulation.h's SourceId, 0 =
@@ -82,7 +119,14 @@ struct TickOut {
     bool stepped;               // a step happened this tick (clocked engines)
     bool fired;                 // that step fired the gate (a new note, for MIDI out)
     float taps[MaxTaps];        // the engine's taps, in its TapInfo order (zeroed before the tick)
+    uint8_t events;             // SeqEvent bits (zeroed before the tick)
+    float stepSeconds;          // the current step's length (sequencers), else 0
+    bool lastStep;              // this tick entered the loop's last step: a queued pattern takes over
+    float pitch;                // the note's pitch for MIDI, volts, if not cv (a 303 gliding to it);
+                                // NoPitch = cv
 };
+
+static constexpr float NoPitch = 1e9f;
 
 // ---------------------------------------------------------------------------
 // Scales and quantizer (1 V/oct, 0 V = C)

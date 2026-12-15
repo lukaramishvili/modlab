@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 namespace modlab {
 
@@ -26,10 +27,11 @@ namespace modlab {
 //                          kind 0 CV out (after GLIDE)         tag "1C"
 //                          kind 1 GATE                         tag "1G"
 //                          kind 2..5 the engine's taps         tag "1" + TapInfo::tag ("1P")
-//                          kind 6..10 parameter 0..4 (a link)  tag "1.1".."1.5" (F1..F5)
+//                          kind 6..15 parameter 0..9 (a link)  tag "1.1".."1.10" (page 1 F1..F5, page 2 F1..F5)
 // ---------------------------------------------------------------------------
 
-enum SourceKind { SrcCv = 0, SrcGate = 1, SrcTap0 = 2, SrcParam0 = 6, SrcKindCount = 11 };
+enum SourceKind { SrcCv = 0, SrcGate = 1, SrcTap0 = 2, SrcParam0 = 6, SrcKindCount = 16 };
+static_assert(SrcParam0 + MaxParams <= SrcKindCount, "every parameter can be a source");
 
 static constexpr uint8_t SourceNone = 0;
 static constexpr int SourceChannelBase = 16;
@@ -67,8 +69,10 @@ inline bool parseSourceTag(const char *tag, const Channel *channels, uint8_t &id
     if (tag[0] < '1' || tag[0] >= '1' + NumChannels) return false;
     int ch = tag[0] - '1';
     const char *rest = tag + 1;
-    if (rest[0] == '.' && rest[1] >= '1' && rest[1] < '1' + NumParams && !rest[2]) {
-        id = channelSource(ch, SrcParam0 + rest[1] - '1');
+    if (rest[0] == '.') {
+        int n = std::atoi(rest + 1);
+        if (n < 1 || n > channels[ch].paramCount()) return false;   // a parameter that channel has
+        id = channelSource(ch, SrcParam0 + n - 1);
         return true;
     }
     if (!rest[0] || rest[1]) {
@@ -95,7 +99,7 @@ struct ModSources {
         float cv;                   // volts
         float gate;                 // 0 or 1
         float taps[MaxTaps];
-        float param[NumParams];     // the params it ran with, 0..1 over their range
+        float param[MaxParams];     // the params it ran with, 0..1 over their range
         uint8_t tapCount;
         bool tapBipolar[MaxTaps];
     } ch[NumChannels];
@@ -118,7 +122,7 @@ inline void collectSources(const Channel *channels, const float *cvIn, ModSource
             o.taps[t] = ch.taps[t];
             o.tapBipolar[t] = t < d.tapCount && d.taps[t].bipolar;
         }
-        for (int p = 0; p < NumParams; ++p) o.param[p] = paramUnit(d.params[p], ch.lastParams[p]);
+        for (int p = 0; p < MaxParams; ++p) o.param[p] = p < d.paramCount ? paramUnit(d.params[p], ch.lastParams[p]) : 0.f;
     }
 }
 
@@ -170,11 +174,12 @@ inline int modulate(int base, const ParamInfo &info, float v, bool bipolar, int 
     return clampi(int(std::lround(e)), info.min, info.max);
 }
 
-// The params channel `ch` runs with this tick.
+// The params channel `ch` runs with this tick: MaxParams values.
 inline void modulatedParams(const Channel &ch, const ModSources &s, int *out) {
     const EngineDesc &d = ch.desc();
-    for (int i = 0; i < NumParams; ++i) {
+    for (int i = 0; i < MaxParams; ++i) {
         out[i] = ch.params[i];
+        if (i >= d.paramCount) continue;
         const ModSlot &slot = ch.mod[i];
         float v;
         bool bipolar;

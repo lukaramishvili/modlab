@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "caption": "PAGE shows the 303's second page: RATE and SCALE (the notes random fill picks from)",
+  "run": 3,
+  "panel": {"press": ["PAGE"]},
+  "ui": { "channel": 0, "param": 5 },
+  "channels": [
+    { "type": "303", "patterns": [ { "slot": 0, "time": "NNTNNRNNNTNNRNNN", "pitch": "C C+> D#/ C G- C C+> A#/ G C> D# F/ C C C C" } ] },
+    { "type": "303 VEL" }
+  ]
+}

@@ -10,6 +10,8 @@ Each of ModLab's 8 channels runs one **mode** (engine). A channel drives
 | TURING | implemented | clocked looping/random shift-register melody, quantized | [turing.md](turing.md) |
 | SLEW | implemented | clock-synced glide towards a CV input or another channel's output | [slew.md](slew.md) |
 | RANDOM | implemented | clocked random voltages whose glides land exactly on the step | [random.md](random.md) |
+| 303 | implemented | a TB-303 style sequencer: stored patterns, accent, slide, the 303's gate and slide | [303.md](303.md) |
+| 303 VEL | implemented | the velocity and accent line of the 303 channel before it, with the 303's accent build-up | [303-vel.md](303-vel.md) |
 
 Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 **S&H** shape (free-running) and the Turing machine with FLIP at 50 %
@@ -23,11 +25,14 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 |---|---|---|
 | T1–T8 | Q W E R T Y U I | select a channel |
 | F1–F5 | F1–F5 | select one of the 5 parameters shown at the bottom of the screen |
+| PAGE | Left Alt | the next page of parameters, for modes with more than 5 (303); the header shows P1/2 |
 | turn encoder | mouse wheel | change the selected parameter |
 | SHIFT + turn | Left Shift + wheel | change it in steps of 10 |
-| hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING → SLEW → RANDOM |
-| tap S1–S16 | A–K / Z–M, comma | step on / off (TURING only; green LED = on; [steps-on-off.md](../features/steps-on-off.md)) |
-| hold S1–S16 + turn | hold A–K / Z–M, comma + wheel | per-step level (TURING only) |
+| hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING → SLEW → RANDOM → 303 → 303 VEL (303 VEL only right after a 303 channel) |
+| tap S1–S16 | A–K / Z–M, comma | TURING: step on / off (green LED = on; [steps-on-off.md](../features/steps-on-off.md)); 303: note ↔ rest |
+| hold S1–S16 + turn | hold A–K / Z–M, comma + wheel | TURING: per-step level; 303: the note's pitch |
+| hold S1–S16 + F1–F4 | hold A–K … + F1–F4 | 303: NOTE/TIE/REST, accent, slide, octave ([303.md](303.md#editing-steps)) |
+| hold PATT | hold 3 | the pattern page: S1–S16 switch patterns, F1–F5 LATCH, NOW, COPY, PASTE, CANCEL, encoder press = random fill ([303.md](303.md#the-pattern-page-hold-patt)) |
 | hold T1–T8 + turn | hold Q–I + wheel | that channel's GLIDE, any mode: CCW slows rises, CW slows falls ([glide.md](../features/glide.md)) |
 | PLAY | 1 | pause / continue the whole module ([play-pause.md](../features/play-pause.md)) |
 | SHIFT + PLAY | Left Shift + 1 | restart every channel |
@@ -45,7 +50,7 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 **Behaviour**
 
 - **Changing mode resets that channel's parameters to the mode's defaults.**
-  Per-step levels are kept.
+  Per-step levels and 303 patterns are kept.
 - **Saved automatically** to the SD card (5 s after the last edit) and loaded
   at power-on. Without a card, or the first time, the default patch: CH1
   LFO, CH2 TURING, the rest OFF.
@@ -67,7 +72,8 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
   a line under a modulated parameter shows its value now.
 - **LEDs:** a track LED (T1–T8) is green when its channel is selected and red
   while that channel's gate is high. The S LEDs of a TURING channel: green =
-  step on, red = the step playing. PLAY: green running, red paused. F1–F5
+  step on, red = the step playing; of a 303 channel: green = a note or tie,
+  red = the step playing; with PATT held: the pattern slots. PLAY: green running, red paused. F1–F5
   have no LEDs.
 - **MIDI out:** from the MIDI OUT jack (the desktop simulator: a virtual MIDI
   port named "ModLab"; the browser simulator: Web MIDI, with **Enable MIDI**
@@ -95,7 +101,7 @@ More: [features/play-pause.md](../features/play-pause.md).
 ### Cross-modulation
 
 Any parameter can follow a **source**: another channel's CV or gate, one of
-its taps (LFO PHASE and QUAD, TURING RAW and BIT), one of its parameters, or
+its taps (LFO PHASE and QUAD, TURING RAW and BIT, 303 ACC and SLD, 303 VEL's VEL), one of its parameters, or
 CV IN 1–4. One source per parameter.
 
 - **SHIFT + F*x*:** choose parameter *x*'s source. Tiles: NONE, CH1–CH8 (live
@@ -140,7 +146,7 @@ what the selected setting means.
 
 | F | Setting | Values |
 |---|---|---|
-| F1 | MODE | OFF, NOTE (modes that play notes: TURING; later a 303), CC (any mode) |
+| F1 | MODE | OFF, NOTE (modes that play notes: TURING, 303), CC (any mode) |
 | F2 | CHAN | MIDI channel 1–16 |
 | F3 | CC | controller 0–119, shown with its standard MIDI name ("CC 74 CUTOFF (BRIGHTNESS)"); 120–127 are channel mode messages and can't be chosen |
 | F4 | VEL | note velocity 1–127, or from a source (below) |

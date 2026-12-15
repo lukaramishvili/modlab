@@ -461,6 +461,51 @@ int main() {
         printf("Velocity source: CV IN / gate / amount mapped to 1..127, sent on the note-on\n");
     }
 
+
+    // 303: a slide overlaps (note-on, then the old note's off), a tie sends
+    // nothing, the note ends when the gate falls; velocity from the linked
+    // 303 VEL, or without one 127 on accents
+    for (int linked = 1; linked >= 0; --linked) {
+        Rng r;
+        Channel chs[NumChannels];
+        StepPattern &pat = chs[0].patterns[0];
+        const uint8_t times[5] = { AcidNote, AcidNote, AcidTie, AcidRest, AcidNote };
+        for (int k = 0; k < 5; ++k) pat.time[k] = times[k];
+        pat.pitch[0] = acidMakePitch(0, 0, false, true);    // C, slides
+        pat.pitch[1] = acidMakePitch(7, 0, false, false);   // G
+        pat.pitch[2] = acidMakePitch(0, 0, true, false);    // C, accent
+        chs[0].setType(EngineType::Acid, r);
+        chs[0].params[AcLength] = 5;
+        if (linked) chs[1].setType(EngineType::AcidVel, r);
+        assert(midiSourceOf(chs[0]).mode == MidiSource::Notes);
+        Harness h;
+        h.idle(30);
+        h.clear();
+        for (int ms = 0; ms < 5 * 125; ++ms) {
+            for (int c = 0; c < 2; ++c) chs[c].tick(0.001f, ms % 125 == 0 ? 1 : 0, &r, nullptr, 0.125f, nullptr, c ? &chs[0] : nullptr);
+            MidiSource src[MidiChannels];
+            for (int c = 0; c < NumChannels; ++c) src[c] = midiSourceOf(chs[c], nullptr, c + 1 < NumChannels ? &chs[c + 1] : nullptr);
+            h.tick(src);
+        }
+        std::vector<Sent> notes;
+        for (const auto &s : h.sent) if (chan(s.m) == 0 && (isOn(s.m) || isOff(s.m))) notes.push_back(s);
+        assert(notes.size() == 6);
+        assert(isOn(notes[0].m) && notes[0].m.data[1] == 60);
+        assert(isOn(notes[1].m) && notes[1].m.data[1] == 67 && notes[1].ms >= 1000 + 30 + 125);      // the slide: on first
+        assert(isOff(notes[2].m) && notes[2].m.data[1] == 60 && notes[2].ms == notes[1].ms);          // then the old off
+        assert(isOff(notes[3].m) && notes[3].m.data[1] == 67);                                           // the gate falls in the tie
+        assert(notes[3].ms >= 1000 + 30 + 250 + 62 && notes[3].ms <= 1000 + 30 + 250 + 66);
+        assert(isOn(notes[4].m) && notes[4].m.data[1] == 60 && notes[4].ms >= 1000 + 30 + 500);
+        assert(isOff(notes[5].m) && notes[5].m.data[1] == 60 && notes[5].ms <= 1000 + 30 + 500 + 66);   // its gate fell
+        if (linked) {
+            assert(notes[0].m.data[2] == 64);               // NORM 50 % = 2.5 V
+            assert(notes[4].m.data[2] > 64 && notes[4].m.data[2] < 127);
+        } else {
+            assert(notes[0].m.data[2] == 100 && notes[4].m.data[2] == 127);
+        }
+    }
+    printf("303: slides overlap, ties send nothing, notes end with the gate, velocity from 303 VEL\n");
+
     printf("all MIDI tests passed\n");
     return 0;
 }

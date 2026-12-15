@@ -21,7 +21,8 @@ struct PickerItem {
     uint8_t source;     // Source: the source id
 };
 
-static constexpr int MaxPickerItems = 1 + NumChannels + NumCvInputs;   // the longest list
+static constexpr int MaxPickerItems = 2 + MaxTaps + MaxParams;          // the longest list (a channel's sources)
+static_assert(MaxPickerItems >= 1 + NumChannels + NumCvInputs, "room for every list");
 
 // Parameters that can be modulated (OFF's "-" can't).
 inline bool paramModulatable(const ParamInfo &info) { return info.max > info.min; }
@@ -48,12 +49,12 @@ inline int pickerItems(int picker, int channel, const Channel *channels, PickerI
         add(PickerItem::Source, 0, channelSource(channel, SrcCv));
         add(PickerItem::Source, 0, channelSource(channel, SrcGate));
         for (int t = 0; t < ch.desc().tapCount; ++t) add(PickerItem::Source, 0, channelSource(channel, SrcTap0 + t));
-        for (int p = 0; p < NumParams; ++p) {
+        for (int p = 0; p < ch.paramCount(); ++p) {
             if (paramModulatable(ch.paramInfo(p))) add(PickerItem::Source, 0, channelSource(channel, SrcParam0 + p));
         }
         break;
     case PickDestination:
-        for (int p = 0; p < NumParams; ++p) {
+        for (int p = 0; p < ch.paramCount(); ++p) {
             if (paramModulatable(ch.paramInfo(p))) add(PickerItem::Param, p, SourceNone);
         }
         break;

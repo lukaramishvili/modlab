@@ -13,11 +13,11 @@ them. The PNGs are committed, and CI checks that they match the code.
 |---|---|
 | `./doc-screens.sh` | render every `doc/modlab/screens/*.json`; writes only the PNGs that changed and deletes PNGs without a state |
 | `./doc-screens.sh --check` | what CI runs: fails if a PNG is out of date, missing or orphaned |
-| desktop simulator: PAGE (Left Alt) | save the running module as `modlab-state-<n>.json` in the current directory (the browser prints it to the console) |
+| desktop simulator: SHIFT + PAGE (Left Shift + Left Alt) | save the running module as `modlab-state-<n>.json` in the current directory (the browser prints it to the console) |
 | `MODLAB_STATE=<file> ./src/apps/modlab/modlab` | start the desktop simulator from a state |
 
 To add an image: write `<mode>-<what>.json` in `doc/modlab/screens/` (or
-capture one with PAGE), run `./doc-screens.sh`, and link the PNG. The state
+capture one with SHIFT + PAGE), run `./doc-screens.sh`, and link the PNG. The state
 format, including `"run"`, `"cvIn"`, captions and the `"panel"` marks
 (pressed buttons, an encoder arrow, patch cables), is in
 [../screens/README.md](../screens/README.md) and

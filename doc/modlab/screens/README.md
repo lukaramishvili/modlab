@@ -26,7 +26,7 @@ a committed image doesn't match the code.
 ## Adding a screenshot
 
 1. Write `<mode>-<what>.json`, or capture one in the desktop simulator: set
-   it up, press Left Alt (PAGE), and move the `modlab-state-<n>.json` it
+   it up, press Left Shift + Left Alt (SHIFT + PAGE), and move the `modlab-state-<n>.json` it
    writes here.
 2. Run `./doc-screens.sh`.
 3. Link the PNG from the doc page: `![caption](../screens/<name>.png)`, or

@@ -28,7 +28,7 @@ internals, the scope history, the UI selection and the clock phase.
 | `ModulePanel.h` | the whole front panel as an image: artwork, screen, LEDs, held buttons, `"panel"` marks (desktop only) |
 | `doc_screens.cpp`, `./doc-screens.sh` | renders `doc/modlab/screens/*.json` to PNGs (whole module and screen alone); `--check` for CI. See [../screens/README.md](../screens/README.md) |
 | `ModLabCore.h` | `captureModule(shared, ui, snap)`, `restoreModule(snap, shared, engine, ui)`, `UiTask::redraw()` |
-| `ModLabSim.cpp` | PAGE (Left Alt) saves `modlab-state-<n>.json` in the current directory and prints it (in the browser it only prints, to the console). `MODLAB_STATE=<file>` loads a snapshot at start |
+| `ModLabSim.cpp` | SHIFT + PAGE (Left Shift + Left Alt) saves `modlab-state-<n>.json` in the current directory and prints it (in the browser it only prints, to the console). `MODLAB_STATE=<file>` loads a snapshot at start |
 
 **Rendering a snapshot** (what `doc_screens.cpp` does): `readSnapshotJson`,
 `runSnapshot` if it has `"run"`, then `Screen::draw()` with the selected
@@ -83,6 +83,7 @@ suspending it first).
 | `ui.heldStep` | a held step button 0–15 shows the **step view** instead of the scope (engines with steps); `-1` = none |
 | `ui.picker`, `ui.pickerChannel`, `ui.pickerHover` | a cross-mod picker: 0 none, 1 source channels (SHIFT + F*x*), 2 one channel's sources, 3 destination (SHIFT + T3); its channel (2: the source, 3: the destination) and hovered tile |
 | `ui.paused` | PLAY toggled off: drawn as PAUSED with a red PLAY LED, scopes and forecast stand still |
+| `ui.patternPage`, `ui.latchHeld` | PATT held: the pattern page; F1 LATCH held on it |
 | `ui.heldParam` | an F button held over a modulated parameter: the column shows its source and amount |
 | `channels[].mods` | cross-modulation, one `[source tag, amount]` per parameter: tags `"1C"` CV, `"1G"` gate, `"1P"`/`"1Q"` LFO taps, `"1R"`/`"1B"` TURING taps, `"1.2"` CH1's F2 parameter, `"I1"`–`"I4"` CV IN; `""` none; amount −100…+100 |
 | `ui.midiPage`, `ui.midiField` | the MIDI page is open (SHIFT + T4), and its selected setting 0–3 (F1–F4) |
@@ -90,7 +91,9 @@ suspending it first).
 | `ui.encoderHeld`, `ui.shiftHeld` | encoder pressed (turning changes the type), SHIFT pressed (×10). Nothing on screen depends on them today; the module image draws them pressed |
 | `channels` | up to 8, CH1 first |
 | `channels[].type` | engine name as in `engineTable`: `"OFF"`, `"LFO"`, `"TURING"`. **Required** |
-| `channels[].params` | the 5 raw integer params, F1–F5 order, each in its `ParamInfo` min…max (see `doc/modlab/modes/`) |
+| `channels[].params` | the raw integer params, F1–F5 order (a 303 has 7: page 2 follows page 1), each in its `ParamInfo` min…max (see `doc/modlab/modes/`); `ui.param` 0–9 counts across pages |
+| `channels[].pattern`, `.queuedPattern`, `.editPattern` | 303 patterns: the slot playing (0–15), the one queued to follow (−1 none), the one the S buttons edit; written when any pattern is used |
+| `channels[].patterns` | the non-empty slots: `{ "slot": 0, "time": "NNTR…", "pitch": "C C+> D#/ A- …" }`. `time`: N note, T tie, R rest per step. `pitch`: one token per pitch-list entry: C…B or C' (high C), + UP or - DOWN, > accent, / slide. Listed = exactly these; left out, a 303 starts with a seeded random fill |
 | `channels[].steps` | 16 step levels, 0–100 % |
 | `channels[].glide` | GLIDE, −100 … +100 %: < 0 slows rises, > 0 slows falls |
 | `channels[].midi` | the MIDI page: `mode` `"OFF"`/`"NOTE"`/`"CC"`, `channel` 1–16, `cc` 0–119, `velocity` 1–127, `velocityMod` `["source tag", amount]` like a parameter's mod (`["", 0]` = none). Left out: the engine's natural mode, MIDI channel = the channel's number, CC 1, velocity 100 |

@@ -26,7 +26,8 @@ static constexpr int KeyF0 = 32;
 static constexpr int KeySteps = 8;                  // SHIFT + S1, "STEPS" on the panel: back to the main view
 static constexpr int KeyPlay = 24;                  // PLAY: pause / continue; SHIFT + PLAY: restart
 static constexpr int KeyShift = 30;
-static constexpr int KeyPage = 31;
+static constexpr int KeyPage = 31;                  // PAGE: the engine's next page of parameters
+static constexpr int KeyPatt = 26;                  // PATT held: the pattern page
 static constexpr int KeyMidiPage = KeyTrack0 + 3;   // SHIFT + T4, "MIDI OUTPUT" on the panel
 static constexpr int KeySave = KeyTrack0;           // SHIFT + T1, "PROJECT" on the panel: save to SD
 static constexpr int KeyRouting = KeyTrack0 + 2;    // SHIFT + T3, "ROUTING" on the panel: send to (cross-mod)
@@ -41,9 +42,15 @@ struct PanelLeds {
 };
 
 // T1..T8: red = that channel's gate, green = selected. S1..S16, for an engine
-// with steps: red = current step, green = steps in the loop with a level above 0.
+// with steps: red = current step, green = steps in the loop with a level above 0
+// (a pattern engine: steps that play, of the edit pattern; the playhead only
+// while it edits the playing pattern).
 // running: PLAY lit green while running, red while paused.
-inline void panelLeds(const Channel *channels, int selected, PanelLeds &leds, bool running = true) {
+// patternPage (PATT held): S1..S16 are the selected channel's pattern slots:
+// green = playing, red = queued (or picked with LATCH: latched), else red =
+// the pattern the S buttons edit when it isn't the playing one.
+inline void panelLeds(const Channel *channels, int selected, PanelLeds &leds, bool running = true,
+                      bool patternPage = false, int latched = -1) {
     for (int i = 0; i < NumLeds; ++i) leds.red[i] = leds.green[i] = false;
     leds.green[KeyPlay] = running;
     leds.red[KeyPlay] = !running;
@@ -52,9 +59,20 @@ inline void panelLeds(const Channel *channels, int selected, PanelLeds &leds, bo
         leds.green[KeyTrack0 + i] = i == selected;
     }
     const Channel &ch = channels[selected];
+    if (patternPage) {
+        leds.green[KeyPatt] = true;
+        int red = latched >= 0 ? latched : (ch.queuedPattern >= 0 ? ch.queuedPattern
+                                                                 : (ch.editPattern != ch.pattern ? ch.editPattern : -1));
+        for (int s = 0; s < MaxSteps; ++s) {
+            leds.green[stepToKey(s)] = s == ch.pattern;
+            leds.red[stepToKey(s)] = s == red;
+        }
+        return;
+    }
     bool steps = ch.desc().flags & HasSteps;
     int len = steps ? ch.stepCount() : 0;
     int current = steps ? ch.currentStep() : -1;
+    if ((ch.desc().flags & UsesPatterns) && ch.editPattern != ch.pattern) current = -1;
     for (int s = 0; s < MaxSteps; ++s) {
         // green: the step is on (fires its gate); red: the step playing now
         leds.red[stepToKey(s)] = s == current;
@@ -86,12 +104,27 @@ public:
             if (ui.picker != PickNone) drawPicker(c, ch, ui, channels, histories, historyStart);
             return;
         }
+        if (ui.patternPage) {
+            drawPatternPage(c, ch, ui, channels);
+            return;
+        }
+        const Channel *prev = channels && ui.channel > 0 ? &channels[ui.channel - 1] : nullptr;
+        bool patterns = ch.desc().flags & UsesPatterns;
+        int pages = ch.pageCount();
+        int pageBase = (clampi(ui.param, 0, MaxParams - 1) / NumParams) * NumParams;
 
         // header
         c.setColor(Color::Bright);
         c.fillRect(0, 0, ScreenW, 10);
         c.setBlendMode(BlendMode::Sub);
         FixedStringBuilder<32> title("CH%d  %s", ui.channel + 1, ch.desc().name);
+        if (patterns) {
+            // the playing pattern, and the one queued to follow it
+            if (ch.queuedPattern >= 0) title("  P%d>%d", ch.pattern + 1, ch.queuedPattern + 1);
+            else title("  P%d", ch.pattern + 1);
+        } else if (ch.linksPrev() && ch.linkedTo(prev)) {
+            title(" < CH%d", ui.channel);
+        }
         c.drawText(2, 7, title);
         // a storage notice for a moment, else GLIDE: shown while set, and while
         // a T button is held (to edit it)
@@ -108,11 +141,20 @@ public:
             c.drawText(100, 7, glide);
         }
         FixedStringBuilder<16> volts("%+.2fV", double(ch.cv));
-        c.drawText(ScreenW - 2 - c.textWidth(volts), 7, volts);
+        int voltsX = ScreenW - 2 - c.textWidth(volts);
+        c.drawText(voltsX, 7, volts);
+        if (pages > 1) {
+            // which page of parameters F1..F5 show (PAGE switches)
+            FixedStringBuilder<8> page("P%d/%d", pageBase / NumParams + 1, pages);
+            c.drawText(voltsX - 8 - c.textWidth(page), 7, page);
+        }
         c.setBlendMode(BlendMode::Set);
 
         // scope / step view
-        if (ui.heldStep >= 0 && (ch.desc().flags & HasSteps)) {
+        bool stepView = ui.heldStep >= 0 && (ch.desc().flags & HasSteps);
+        if (stepView && patterns) {
+            drawPatternSteps(c, ch, ui.heldStep);
+        } else if (stepView) {
             // a step's level as a bar: filled if the step is on, an outline if off
             for (int s = 0; s < ch.stepCount(); ++s) {
                 int h = std::max(1, ch.stepLevel[s] * 28 / 100);
@@ -124,14 +166,29 @@ public:
                                         ch.stepOn(ui.heldStep) ? "ON" : "OFF");
             c.setColor(Color::Bright);
             c.drawText(180, 20, info);
+        } else if (ch.linksPrev() && !ch.linkedTo(prev)) {
+            // a linked engine whose partner is gone: it keeps its settings and waits
+            FixedStringBuilder<40> need("RESTORE PREV CHANNEL TO %s", engineDesc(ch.desc().linkPrev).name);
+            c.setColor(Color::Bright);
+            c.drawTextCentered(0, 22, ScreenW, 8, need);
+            FixedStringBuilder<40> why("CH%d IS %s: THIS CHANNEL OUTPUTS 0V", ui.channel, prev ? prev->desc().name : "-");
+            c.setColor(Color::Medium);
+            c.drawTextCentered(0, 32, ScreenW, 8, why);
         } else {
-            drawScope(c, ch, history, historyStart, clock, sources, ui.paused);
+            drawScope(c, ch, history, historyStart, clock, sources, ui.paused, prev);
         }
 
-        // parameter row aligned with F1..F5
+        if (stepView && patterns) {
+            drawStepEditRow(c, ch, ui.heldStep);
+            return;
+        }
+
+        // parameter row aligned with F1..F5: the page the selected parameter is on
         static constexpr int colW = 51;
-        for (int i = 0; i < NumParams; ++i) {
-            int x = i * colW;
+        for (int col = 0; col < NumParams; ++col) {
+            int i = pageBase + col;
+            if (i >= ch.paramCount()) continue;
+            int x = col * colW;
             bool sel = i == ui.param;
             if (sel) {
                 c.setColor(Color::Bright);
@@ -174,6 +231,155 @@ public:
     }
 
 private:
+    // ---- patterns (engines with UsesPatterns: the 303) ----
+
+    // The edit pattern as a small piano roll, one column per step: a bar per
+    // note at its pitch, a thin line where a tie holds it, a diagonal into a
+    // slid note, a dot over an accent; the held step bright, steps past
+    // LENGTH dim, the playhead underneath.
+    void drawPatternSteps(Canvas &c, const Channel &ch, int held) {
+        const StepPattern &pat = ch.patterns[ch.editPattern % NumPatterns];
+        int len = ch.stepCount();
+        int cur = ch.editPattern == ch.pattern ? ch.currentStep() : -1;
+        auto yOf = [] (int semis) { return 41 - (clampi(semis, -12, 24) + 12) * 26 / 36; };
+        int prevY = 0;
+        bool sounding = false, slide = false;
+        for (int s = 0; s < MaxSteps; ++s) {
+            int x = 4 + s * 15;
+            c.setColor(s == held ? Color::Bright : (s < len ? Color::MediumBright : Color::Low));
+            int time = pat.time[s];
+            if (time == AcidNote) {
+                uint8_t pitch = pat.pitch[acidPitchIndex(pat, s)];
+                int y = yOf(acidNote(pitch) + 12 * acidOct(pitch));
+                if (sounding && slide) c.line(x - 3, prevY + 1, x, y + 1);
+                c.fillRect(x, y, 12, 3);
+                if (pitch & AcidAccent) c.fillRect(x + 5, y - 4, 2, 2);
+                prevY = y;
+                sounding = true;
+                slide = pitch & AcidSlideBit;
+            } else if (time == AcidTie && sounding) {
+                c.hline(x - 3, prevY + 1, 15);
+            } else {
+                c.point(x + 6, 42);
+                sounding = slide = false;
+            }
+            if (s == cur) {
+                c.setColor(Color::Bright);
+                c.hline(x, 44, 12);
+            }
+        }
+    }
+
+    // While a step is held, F1..F4 edit it: the row shows what they set.
+    void drawStepEditRow(Canvas &c, const Channel &ch, int held) {
+        const StepPattern &pat = ch.patterns[ch.editPattern % NumPatterns];
+        int time = pat.time[held];
+        bool note = time == AcidNote;
+        uint8_t pitch = pat.pitch[acidPitchIndex(pat, held)];
+        char pitchName[8];
+        acidPitchName(pitch, pitchName, sizeof(pitchName));
+        const char *values[NumParams] = {
+            time == AcidNote ? "NOTE" : (time == AcidTie ? "TIE" : "REST"),
+            note ? ((pitch & AcidAccent) ? "ON" : "OFF") : "-",
+            note ? ((pitch & AcidSlideBit) ? "ON" : "OFF") : "-",
+            note ? (acidOct(pitch) > 0 ? "UP" : (acidOct(pitch) < 0 ? "DOWN" : "0")) : "-",
+            note ? pitchName : "-",
+        };
+        FixedStringBuilder<12> step("STEP %d", held + 1);
+        const char *names[NumParams] = { "TIME", "ACCENT", "SLIDE", "OCT", step };
+        static constexpr int colW = 51;
+        for (int i = 0; i < NumParams; ++i) {
+            int x = i * colW;
+            bool turn = i == NumParams - 1;            // the encoder's: the pitch
+            if (turn) {
+                c.setColor(Color::Bright);
+                c.fillRect(x, 46, colW - 1, 18);
+                c.setBlendMode(BlendMode::Sub);
+            } else {
+                c.setColor(Color::MediumBright);
+            }
+            c.drawTextCentered(x, 47, colW - 1, 8, names[i]);
+            c.setColor(Color::Bright);
+            c.drawTextCentered(x, 55, colW - 1, 8, values[i]);
+            c.setBlendMode(BlendMode::Set);
+        }
+    }
+
+    // PATT held: the selected channel's 16 pattern slots, every 303's playing
+    // pattern, and what F1..F5 do (as on the stock PER|FORMER's pattern page).
+    void drawPatternPage(Canvas &c, const Channel &ch, const UiSnapshot &ui, const Channel *channels) {
+        c.setColor(Color::Bright);
+        c.fillRect(0, 0, ScreenW, 10);
+        c.setBlendMode(BlendMode::Sub);
+        FixedStringBuilder<32> title("PATTERN  CH%d %s", ui.channel + 1, ch.desc().name);
+        c.drawText(2, 7, title);
+        FixedStringBuilder<40> info;
+        if (ui.notice) info("%s", storageEventText(ui.notice));
+        else if (ch.queuedPattern >= 0) info("PLAYS P%d, THEN P%d", ch.pattern + 1, ch.queuedPattern + 1);
+        else info("PLAYS P%d  EDITS P%d", ch.pattern + 1, ch.editPattern + 1);
+        c.drawText(ScreenW - 2 - c.textWidth(info), 7, info);
+        c.setBlendMode(BlendMode::Set);
+
+        for (int s = 0; s < NumPatterns; ++s) {
+            int x = 1 + s * 16, y = 13;
+            bool empty = patternEmpty(ch.patterns[s]);
+            FixedStringBuilder<4> n("%d", s + 1);
+            if (s == ch.pattern) {
+                c.setColor(Color::Bright);
+                c.fillRect(x, y, 14, 14);
+                c.setBlendMode(BlendMode::Sub);
+                c.drawTextCentered(x, y + 3, 14, 8, n);
+                c.setBlendMode(BlendMode::Set);
+            } else {
+                c.setColor(s == ch.queuedPattern ? Color::Bright : (empty ? Color::Low : Color::Medium));
+                c.drawRect(x, y, 14, 14);
+                if (s == ch.queuedPattern) c.drawRect(x + 1, y + 1, 12, 12);
+                c.setColor(empty ? Color::Medium : Color::Bright);
+                c.drawTextCentered(x, y + 3, 14, 8, n);
+            }
+            if (s == ch.editPattern) {
+                c.setColor(Color::Bright);
+                c.hline(x, y + 16, 14);
+            }
+        }
+
+        // every channel that plays patterns: what it plays (PATT + S switches them all)
+        FixedStringBuilder<64> all;
+        for (int i = 0; channels && i < NumChannels; ++i) {
+            const Channel &o = channels[i];
+            if (!(o.desc().flags & UsesPatterns)) continue;
+            if (o.queuedPattern >= 0) all("CH%d P%d>%d  ", i + 1, o.pattern + 1, o.queuedPattern + 1);
+            else all("CH%d P%d  ", i + 1, o.pattern + 1);
+        }
+        c.setColor(Color::MediumBright);
+        c.drawText(2, 40, all[0] ? (const char *)all : "NO 303 CHANNEL");
+        c.setColor(Color::Medium);
+        const char *hint = "PRESS: RANDOM";
+        c.drawText(ScreenW - 2 - c.textWidth(hint), 40, hint);
+
+        bool queued = false;
+        for (int i = 0; channels && i < NumChannels; ++i) if (channels[i].queuedPattern >= 0) queued = true;
+        FixedStringBuilder<8> edit("P%d", ch.editPattern + 1);
+        const char *names[NumParams] = { "LATCH", "NOW", ui.shiftHeld ? "INIT" : "COPY", "PASTE", "CANCEL" };
+        const char *values[NumParams] = { ui.latchHeld ? "HELD" : "", "", edit, edit, queued || ui.latchHeld ? "ALL" : "" };
+        static constexpr int colW = 51;
+        for (int i = 0; i < NumParams; ++i) {
+            int x = i * colW;
+            bool lit = i == 0 && ui.latchHeld;
+            if (lit) {
+                c.setColor(Color::Bright);
+                c.fillRect(x, 46, colW - 1, 18);
+                c.setBlendMode(BlendMode::Sub);
+            } else {
+                c.setColor(Color::MediumBright);
+            }
+            c.drawTextCentered(x, 47, colW - 1, 8, names[i]);
+            c.setColor(Color::Bright);
+            c.drawTextCentered(x, 55, colW - 1, 8, values[i]);
+            c.setBlendMode(BlendMode::Set);
+        }
+    }
+
     // ---- cross-modulation pickers (Picker.h): a panel of tiles, icon above title ----
 
     void drawGateIcon(Canvas &c, int x, int y, bool high) {
@@ -572,7 +778,7 @@ private:
 
     // Past on the left, now in the middle, the forecast on the right.
     void drawScope(Canvas &c, const Channel &ch, const float *history, int historyStart, const ClockForecast &clock,
-                   const float *sources, bool paused) {
+                   const float *sources, bool paused, const Channel *prev = nullptr) {
         // past: oldest at x = 0, the newest sample (now) at x = NowX
         for (int x = 0; x <= NowX; ++x) {
             _scope[x] = history[(historyStart + x) % ScopeHistoryLen];
@@ -580,7 +786,7 @@ private:
 
         // future: one column per UI frame ahead; paused, the output holds
         if (paused) for (int x = NowX + 1; x < ScopeW; ++x) _scope[x] = ch.cv;
-        else forecast(ch, clock, UiIntervalMs * 0.001f, &_scope[NowX + 1], ScopeW - NowX - 1, sources);
+        else forecast(ch, clock, UiIntervalMs * 0.001f, &_scope[NowX + 1], ScopeW - NowX - 1, sources, prev);
 
         // now marker: a dim checkerboard stripe with a solid line through its middle
         c.setColor(Color::Low);

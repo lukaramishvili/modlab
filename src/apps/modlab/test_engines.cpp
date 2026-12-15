@@ -13,6 +13,7 @@
 #include <vector>
 #include <initializer_list>
 #include <cstdlib>
+#include <memory>
 
 using namespace modlab;
 
@@ -69,6 +70,358 @@ static uint64_t goldenRun() {
         }
     }
     return h;
+}
+
+// ---------------------------------------------------------------------------
+// 303 and 303 VEL
+// ---------------------------------------------------------------------------
+
+// A pattern from text, as in the snapshot JSON: time "NTR..", pitch "C C+> D#/ ..".
+static StepPattern acidPattern(const char *time, const char *pitch) {
+    StepPattern pat;
+    std::memset(&pat, 0, sizeof(pat));
+    for (int k = 0; time[k] && k < MaxSteps; ++k) pat.time[k] = time[k] == 'N' ? AcidNote : (time[k] == 'T' ? AcidTie : AcidRest);
+    const char *q = pitch;
+    for (int k = 0; *q && k < MaxSteps; ++k) {
+        while (*q == ' ') ++q;
+        if (!*q) break;
+        bool ok = snapshotjson::parsePitchToken(q, pat.pitch[k]);
+        assert(ok);
+    }
+    return pat;
+}
+
+// A 303 on CH1 (index 0) and, if vel, a 303 VEL on CH2, ticked like EngineTask.
+struct AcidRig {
+    Channel ch[2];
+    Rng rng;
+    int periodMs;
+    int ms = 0;
+    AcidRig(const char *time, const char *pitch, int periodMs_ = 125, bool vel = true) : periodMs(periodMs_) {
+        ch[0].patterns[0] = acidPattern(time, pitch);   // not empty: setType keeps it
+        ch[0].setType(EngineType::Acid, rng);
+        if (vel) ch[1].setType(EngineType::AcidVel, rng);
+    }
+    // one ms; a clock every periodMs, the first at ms 0
+    void tick() {
+        int clocks = ms % periodMs == 0 ? 1 : 0;
+        float period = ms >= periodMs ? periodMs * 0.001f : 0.f;    // measured after two clocks
+        ch[0].tick(0.001f, clocks, &rng, nullptr, period);
+        ch[1].tick(0.001f, clocks, &rng, nullptr, period, nullptr, &ch[0]);
+        ++ms;
+    }
+    void run(int n) { for (int i = 0; i < n; ++i) tick(); }
+    // the VEL CV at each note start (STEP mode), for `steps` steps
+    std::vector<float> noteVelocities(int steps) {
+        std::vector<float> v;
+        for (int i = 0; i < steps * periodMs; ++i) {
+            tick();
+            if ((ch[0].events & EvStep) && (ch[0].events & EvNote)) v.push_back(ch[1].cv);
+        }
+        return v;
+    }
+};
+
+// The 303 engines' own golden run (60 s of a 303 + VEL pair and a triplet 303).
+// Like GoldenChecksum: update it only for a change meant to alter their output.
+static constexpr uint64_t AcidGoldenChecksum = 0x47e14284aed9a28bull;
+
+static uint64_t acidGoldenRun() {
+    Rng rng;
+    Channel chs[3];
+    chs[0].setType(EngineType::Acid, rng);          // a random fill
+    chs[0].params[AcSlide] = 8;
+    chs[1].setType(EngineType::AcidVel, rng);
+    chs[2].setType(EngineType::Acid, rng);
+    chs[2].params[AcTime] = 1;                       // triplets, transposed
+    chs[2].params[AcTransp] = 5;
+    chs[2].params[AcOct] = -1;
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&h] (uint32_t v) { for (int b = 0; b < 4; ++b) { h ^= (v >> (b * 8)) & 0xff; h *= 1099511628211ull; } };
+    for (int ms = 0; ms < 60000; ++ms) {
+        int clocks = ms % 125 == 0 ? 1 : 0;
+        if (ms == 20000) chs[1].params[AvMode] = AcidVelEnv;
+        if (ms == 30000) chs[0].selectPattern(3, false);   // empty: silence after the loop
+        if (ms == 40000) { chs[0].selectPattern(0, true); chs[0].reset(); }
+        for (int i = 0; i < 3; ++i) {
+            chs[i].tick(0.001f, clocks, &rng, nullptr, 0.125f, nullptr, i ? &chs[i - 1] : nullptr);
+            uint32_t cv;
+            std::memcpy(&cv, &chs[i].cv, 4);
+            mix(cv);
+            mix(chs[i].gate);
+        }
+    }
+    return h;
+}
+
+static void test303() {
+    {   // the golden run of the 303 engines
+        uint64_t g = acidGoldenRun();
+        printf("303 golden checksum: 0x%016llx\n", (unsigned long long)g);
+        assert(g == AcidGoldenChecksum);
+        assert(g == acidGoldenRun());               // deterministic
+    }
+    {   // random fill: deterministic, near its rates, starts on a note
+        Rng a, b;
+        int params[MaxParams] = {};
+        for (int i = 0; i < AcidParamCount; ++i) params[i] = acidParams[i].def;
+        StepPattern p1, p2;
+        acidFill(p1, a, params);
+        acidFill(p2, b, params);
+        assert(std::memcmp(&p1, &p2, sizeof(p1)) == 0);
+        int notes = 0, accents = 0, slides = 0, pitches = 0, ties = 0;
+        for (int n = 0; n < 2000; ++n) {
+            StepPattern p;
+            acidFill(p, a, params);
+            assert(p.time[0] == AcidNote);
+            for (int k = 0; k < MaxSteps; ++k) {
+                notes += p.time[k] == AcidNote;
+                ties += p.time[k] == AcidTie;
+                assert(!(k == 0 || p.time[k - 1] != AcidRest) ? p.time[k] != AcidTie : true);
+                accents += (p.pitch[k] & AcidAccent) != 0;
+                slides += (p.pitch[k] & AcidSlideBit) != 0;
+                ++pitches;
+                int note = acidNote(p.pitch[k]) % 12;
+                assert(acidScales[AcidScaleMinor].mask & (1 << note));   // MINOR (the default SCALE)
+            }
+        }
+        float nr = notes / float(pitches), ar = accents / float(pitches), sr = slides / float(pitches);
+        assert(nr > 0.55f && nr < 0.70f && ties > 0);
+        assert(ar > 0.11f && ar < 0.19f);
+        assert(sr > 0.13f && sr < 0.21f);
+        printf("303 fill: notes %.0f%%, accents %.0f%%, slides %.0f%% of entries\n", nr * 100, ar * 100, sr * 100);
+    }
+    {   // pitch: TRANSP and OCT shift every note; octave marks
+        AcidRig r("NN", "C D+", 125, false);
+        r.ch[0].params[AcTransp] = 3;
+        r.ch[0].params[AcOct] = 1;
+        r.run(2);
+        assert(std::fabs(r.ch[0].cv - (3 + 12) / 12.f) < 1e-5f);
+        r.run(125);
+        assert(std::fabs(r.ch[0].cv - (2 + 3 + 24) / 12.f) < 1e-5f);
+    }
+    {   // gate: rises one tick after the CV, high 50 % + 2 ms; triplet 62.5 % + 2 ms
+        for (int trip = 0; trip < 2; ++trip) {
+            AcidRig r("NNNN", "C D E F", 120, false);
+            r.ch[0].params[AcTime] = trip;
+            int stepMs = trip ? 160 : 120;
+            r.run(400);                              // the clock period is known
+            while (!(r.ch[0].events & EvAttack)) r.tick();
+            assert(!r.ch[0].gate);                   // CV first, the gate one tick later
+            int high = 0;
+            r.tick();
+            while (r.ch[0].gate) { ++high; r.tick(); }
+            int want = int(stepMs * (trip ? 0.625f : 0.5f)) + 2;
+            if (std::abs(high - (want - 1)) > 1) printf("gate high %d ms, want %d\n", high, want - 1);
+            assert(std::abs(high - (want - 1)) <= 1);
+        }
+    }
+    {   // slide: the gate holds into the next note, and the CV glides (~SLIDE ms); a plain note jumps
+        AcidRig r("NNN", "C/ G C", 125, false);
+        r.run(1);
+        r.run(125);                                  // step 2 starts at ms 125
+        int fell = 0;
+        float at60 = 0.f;
+        for (int i = 0; i < 124; ++i) {             // ms 126..249
+            r.tick();
+            if (!r.ch[0].gate && i < 60) ++fell;
+            if (i == 60) at60 = r.ch[0].cv;
+        }
+        assert(fell == 0);
+        assert(at60 > 7 / 12.f * 0.9f && at60 < 7 / 12.f);
+        r.tick();                                    // ms 250, step 3: no slide: a jump
+        assert(std::fabs(r.ch[0].cv) < 1e-6f && (r.ch[0].events & EvAttack));
+    }
+    {   // tie: no gate fall across it, pitch unchanged; slide between equal pitches = one note
+        AcidRig r("NTN", "C D", 125, false);
+        r.run(126);
+        // the gate held from the note through the tie's first half (it falls at its 50 %: a note follows)
+        for (int i = 0; i < 55; ++i) { r.tick(); assert(r.ch[0].gate && std::fabs(r.ch[0].cv) < 1e-6f); }
+        r.run(10);
+        assert(!r.ch[0].gate);
+        AcidRig s("NN", "C/ C", 125, false);
+        s.run(126);
+        assert(s.ch[0].gate && !s.ch[0].fired && !(s.ch[0].events & EvLegato) && (s.ch[0].events & EvNote));
+    }
+    {   // the two lists: notes take pitches in order, ties and rests take none
+        AcidRig r("NTRN", "C D E", 125, false);
+        r.run(3 * 125 + 2);
+        assert(std::fabs(r.ch[0].cv - 2 / 12.f) < 1e-6f);    // the 2nd note plays D
+    }
+    {   // pattern switch: at the loop's end (its last step looks ahead into the new one), or now
+        AcidRig r("NNNN", "C C C C", 125, false);
+        r.ch[0].patterns[1] = acidPattern("NNNN", "G G G G");
+        r.ch[0].params[AcLength] = 4;
+        r.run(130);                                  // step 2
+        r.ch[0].selectPattern(1, false);
+        assert(r.ch[0].queuedPattern == 1 && r.ch[0].pattern == 0);
+        r.run(125);                                  // step 3
+        assert(r.ch[0].pattern == 0 && std::fabs(r.ch[0].cv) < 1e-6f);
+        r.run(125);                                  // step 4, the last: the queued one takes over
+        assert(r.ch[0].pattern == 1 && r.ch[0].queuedPattern < 0 && r.ch[0].editPattern == 1);
+        assert(std::fabs(r.ch[0].cv) < 1e-6f);       // still playing the old step 4
+        r.run(125);                                  // the new pattern's step 1
+        assert(std::fabs(r.ch[0].cv - 7 / 12.f) < 1e-6f);
+        r.ch[0].selectPattern(0, true);
+        assert(r.ch[0].pattern == 0 && r.ch[0].queuedPattern < 0);
+    }
+    {   // accent line: held over ties and rests, falls at the next plain note
+        AcidRig r("NTRNN", "C> D E>", 125, false);
+        r.ch[0].params[AcLength] = 5;
+        bool line[5];
+        for (int s = 0; s < 5; ++s) { r.run(60); line[s] = r.ch[0].events & EvAccent; r.run(65); }
+        assert(line[0] && line[1] && line[2] && !line[3] && line[4]);
+    }
+    {   // step edits: rest <-> note removes / inserts a pitch, the other notes keep theirs
+        StepPattern p = acidPattern("NNN", "C D E");
+        acidEdit(p, 1, AcidEditTap, 0);              // D's step -> rest
+        assert(p.time[1] == AcidRest && acidNote(p.pitch[acidPitchIndex(p, 2)]) == 4);
+        acidEdit(p, 1, AcidEditTap, 0);              // back to a note: a copy of the note before
+        assert(acidNote(p.pitch[acidPitchIndex(p, 1)]) == 0 && acidNote(p.pitch[acidPitchIndex(p, 2)]) == 4);
+        acidEdit(p, 2, AcidEditPitch, 9);            // E + 9 = C#' -> C# UP
+        assert(acidNote(p.pitch[2]) == 1 && acidOct(p.pitch[2]) == 1);
+        acidEdit(p, 2, AcidEditOct, 0);              // UP -> DOWN
+        assert(acidOct(p.pitch[2]) == -1);
+        acidEdit(p, 0, AcidEditAccent, 0);
+        acidEdit(p, 0, AcidEditSlide, 0);
+        assert((p.pitch[0] & AcidAccent) && (p.pitch[0] & AcidSlideBit));
+        acidEdit(p, 0, AcidEditTime, 0);             // NOTE -> TIE: its pitch leaves the list
+        assert(p.time[0] == AcidTie && !(p.pitch[0] & AcidAccent));
+        acidEdit(p, 5, AcidEditAccent, 0);           // a rest has no pitch: nothing
+        assert(p.time[5] == AcidRest);
+    }
+    {   // VEL: a single accent, ACCENT 100 %, SWEEP 0: 2x NORM; plain notes NORM
+        AcidRig r("NN", "C> D");
+        r.ch[1].params[AvAccent] = 100;
+        r.ch[1].params[AvSweep] = 0;
+        r.ch[1].params[AvNorm] = 40;
+        std::vector<float> v = r.noteVelocities(2);
+        assert(v.size() == 2 && std::fabs(v[0] - 4.f) < 0.01f && std::fabs(v[1] - 2.f) < 1e-5f);
+    }
+    {   // build-up: a run of accents climbs; SWEEP 0 doesn't; a pause resets it; slower builds less
+        auto run = [] (int period, int sweep, int gapMs) {
+            AcidRig r("NNNN", "C> C> C> C>", period);
+            r.ch[1].params[AvSweep] = sweep;
+            r.ch[0].params[AcLength] = 4;
+            std::vector<float> v = r.noteVelocities(4);
+            if (gapMs) {
+                r.ch[0].selectPattern(5, true);      // an empty pattern: a pause
+                r.run(gapMs);
+                r.ch[0].selectPattern(0, true);
+                r.ch[0].reset();
+                std::vector<float> w = r.noteVelocities(1);
+                v.push_back(w[0]);
+            }
+            return v;
+        };
+        std::vector<float> fast = run(125, 70, 2000);
+        assert(fast[0] < fast[1] && fast[1] < fast[2] && fast[2] < fast[3]);
+        assert(fast[3] / fast[0] > 1.1f);
+        assert(std::fabs(fast[4] - fast[0]) < 0.02f * fast[0]);   // after 2 s: back to the start
+        std::vector<float> flat = run(125, 0, 0);
+        for (float x : flat) assert(std::fabs(x - flat[0]) < 1e-4f);
+        std::vector<float> slow = run(250, 70, 0);
+        assert(slow[3] / slow[0] < fast[3] / fast[0]);
+        printf("303 VEL build-up at 120 BPM 16ths: %.2f %.2f %.2f %.2f V (8ths: %.2f -> %.2f V)\n",
+               fast[0], fast[1], fast[2], fast[3], slow[0], slow[3]);
+    }
+    {   // an accent slid into: the accent line rises, no new envelope, lower than a fresh one
+        AcidRig slid("NN", "C/ D>"), fresh("NN", "C D>");
+        std::vector<float> a = slid.noteVelocities(2), b = fresh.noteVelocities(2);
+        assert(a.size() == 2 && b.size() == 2 && a[1] < b[1] && a[1] > a[0]);
+    }
+    {   // edge order: VEL's gate (accent) and velocity change in the tick before the 303's gate rises
+        AcidRig r("RN", "C>");
+        r.run(125);
+        r.tick();
+        assert(r.ch[1].gate && r.ch[1].cv > 2.5f && !r.ch[0].gate);
+        r.tick();
+        assert(r.ch[0].gate);
+    }
+    {   // linking: VEL only after a 303; unlinked it outputs 0 V and gate low, and keeps its settings
+        Rng rng;
+        Channel chs[NumChannels];
+        assert(!engineAllowed(chs, 0, EngineType::AcidVel) && !engineAllowed(chs, 1, EngineType::AcidVel));
+        chs[0].setType(EngineType::Acid, rng);
+        assert(engineAllowed(chs, 1, EngineType::AcidVel) && !engineAllowed(chs, 2, EngineType::AcidVel));
+        chs[1].type = EngineType::Random;
+        assert(stepEngineType(chs, 1, 1) == EngineType::Acid);
+        chs[1].type = EngineType::Acid;
+        assert(stepEngineType(chs, 1, 1) == EngineType::AcidVel);
+        chs[1].type = EngineType::Acid;
+        chs[2].type = EngineType::Random;
+        assert(stepEngineType(chs, 2, 2) == EngineType::AcidVel);   // CH2 is a 303
+        chs[3].type = EngineType::Random;
+        assert(stepEngineType(chs, 3, 5) == EngineType::Acid);      // CH3 isn't: stops at 303
+        assert(stepEngineType(chs, 0, -10) == EngineType::Off);
+        AcidRig r("N", "C>");
+        r.ch[1].params[AvNorm] = 77;
+        r.run(10);
+        assert(r.ch[1].gate);
+        r.ch[0].setType(EngineType::Lfo, r.rng);
+        r.run(10);
+        assert(!r.ch[1].gate && r.ch[1].cv == 0.f && r.ch[1].params[AvNorm] == 77 && !r.ch[1].linkedTo(&r.ch[0]));
+        r.ch[0].setType(EngineType::Acid, r.rng);
+        assert(r.ch[1].linkedTo(&r.ch[0]));
+    }
+    {   // forecast: a 303 (and a VEL with its 303) equals its real run
+        AcidRig r("NTRNNNTN", "C D/ E> F G");
+        r.ch[1].params[AvMode] = AcidVelEnv;
+        r.run(1000);
+        ClockForecast clock;
+        clock.period = 0.125f;
+        clock.sinceLast = (r.ms - 1) % 125 * 0.001f;
+        float f0[200], f1[200];
+        forecast(r.ch[0], clock, 0.001f, f0, 200);
+        forecast(r.ch[1], clock, 0.001f, f1, 200, nullptr, &r.ch[0]);
+        for (int k = 0; k < 200; ++k) {
+            r.tick();
+            assert(std::fabs(f0[k] - r.ch[0].cv) < 1e-5f && std::fabs(f1[k] - r.ch[1].cv) < 1e-5f);
+        }
+    }
+    {   // snapshot JSON: patterns, slots, 7 params, a page-2 mod tag round trip
+        std::unique_ptr<ModuleSnapshot> snap(new ModuleSnapshot()), back(new ModuleSnapshot());
+        Rng rng;
+        snap->channels[0].setType(EngineType::Acid, rng);
+        snap->channels[0].patterns[4] = acidPattern("NTRNNR", "C'> D#+/ A- B");
+        snap->channels[0].pattern = 4;
+        snap->channels[0].queuedPattern = 2;
+        snap->channels[0].editPattern = 7;
+        snap->channels[0].params[AcRate] = 3;
+        snap->channels[0].params[AcScale] = 2;
+        snap->channels[1].setType(EngineType::AcidVel, rng);
+        snap->channels[2].setType(EngineType::Lfo, rng);
+        snap->channels[2].mod[LfoRate].source = channelSource(0, SrcParam0 + AcScale);
+        snap->channels[2].mod[LfoRate].amount = 40;
+        snap->ui.param = 6;
+        snap->ui.patternPage = true;
+        std::vector<char> buf(SnapshotJsonMaxSize);
+        int len = writeSnapshotJson(*snap, buf.data(), int(buf.size()));
+        assert(len < int(buf.size()));
+        const char *err = nullptr;
+        bool ok = readSnapshotJson(buf.data(), *back, &err);
+        if (!ok) printf("%s\n", err);
+        assert(ok);
+        const Channel &a = snap->channels[0], &b = back->channels[0];
+        assert(std::memcmp(a.patterns, b.patterns, sizeof(a.patterns)) == 0);
+        assert(b.pattern == 4 && b.queuedPattern == 2 && b.editPattern == 7);
+        for (int k = 0; k < AcidParamCount; ++k) assert(a.params[k] == b.params[k]);
+        assert(back->channels[1].type == EngineType::AcidVel);
+        assert(back->channels[2].mod[LfoRate].source == channelSource(0, SrcParam0 + AcScale));
+        assert(back->ui.param == 6 && back->ui.patternPage);
+        char tag[8];
+        sourceTag(channelSource(0, SrcParam0 + AcScale), snap->channels, tag, sizeof(tag));
+        assert(std::strcmp(tag, "1.7") == 0);
+        // a hand-written 303 without "patterns" gets a (seeded) fill; with them, exactly those
+        const char *json = "{ \"format\": \"modlab-state\", \"version\": 1, \"channels\": [ { \"type\": \"303\" } ] }";
+        ok = readSnapshotJson(json, *back, &err);
+        assert(ok && !patternEmpty(back->channels[0].patterns[0]));
+        // the save key notices a pattern edit
+        uint32_t k1 = patchKey(snap->channels, NumChannels);
+        acidEdit(snap->channels[0].patterns[9], 0, AcidEditTap, 0);
+        assert(patchKey(snap->channels, NumChannels) != k1);
+    }
+    printf("303: timing, slides, ties, two lists, switching, accent line, VEL build-up, linking, forecast, JSON\n");
 }
 
 int main() {
@@ -803,6 +1156,8 @@ int main() {
         lfo.toggleStep(0);
         printf("Steps on / off: LEDs predict the loop, a tap holds until FLIP changes the step\n");
     }
+
+    test303();
 
     printf("all engine tests passed\n");
     return 0;

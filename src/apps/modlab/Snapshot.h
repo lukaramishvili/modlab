@@ -24,7 +24,7 @@ static constexpr int ScopeHistoryLen = 129;
 
 struct UiSnapshot {
     int channel = 0;            // selected channel, 0..7 (T1..T8)
-    int param = 0;              // selected parameter, 0..4 (F1..F5)
+    int param = 0;              // selected parameter, 0..9: page 1 F1..F5, page 2 (PAGE) F1..F5
     int heldStep = -1;          // step button held (shows the step view), -1 = none
     int heldTrack = -1;         // T button held (shows and edits that channel's GLIDE), -1 = none
     bool encoderHeld = false;   // encoder pressed: turning changes the engine type
@@ -40,10 +40,16 @@ struct UiSnapshot {
     int heldParam = -1;         // an F button held over a modulated parameter: turning sets its amount
                                 // (MIDI page: 3 = F4 over a velocity with a source)
     bool paused = false;        // PLAY toggled off: the channels stand still
+    bool patternPage = false;   // PATT held: the pattern page (pattern engines)
+    bool latchHeld = false;     // pattern page: F1 LATCH held (switches wait for its release)
 };
 
 // What the SD card storage reports to the UI (ModLabStorage.h).
-enum StorageEvent : uint8_t { StorageNone, StorageSaved, StorageFailed, StorageLoaded, StorageNoCard };
+// The pattern page's notices share the header slot (UiSnapshot::notice).
+enum StorageEvent : uint8_t {
+    StorageNone, StorageSaved, StorageFailed, StorageLoaded, StorageNoCard,
+    NoticeCopied, NoticePasted, NoticeInit, NoticeFilled, NoticeUndone, NoticeNothingToPaste,
+};
 
 inline const char *storageEventText(int event) {
     switch (event) {
@@ -51,6 +57,12 @@ inline const char *storageEventText(int event) {
     case StorageFailed: return "SAVE FAILED";
     case StorageLoaded: return "LOADED FROM SD";
     case StorageNoCard: return "NO SD CARD";
+    case NoticeCopied:  return "PATTERN COPIED";
+    case NoticePasted:  return "PATTERN PASTED";
+    case NoticeInit:    return "PATTERN INITIALIZED";
+    case NoticeFilled:  return "RANDOM PATTERN";
+    case NoticeUndone:  return "FILL UNDONE";
+    case NoticeNothingToPaste: return "NOTHING COPIED";
     default:            return "";
     }
 }
@@ -143,9 +155,9 @@ inline void runSnapshot(ModuleSnapshot &snap, int ms) {
         ModSources mods;
         collectSources(snap.channels, sources, mods);       // cross-modulation, as the engine task does
         for (int i = 0; i < NumChannels; ++i) {
-            int effective[NumParams];
+            int effective[MaxParams];
             modulatedParams(snap.channels[i], mods, effective);
-            snap.channels[i].tick(0.001f, clocks, &rng, effective, period, sources);
+            snap.channels[i].tick(0.001f, clocks, &rng, effective, period, sources, i > 0 ? &snap.channels[i - 1] : nullptr);
         }
         if ((t + 1) % UiIntervalMs == 0) {
             for (int i = 0; i < NumChannels; ++i) {

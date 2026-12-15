@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "caption": "CH2 303 VEL: each note's velocity; runs of accents build up, as on the 303",
+  "run": 3,
+  "panel": {"patch": ["CV1", "GATE1", "CV2", "GATE2"]},
+  "ui": { "channel": 1 },
+  "channels": [
+    { "type": "303", "patterns": [ { "slot": 0, "time": "NNTNNRNNNTNNRNNN", "pitch": "C C+> D#/ C G- C C+> A#/ G C> D# F/ C C C C" } ] },
+    { "type": "303 VEL" }
+  ]
+}

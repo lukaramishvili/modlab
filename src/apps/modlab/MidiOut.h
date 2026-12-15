@@ -9,7 +9,9 @@
 // independent of the engine code:
 //
 //   Notes -> note-on when a step fires its gate, note-off when the next step
-//            starts (engines with MidiNotes: TURING)
+//            starts (engines with MidiNotes: TURING), or when the gate falls
+//            (`released`: the 303). A `legato` note (a 303 slide) sends its
+//            note-on before the old note's note-off, so a mono synth glides.
 //   Cc    -> a CC following the output, on change, at most every 20 ms (any engine)
 //   None  -> nothing
 //
@@ -51,6 +53,8 @@ struct MidiSource {
     int8_t channel = -1;    // MIDI channel 0..15; -1 = the source's own index
     uint8_t cc = 1;         // Cc: controller number
     uint8_t velocity = 100; // Notes
+    bool legato = false;    // Notes: the fired note overlaps the held one (note-on first, then its note-off)
+    bool released = false;  // Notes: the gate fell this tick: the held note ends
 };
 
 struct MidiMsg {
@@ -113,17 +117,22 @@ public:
                 v.lastCc = -1;
                 v.ccValue = -1;
             }
-            if (src.mode == MidiSource::Notes && src.stepped) releaseNote(i);
+            if (src.mode == MidiSource::Notes && ((src.stepped && !src.legato) || src.released)) releaseNote(i);
         }
         for (int i = 0; i < numChannels; ++i) {
             const auto &src = sources[i];
             auto &v = _voices[i];
             if (src.mode == MidiSource::Notes && src.stepped && src.fired) {
                 // keep room for one note-off per channel, so offs are never lost
-                if (QueueSize - _count > MidiChannels) {
+                if (QueueSize - _count > MidiChannels + 1) {
                     int note = voltsToNote(src.cv);
+                    int old = v.heldNote;
+                    if (old == note) releaseNote(i);        // the same note again: end it first
                     push(msg(0x90 | v.channel, note, midiClamp(src.velocity, 1, 127)));
                     v.heldNote = int8_t(note);
+                    if (src.legato && old >= 0 && old != note) push(msg(0x80 | v.channel, old, 0));
+                } else if (src.legato) {
+                    releaseNote(i);                         // no room for the new note: don't leave the old one hanging
                 }
             } else if (src.mode == MidiSource::Cc) {
                 v.ccValue = int16_t(voltsToCc(src.cv));

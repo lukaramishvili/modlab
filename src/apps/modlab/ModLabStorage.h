@@ -3,7 +3,8 @@
 // Saving the module to the SD card and loading it at start-up. Runs in its
 // own low-priority task (FatFs is not thread-safe: only this task touches
 // the card). When to save: Storage.h. What: the whole module as JSON
-// (SnapshotJson.h) without the scope history, about 3 KB, in MODLAB.JSN.
+// (SnapshotJson.h) without the scope history, about 3 KB (up to ~17 KB with
+// every 303 pattern slot filled), in MODLAB.JSN.
 // See doc/modlab/features/sd-card-storage.md.
 
 #include "ModLabCore.h"
@@ -137,7 +138,7 @@ private:
     uint32_t _seenRequests = 0;
     SavePolicy _policy;
     ModuleSnapshot _snap;
-    char _json[8 * 1024];
+    char _json[20 * 1024];          // 8 channels x 16 full 303 patterns fit (~17 KB)
 };
 
 } // namespace modlab

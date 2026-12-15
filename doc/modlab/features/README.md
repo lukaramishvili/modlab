@@ -13,10 +13,13 @@ where it lives in the code. The modes (engines) have their own pages in
 | Saving to the SD card | automatic, SHIFT + T1 now | implemented | [sd-card-storage.md](sd-card-storage.md) |
 | Play / pause | PLAY, SHIFT + PLAY | implemented | [play-pause.md](play-pause.md) |
 | Steps on / off | tap S1–S16 | implemented (TURING) | [steps-on-off.md](steps-on-off.md) |
+| Patterns (303) | hold PATT: S1–S16, F1–F5, encoder | implemented | [../modes/303.md](../modes/303.md#patterns) |
+| Parameter pages | PAGE | implemented (303) | [../modes/303.md](../modes/303.md#parameters) |
+| 303 sequencer: research and design | | implemented | [303-plan.md](303-plan.md) |
 | GLIDE | hold T1–T8 + turn | implemented | [glide.md](glide.md) |
 | CV inputs as sources | CV1–CV4 IN (simulator: the knobs below the panel) | implemented (untested on the module) | [cv-inputs.md](cv-inputs.md) |
 | MIDI note velocity from a source | MIDI page: SHIFT + F4, hold F4 + turn | implemented | [midi-velocity-source.md](midi-velocity-source.md) |
-| Doc screenshots | `./doc-screens.sh`, PAGE in the simulator saves a state | implemented | [doc-screenshots.md](doc-screenshots.md) |
+| Doc screenshots | `./doc-screens.sh`, SHIFT + PAGE in the simulator saves a state | implemented | [doc-screenshots.md](doc-screenshots.md) |
 | Whole-module state as JSON (doc screenshots, saves) | `./doc-screens.sh` | implemented | [state-snapshot.md](state-snapshot.md) |
 | Look-ahead slew | | plan | [../lookahead-slew.md](../lookahead-slew.md) |
 | Engine refactor (engine table) | | done | [../engine-refactor.md](../engine-refactor.md) |
@@ -29,6 +32,8 @@ where it lives in the code. The modes (engines) have their own pages in
 | MIDI page | SHIFT + T4 (printed MIDI OUTPUT) | SHIFT + S1 (printed STEPS) |
 | Source picker | SHIFT + F1–F5 (SHIFT + F4 on the MIDI page: velocity, [midi-velocity-source.md](midi-velocity-source.md)) | encoder click on a choice, a SHIFT tap, SHIFT + S1, or an F button |
 | Destination picker | SHIFT + T3 (printed ROUTING) | encoder click, a SHIFT tap, SHIFT + S1, or SHIFT + T3 again |
+| Pattern page | hold PATT | release PATT |
+| Parameter page 2 (303) | PAGE | PAGE again |
 
 The panel's printed second functions are used where they fit: PROJECT
 (SHIFT + T1) saves, ROUTING (SHIFT + T3) routes, MIDI OUTPUT (SHIFT + T4)

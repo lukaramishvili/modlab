@@ -1,7 +1,7 @@
 // ModLab: simulator entry point (desktop and browser/WebAssembly builds).
 // The simulator steps in 1 ms ticks; the engine runs every tick, the UI every 20.
 //
-// Snapshots (doc/modlab/features/state-snapshot.md): PAGE (Left Alt) writes the
+// Snapshots (doc/modlab/features/state-snapshot.md): SHIFT + PAGE (Left Shift + Left Alt) writes the
 // whole module state to modlab-state-<n>.json and prints it; MODLAB_STATE=<file>
 // loads one at start.
 
@@ -28,10 +28,13 @@ static char jsonBuffer[SnapshotJsonMaxSize];
 
 // Lives as long as the simulator (ModLabApp is recreated on restart, and the
 // simulator cannot unregister observers).
+// SHIFT + PAGE saves the state (PAGE alone switches an engine's parameter pages).
 struct PageKeyObserver : sim::TargetInputHandler {
     bool pressed = false;
+    bool shift = false;
     void writeButton(int index, bool down) override {
-        if (index == KeyPage && down) pressed = true;
+        if (index == KeyShift) shift = down;
+        if (index == KeyPage && down && shift) pressed = true;
     }
 };
 static PageKeyObserver pageKey;
