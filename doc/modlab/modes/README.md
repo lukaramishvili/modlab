@@ -85,7 +85,7 @@ CV IN 1–4. One source per parameter.
   next one); click a parameter to send there, click it again to remove.
 - **Hold F*x* + turn:** the amount, −100…+100 % (5 % a detent, SHIFT 1 %). The
   column shows the source and amount while held.
-- A SHIFT tap closes a picker.
+- A SHIFT tap, or SHIFT + S1, closes a picker.
 
 The amount dial has two zones. Clockwise **adds** the source, counter-
 clockwise **subtracts** it: up to ±50 % the effect grows to the source's full
@@ -112,8 +112,8 @@ spares the card: [features/sd-card-storage.md](../features/sd-card-storage.md).
 ### The MIDI page (SHIFT + T4)
 
 SHIFT + T4 (printed MIDI OUTPUT on the panel) opens the MIDI page of the
-selected channel; SHIFT + T4 again closes it. T1–T8 switch channel while it is
-open. One tile per setting, each with an icon above its name and value; F1–F4
+selected channel; **SHIFT + S1** (printed STEPS) goes back to the main view.
+T1–T8 switch channel while it is open. One tile per setting, each with an icon above its name and value; F1–F4
 select a setting and the encoder changes it (SHIFT = ×10). The header says
 what the selected setting means.
 

@@ -371,6 +371,13 @@ private:
             else _s.running.store(!_s.running.load(std::memory_order_relaxed), std::memory_order_relaxed);
             return;
         }
+        if (key == KeySteps && _held[KeyShift]) {
+            // SHIFT + S1 (printed STEPS): back to the main view from any page or picker
+            _midiPage = false;
+            _picker = PickNone;
+            _heldStep = -1;
+            return;
+        }
         if (_picker != PickNone && pickerButton(key)) return;
         if (key == KeyRouting && _held[KeyShift]) {
             // SHIFT + T3 (printed ROUTING): send the selected channel to another channel's parameter
@@ -387,8 +394,9 @@ private:
             // SHIFT + T1 (printed PROJECT on the panel): save to the SD card now
             _s.saveRequests.fetch_add(1, std::memory_order_release);
         } else if (key == KeyMidiPage && _held[KeyShift]) {
-            // SHIFT + T4 (printed MIDI OUTPUT on the panel): open / close the MIDI page
-            _midiPage = !_midiPage;
+            // SHIFT + T4 (printed MIDI OUTPUT on the panel): open the MIDI page
+            // (SHIFT + S1 goes back)
+            _midiPage = true;
             _picker = PickNone;
         } else if (key >= KeyTrack0 && key < KeyTrack0 + NumChannels) {
             _selected = key - KeyTrack0;

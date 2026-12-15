@@ -23,6 +23,7 @@ namespace modlab {
 // button indices (see apps/sequencer/ui/MatrixMap.h and ARCHITECTURE.md §3)
 static constexpr int KeyTrack0 = 16;
 static constexpr int KeyF0 = 32;
+static constexpr int KeySteps = 8;                  // SHIFT + S1, "STEPS" on the panel: back to the main view
 static constexpr int KeyPlay = 24;                  // PLAY: pause / continue; SHIFT + PLAY: restart
 static constexpr int KeyShift = 30;
 static constexpr int KeyPage = 31;
