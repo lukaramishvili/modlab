@@ -14,6 +14,9 @@ where it lives in the code. The modes (engines) have their own pages in
 | Play / pause | PLAY, SHIFT + PLAY | implemented | [play-pause.md](play-pause.md) |
 | Steps on / off | tap S1–S16 | implemented (TURING) | [steps-on-off.md](steps-on-off.md) |
 | GLIDE | hold T1–T8 + turn | implemented | [glide.md](glide.md) |
+| CV inputs as sources | CV1–CV4 IN (simulator: the knobs below the panel) | implemented (untested on the module) | [cv-inputs.md](cv-inputs.md) |
+| MIDI note velocity from a source | MIDI page: SHIFT + F4, hold F4 + turn | implemented | [midi-velocity-source.md](midi-velocity-source.md) |
+| Doc screenshots | `./doc-screens.sh`, PAGE in the simulator saves a state | implemented | [doc-screenshots.md](doc-screenshots.md) |
 | Whole-module state as JSON (doc screenshots, saves) | `./doc-screens.sh` | implemented | [state-snapshot.md](state-snapshot.md) |
 | Look-ahead slew | | plan | [../lookahead-slew.md](../lookahead-slew.md) |
 | Engine refactor (engine table) | | done | [../engine-refactor.md](../engine-refactor.md) |
@@ -24,7 +27,7 @@ where it lives in the code. The modes (engines) have their own pages in
 |---|---|---|
 | Main view (scope + 5 parameters) | at power-on | |
 | MIDI page | SHIFT + T4 (printed MIDI OUTPUT) | SHIFT + S1 (printed STEPS) |
-| Source picker | SHIFT + F1–F5 (SHIFT + F4 on the MIDI page: velocity) | encoder click on a choice, a SHIFT tap, SHIFT + S1, or an F button |
+| Source picker | SHIFT + F1–F5 (SHIFT + F4 on the MIDI page: velocity, [midi-velocity-source.md](midi-velocity-source.md)) | encoder click on a choice, a SHIFT tap, SHIFT + S1, or an F button |
 | Destination picker | SHIFT + T3 (printed ROUTING) | encoder click, a SHIFT tap, SHIFT + S1, or SHIFT + T3 again |
 
 The panel's printed second functions are used where they fit: PROJECT

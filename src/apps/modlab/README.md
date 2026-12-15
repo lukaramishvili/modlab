@@ -30,6 +30,7 @@ simulator. It has **not been run on real hardware yet**.
 | Hold T1..T8 + turn | hold Q..I + wheel | that channel's GLIDE: CCW slows rises, CW slows falls (5 % per detent) |
 | SHIFT | Left Shift | x10 editing |
 | Clock in / Reset in | F10 toggles a clock on CLK IN / F11 pulses RST IN | advance Turing / reset all |
+| CV1-CV4 IN | the CV IN knobs below the panel (drag) | -5..+5 V for SLEW's SOURCE and cross-mod / velocity sources (doc/modlab/features/cv-inputs.md) |
 | - | Left Alt (PAGE) | simulator only: save the whole state to `modlab-state-<n>.json` ([snapshots](../../../doc/modlab/features/state-snapshot.md)) |
 
 **LFO** (F1-F5): SHAPE (sine/tri/saw+/saw-/square/S&H), RATE (0.01-20 Hz),

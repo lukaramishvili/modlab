@@ -81,3 +81,6 @@ mode), or the render fails. That way a new mode can't ship without one.
 | `slew-sampled-lfo` | SLEW sampling CH1's LFO (STEP, LIN, /2) | [slew.md](../modes/slew.md) |
 | `random-smooth` | RANDOM, GLIDE 100 %, SMOOTH | [random.md](../modes/random.md) |
 | `random-stepped` | RANDOM, GLIDE 30 %, LIN | [random.md](../modes/random.md) |
+| `cv-in-slew` | CV1 IN at +1.5 V, SLEW ramping to it | [cv-inputs.md](../features/cv-inputs.md) |
+| `midi-velocity-source` | MIDI page, VEL from CH4 RANDOM | [midi-velocity-source.md](../features/midi-velocity-source.md) |
+| `midi-velocity-picker` | MIDI page, SHIFT + F4: the velocity's source picker | [midi-velocity-source.md](../features/midi-velocity-source.md) |

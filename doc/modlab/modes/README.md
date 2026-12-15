@@ -35,10 +35,12 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 | hold F1–F5 + turn | hold F1–F5 + wheel | a modulated parameter's amount |
 | SHIFT + T3 (ROUTING) | Left Shift + E | send the selected channel's CV to another channel's parameter |
 | SHIFT + T4 (MIDI OUTPUT) | Left Shift + R | open the MIDI page ([midi-page.md](../features/midi-page.md)) |
+| MIDI page: SHIFT + F4 | Left Shift + F4 | the note velocity's source; hold F4 + turn: its amount ([midi-velocity-source.md](../features/midi-velocity-source.md)) |
 | SHIFT + S1 (STEPS) | Left Shift + A | back to the main view from the MIDI page or a picker |
 | SHIFT + T1 (PROJECT) | Left Shift + Q | save to the SD card now ([sd-card-storage.md](../features/sd-card-storage.md)) |
 | CLK IN | F10 (toggles a running clock) | clock for clocked modes |
 | RST IN | F11 | reset all channels |
+| CV1–CV4 IN | the CV IN knobs below the panel (drag) | −5…+5 V for SLEW's SOURCE, cross-mod and velocity sources ([cv-inputs.md](../features/cv-inputs.md)) |
 
 **Behaviour**
 
@@ -148,24 +150,12 @@ Changing a channel's mode picks its natural MIDI mode (NOTE if it plays
 notes, else CC) unless MIDI is OFF for that channel, which stays OFF.
 
 **Velocity from a source.** **SHIFT + F4** opens the cross-modulation source
-picker for the velocity: any channel's CV, gate, taps or parameters, or CV
-IN 1–4. Each note takes the source's value at the moment it plays (that very
-millisecond, so a RANDOM or TURING stepping on the same clock is in time).
-**Hold F4 + turn** sets the amount, as for a parameter. A new source starts
-at **+100 %**: the velocity follows the source alone, from 1 (source at its
-lowest: −5 V, gate low) to 127 (+5 V, gate high), and VEL no longer matters.
-Below 100 % the source is added to VEL (−: subtracted), in the same two zones
-as [cross-modulation](#cross-modulation). NONE in the picker goes back to VEL.
-
-The tile shows the source's tag ("VEL 4C") and its bars show the velocity a
-note would get now; the header says "VELOCITY FROM 4C, NOW 86".
-
-Ideas: CH*n* GATE for accents (another channel's gate high = 127), a RANDOM
-channel for humanized velocity, an LFO for swells, CV IN for an external
-accent sequence.
+picker for the velocity (any channel's CV, gate, taps or parameters, or CV
+IN 1–4); **hold F4 + turn** sets the amount. A new source starts at +100 %:
+the velocity follows the source alone over 1–127. Each note reads it as it
+plays. Details: [features/midi-velocity-source.md](../features/midi-velocity-source.md).
 
 ![MIDI page, velocity from CH4 RANDOM](../screens/midi-velocity-source-screen.png)
-![SHIFT + F4: the velocity's source picker](../screens/midi-velocity-picker-screen.png)
 
 ![MIDI page, TURING notes](../screens/midi-notes-screen.png)
 ![MIDI page, LFO on CC 74](../screens/midi-cc-screen.png)

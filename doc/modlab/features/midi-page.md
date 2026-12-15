@@ -51,7 +51,7 @@ says what the selected setting means.
   so the driver never blocks the engine.
 - **Velocity from a source:** each note takes the source's value as it plays.
   A new source starts at +100 %: the source alone over 1–127. Details:
-  [../modes/README.md](../modes/README.md#the-midi-page-shift--t4).
+  [midi-velocity-source.md](midi-velocity-source.md).
 - **Saved** on the SD card with the patch, 5 s after the last change.
 
 ## In the code

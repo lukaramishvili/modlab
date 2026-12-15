@@ -76,6 +76,18 @@ count, so the next clock is a step.
 - **Random gate pattern partner:** GATE out triggers on every step; patch it to
   an envelope and the CV to its decay.
 
+## In the code
+
+- `src/apps/modlab/engines/Random.h`: params, state (`RandomState` with the
+  queue `next[4]`, its `randomStateFields`), `randomTick`, `randomStep`,
+  formatting.
+- The queue is filled from the channel's seed at `randomInit`; each step
+  rolls one new value from the engine task's RNG. A forecast (no RNG) holds
+  the last queued value, so the scope's dotted path is exact for the queued steps.
+- Tests (`test_engines.cpp`): every step lands on its queued value, no jumps
+  at GLIDE 100 %, the forecast exact for 3+ steps, GLIDE 0 stepped, BI range.
+- Doc states: `doc/modlab/screens/random-*.json`.
+
 ## Plans
 
 - A quantizer (SCALE, like TURING) for random melodies with on-time glides.

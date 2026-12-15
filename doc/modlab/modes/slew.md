@@ -76,6 +76,18 @@ restarts the count, so the next clock is a step. TRACK ignores clock and reset.
 
 *STEP, LIN, 1:1, /2 on CH1's LFO: every second clock a new sample, reached in one clock.*
 
+## In the code
+
+- `src/apps/modlab/engines/Slew.h`: params, state (`SlewState`, its
+  `slewStateFields`), `slewTick`, formatting. The GLIDE ratios: `slewGlides`.
+- Sources come in `TickIn::sources` (`EngineCommon.h`): CV1–CV4 IN, then the
+  channels' outputs of the previous tick ([../features/cv-inputs.md](../features/cv-inputs.md)).
+- The engine table row: `Engines.h` (`EngineType::Slew`; step length = DIV
+  in STEP mode, 1 clock in TRACK, for GLIDE).
+- Tests (`test_engines.cpp`): STEP lands in exactly GLIDE × period, OFF is a
+  sample & hold, DIV, CH sources; TRACK's LIN rate and EXP settling.
+- Doc states: `doc/modlab/screens/slew-*.json`, `cv-in-slew.json`.
+
 ## Plans
 
 - **Look-ahead** for channel sources: LFO and TURING are predictable, so the
