@@ -9,7 +9,7 @@ gate, humanized velocity from a RANDOM channel, swells from an LFO.
 
 ## Using it
 
-On the MIDI page (SHIFT + T4; simulator Left Shift + R), with MODE on NOTE:
+On the MIDI page (PAGE + T4; simulator Left Alt + R), with MODE on NOTE:
 
 | Control | Simulator | Action |
 |---|---|---|

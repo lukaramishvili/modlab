@@ -19,20 +19,21 @@ simulator. It has **not been run on real hardware yet**.
 | Hold encoder + turn | hold Space + wheel | change engine type: OFF / LFO / TURING / SLEW / RANDOM |
 | Tap S1..S16 | A..K / Z..M,COMMA | step on / off (Turing; LEDs green = on, red = playing). FLIP may change it back later |
 | Hold S1..S8 / S9..S16 + turn | hold A..K / Z..M,COMMA + wheel | per-step level, 0-100 % (Turing) |
-| SHIFT + T1 | Left Shift + Q | save to the SD card now (it also saves by itself 5 s after an edit; loads at power-on) |
+| PAGE + T1 | Left Alt + Q | save to the SD card now (it also saves by itself 5 s after an edit; loads at power-on) |
 | PLAY | 1 | pause / continue every channel (CVs hold, gates low, MIDI notes end); PLAY LED green = running, red = paused |
 | SHIFT + PLAY | Left Shift + 1 | restart: every channel back to its start (like RST IN) |
 | SHIFT + F1..F5 | Left Shift + F1..F5 | cross-mod: choose that parameter's source (NONE, CH1-8, CV IN 1-4; click a channel for its CV, GATE, taps, parameters). T1..T8 jump to a channel |
-| SHIFT + T3 | Left Shift + E | cross-mod: send the selected channel's CV to a parameter of another channel (T1..T8 choose it) |
+| PAGE + T3 | Left Alt + E | cross-mod: send the selected channel's CV to a parameter of another channel (T1..T8 choose it) |
 | Hold F1..F5 + turn | hold F1..F5 + wheel | a modulated parameter's amount, -100..+100 % (CCW subtracts, CW adds; the ends = the source alone) |
-| SHIFT + S1 | Left Shift + A | back to the main view (steps) from the MIDI page or a picker |
-| SHIFT + T4 | Left Shift + R | open the MIDI page: F1 MODE (OFF/NOTE/CC), F2 MIDI channel, F3 CC number (with its standard name), F4 velocity (SHIFT + F4: from a source, hold F4 + turn: amount), F5 THRESH (NOTE mode: GATE or a voltage the CV must exceed) |
+| PAGE + S1 | Left Alt + A | back to the main view (steps) from the MIDI page or a picker |
+| PAGE + T4 | Left Alt + R | open the MIDI page: F1 MODE (OFF/NOTE/CC), F2 MIDI channel, F3 CC number (with its standard name), F4 velocity (SHIFT + F4: from a source, hold F4 + turn: amount), F5 THRESH (NOTE mode: GATE or a voltage the CV must exceed) |
 | Hold T1..T8 + turn | hold Q..I + wheel | that channel's GLIDE: CCW slows rises, CW slows falls (5 % per detent) |
 | SHIFT | Left Shift | x10 editing |
 | Hold TEMPO + turn | hold 2 + wheel | internal clock tempo: 1 BPM a detent, encoder pushed too (hold Space) 0.1 BPM, SHIFT x10; 1-1000 BPM, saved with the patch |
 | Clock in / Reset in | F10 toggles a clock on CLK IN / F11 pulses RST IN | advance Turing / reset all |
 | CV1-CV4 IN | the CV IN knobs below the panel (drag) | -5..+5 V for SLEW's SOURCE and cross-mod / velocity sources (doc/modlab/features/cv-inputs.md) |
-| - | Left Alt (PAGE) | simulator only: save the whole state to `modlab-state-<n>.json` ([snapshots](../../../doc/modlab/features/state-snapshot.md)) |
+| Tap PAGE | Left Alt | the next page of parameters (303) |
+| SHIFT + PAGE | Left Shift + Left Alt | simulator only: save the whole state to `modlab-state-<n>.json` ([snapshots](../../../doc/modlab/features/state-snapshot.md)) |
 
 **LFO** (F1-F5): SHAPE (sine/tri/saw+/saw-/square/S&H), RATE (0.01-20 Hz),
 DEPTH (0-5 V), OFFSET (±5 V), WIDTH (skew/pulse width). Gate = square at WIDTH.

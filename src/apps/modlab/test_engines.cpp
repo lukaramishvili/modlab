@@ -873,7 +873,7 @@ int main() {
         t = lastEdit + SavePolicy::EditDelayMs;
         p.failed(t);
         assert(!p.due(t + SavePolicy::RetryMs - 1, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));
-        assert(p.due(t + 1, patchKey(chs, NumChannels), stateKey(chs, NumChannels), true));     // SHIFT + T1 always
+        assert(p.due(t + 1, patchKey(chs, NumChannels), stateKey(chs, NumChannels), true));     // PAGE + T1 always
         t += SavePolicy::RetryMs;
         assert(p.due(t, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));
         p.saved(t, patchKey(chs, NumChannels), stateKey(chs, NumChannels));

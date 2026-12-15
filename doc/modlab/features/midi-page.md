@@ -13,15 +13,15 @@ play notes.
 
 | Control | Action |
 |---|---|
-| SHIFT + T4 (printed MIDI OUTPUT) | open the MIDI page of the selected channel |
+| PAGE + T4 (printed MIDI OUTPUT) | open the MIDI page of the selected channel |
 | T1–T8 | switch channel; the page stays open |
 | F1–F5 | select a setting |
 | turn encoder | change it (SHIFT: ×10) |
 | SHIFT + F4 | choose a source for the velocity (the cross-mod source picker) |
 | hold F4 + turn | the velocity source's amount |
-| SHIFT + S1 (printed STEPS) | back to the main view |
+| PAGE + S1 (printed STEPS) | back to the main view |
 
-SHIFT + T4 only opens the page; pressing it again keeps it open.
+PAGE + T4 only opens the page; pressing it again keeps it open.
 
 | F | Setting | Values | Default |
 |---|---|---|---|

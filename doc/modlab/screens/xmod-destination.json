@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "caption": "SHIFT + T3 (ROUTING) on CH1: send its CV to a parameter of CH2; FLIP already has it (tag 1C)",
+  "caption": "PAGE + T3 (ROUTING) on CH1: send its CV to a parameter of CH2; FLIP already has it (tag 1C)",
   "run": 6,
-  "panel": {"press": ["SHIFT", "T3"], "patch": ["CV1", "CV2"]},
+  "panel": {"press": ["PAGE", "T3"], "patch": ["CV1", "CV2"]},
   "ui": { "channel": 0, "param": 0, "picker": 3, "pickerChannel": 1, "pickerHover": 1 },
   "channels": [ { "type": "LFO" }, { "type": "TURING", "mods": [["1C", 50], ["", 0], ["", 0], ["", 0], ["", 0]], "state": { "reg": 46277 } } ]
 }

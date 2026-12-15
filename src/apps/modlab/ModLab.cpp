@@ -8,8 +8,8 @@
 //   Hold S1..S16 + turn encoder   per-step level (Turing channels)
 //   Clock in          advances Turing channels (internal 8 Hz if no clock for 2 s)
 //   Reset in          resets all channels
-//   SHIFT + T1        save to the SD card now (it also saves by itself, see Storage.h)
-//   SHIFT + T4        MIDI page: mode (OFF/NOTE/CC), MIDI channel, CC number, velocity
+//   PAGE + T1         save to the SD card now (it also saves by itself, see Storage.h)
+//   PAGE + T4         MIDI page: mode (OFF/NOTE/CC), MIDI channel, CC number, velocity
 //                     (SHIFT + F4 there: the velocity's source, hold F4 + turn: its amount)
 //   MIDI out          by default TURING channels play notes, LFOs send CC 1 (MIDI channel = channel)
 

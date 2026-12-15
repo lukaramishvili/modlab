@@ -38,7 +38,7 @@
         if (output && output !== next) allNotesOff(output);
         output = next;
         try { localStorage.setItem(STORAGE_KEY, output ? output.id : ''); } catch (e) {}
-        status.textContent = output ? 'sending (channels per MIDI page, SHIFT + T4)' : '';
+        status.textContent = output ? 'sending (channels per MIDI page, PAGE + T4)' : '';
     }
 
     function fillPorts() {

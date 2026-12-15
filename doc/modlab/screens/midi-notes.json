@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "caption": "SHIFT + T4 opens the MIDI page: CH2 TURING plays a note per fired step on MIDI channel 2",
+  "caption": "PAGE + T4 opens the MIDI page: CH2 TURING plays a note per fired step on MIDI channel 2",
   "run": 6,
-  "panel": {"press": ["SHIFT", "T4"], "patch": ["MIDI OUT", "CV2", "GATE2"]},
+  "panel": {"press": ["PAGE", "T4"], "patch": ["MIDI OUT", "CV2", "GATE2"]},
   "ui": { "channel": 1, "midiPage": true, "midiField": 0 },
   "channels": [ { "type": "LFO" }, { "type": "TURING", "state": { "reg": 46277 } } ]
 }

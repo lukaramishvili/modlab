@@ -44,12 +44,12 @@ struct UiSnapshot {
     int heldTrack = -1;         // T button held (shows and edits that channel's GLIDE), -1 = none
     bool encoderHeld = false;   // encoder pressed: turning changes the engine type
     bool shiftHeld = false;     // SHIFT pressed: x10 editing
-    bool midiPage = false;      // the MIDI page is open (SHIFT + T4)
+    bool midiPage = false;      // the MIDI page is open (PAGE + T4)
     int midiField = 0;          // its selected setting, 0..3 (F1..F4, MidiPage.h)
     int notice = 0;             // a StorageEvent shown in the header for a moment; not saved
     // cross-modulation (Picker.h)
     int picker = 0;             // 0 none, 1 source channels (SHIFT + Fx), 2 one channel's sources,
-                                // 3 destination (SHIFT + T3)
+                                // 3 destination (PAGE + T3)
     int pickerChannel = 0;      // 2: the source channel; 3: the destination channel
     int pickerHover = 0;        // the hovered tile
     int heldParam = -1;         // an F button held over a modulated parameter: turning sets its amount

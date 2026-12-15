@@ -74,7 +74,7 @@ struct SharedState {
     int loadTempo = DefaultTempo;           // the tempo with loadFrom
     UiSnapshot loadedUi;                    // the selection to restore with a load
     std::atomic<uint32_t> uiLoads{0};
-    std::atomic<uint32_t> saveRequests{0};  // SHIFT + T1 presses (UI -> storage)
+    std::atomic<uint32_t> saveRequests{0};  // PAGE + T1 presses (UI -> storage)
     std::atomic<uint32_t> storageEvents{0}; // storage -> UI: bumped after setting storageEvent
     volatile uint8_t storageEvent = StorageNone;
     volatile int uiChannel = 0;             // the UI's selection, saved with the patch
@@ -480,9 +480,14 @@ private:
             // a SHIFT tap (pressed and released alone) closes a picker
             if (down) _shiftAlone = true;
             else if (_shiftAlone && _picker != PickNone) _picker = PickNone;
+            _pageAlone = false;         // SHIFT + PAGE, in either order, is not a PAGE tap
             return;
         }
-        if (down && key != KeyShift) _shiftAlone = false;
+        if (down) {
+            _shiftAlone = false;
+            // a PAGE tap is PAGE pressed and released alone (SHIFT + PAGE is the simulator's state save)
+            _pageAlone = key == KeyPage && !_held[KeyShift];
+        }
         if (key == KeyPatt) {
             // PATT held: the pattern page (as on the stock PER|FORMER); release commits LATCH picks
             _patternPage = down;
@@ -491,6 +496,11 @@ private:
             return;
         }
         if (_patternPage) { patternPageButton(key, down); return; }
+        if (key == KeyPage) {
+            // on release, so that PAGE held for PAGE + S / T doesn't also switch the parameter page
+            if (!down && _pageAlone) pageTap();
+            return;
+        }
         if (!down) {
             if (key < 16 && keyToStep(key) == _heldStep) {
                 // a tap (no turn, no F while held): the step on / off
@@ -514,13 +524,7 @@ private:
             else _s.running.store(!_s.running.load(std::memory_order_relaxed), std::memory_order_relaxed);
             return;
         }
-        if (key == KeySteps && _held[KeyShift]) {
-            // SHIFT + S1 (printed STEPS): back to the main view from any page or picker
-            _midiPage = false;
-            _picker = PickNone;
-            _heldStep = -1;
-            return;
-        }
+        if (_held[KeyPage] && key < KeyTrack0 + NumChannels) { pageShortcut(key); return; }
         if (_picker != PickNone && pickerButton(key)) return;
         const Channel &sel = _s.channels[_selected];
         if (_heldStep >= 0 && (sel.desc().flags & UsesPatterns) && key >= KeyF0 && key < KeyF0 + 4 && !_midiPage) {
@@ -530,20 +534,8 @@ private:
             _stepTurned = true;
             return;
         }
-        if (key == KeyPage && !_held[KeyShift]) {
-            // PAGE: the engine's next page of parameters (SHIFT + PAGE is the simulator's state save)
-            if (!_midiPage && _picker == PickNone && sel.pageCount() > 1) {
-                int page = (_param / NumParams + 1) % sel.pageCount();
-                _param = std::min(page * NumParams + _param % NumParams, sel.paramCount() - 1);
-            }
-            return;
-        }
         int pageBase = (_param / NumParams) * NumParams;
-        if (key == KeyRouting && _held[KeyShift]) {
-            // SHIFT + T3 (printed ROUTING): send the selected channel to another channel's parameter
-            _midiPage = false;
-            openPicker(PickDestination, (_selected + 1) % NumChannels);
-        } else if (key >= KeyF0 && key < KeyF0 + NumParams && _held[KeyShift] && !_midiPage) {
+        if (key >= KeyF0 && key < KeyF0 + NumParams && _held[KeyShift] && !_midiPage) {
             // SHIFT + Fx: choose the source of parameter x (of this page)
             int param = pageBase + key - KeyF0;
             if (param >= sel.paramCount()) return;
@@ -557,14 +549,6 @@ private:
             _midiField = MfVelocity;
             openPicker(PickSourceChannels, 0);
             hoverSource(sel.midiVelocityMod.source);
-        } else if (key == KeySave && _held[KeyShift]) {
-            // SHIFT + T1 (printed PROJECT on the panel): save to the SD card now
-            _s.saveRequests.fetch_add(1, std::memory_order_release);
-        } else if (key == KeyMidiPage && _held[KeyShift]) {
-            // SHIFT + T4 (printed MIDI OUTPUT on the panel): open the MIDI page
-            // (SHIFT + S1 goes back)
-            _midiPage = true;
-            _picker = PickNone;
         } else if (key >= KeyTrack0 && key < KeyTrack0 + NumChannels) {
             _selected = key - KeyTrack0;
         } else if (key >= KeyF0 && key < KeyF0 + NumParams && heldTrack() >= 0 && !_midiPage) {
@@ -579,6 +563,45 @@ private:
         } else if (key < 16 && !_midiPage && _picker == PickNone) {
             _heldStep = keyToStep(key);
             _stepTurned = false;
+        }
+    }
+
+    // PAGE tapped: the engine's next page of parameters.
+    void pageTap() {
+        const Channel &sel = _s.channels[_selected];
+        if (_midiPage || _picker != PickNone || sel.pageCount() <= 1) return;
+        int page = (_param / NumParams + 1) % sel.pageCount();
+        _param = std::min(page * NumParams + _param % NumParams, sel.paramCount() - 1);
+    }
+
+    // PAGE + S / T: the pages printed on the panel, as on the stock PER|FORMER.
+    // The other S and T buttons do nothing while PAGE is held.
+    void pageShortcut(int key) {
+        switch (key) {
+        case KeySteps:
+            // PAGE + S1 (printed STEPS): back to the main view from any page or picker
+            _midiPage = false;
+            _picker = PickNone;
+            _heldStep = -1;
+            break;
+        case KeyRouting:
+            // PAGE + T3 (printed ROUTING): send the selected channel to another
+            // channel's parameter; again closes
+            if (_picker == PickDestination) { _picker = PickNone; break; }
+            _midiPage = false;
+            openPicker(PickDestination, (_selected + 1) % NumChannels);
+            break;
+        case KeyMidiPage:
+            // PAGE + T4 (printed MIDI OUTPUT): open the MIDI page (PAGE + S1 goes back)
+            _midiPage = true;
+            _picker = PickNone;
+            break;
+        case KeySave:
+            // PAGE + T1 (printed PROJECT): save to the SD card now (planned: the presets screen)
+            _s.saveRequests.fetch_add(1, std::memory_order_release);
+            break;
+        default:
+            break;
         }
     }
 
@@ -703,10 +726,6 @@ private:
 
     // Buttons while a picker is open. Returns true if the picker used the key.
     bool pickerButton(int key) {
-        if (key == KeyRouting && _held[KeyShift] && _picker == PickDestination) {
-            _picker = PickNone;                                  // SHIFT + T3 again closes
-            return true;
-        }
         if (key >= KeyTrack0 && key < KeyTrack0 + NumChannels && !_held[KeyShift]) {
             // T1..T8: the source channel (source pickers) or the destination channel
             _pickerChannel = key - KeyTrack0;
@@ -787,6 +806,7 @@ private:
 
     void encoderEvent(Encoder::Event event) {
         auto &ch = _s.channels[_selected];
+        _pageAlone = false;              // PAGE held + encoder is not a PAGE tap
         if (event == Encoder::Up) { _encoderHeld = false; _encoderForTempo = false; return; }
         if (_held[KeyTempo]) {
             // hold TEMPO + turn: 1 BPM a detent; pushed in as well: 0.1 BPM;
@@ -912,12 +932,13 @@ private:
     bool _encoderForTempo = false;
     int _stripField = StripGlide;    // the channel strip's selected setting (hold T + F1..F3)   // the encoder was pushed while TEMPO was held (until it's released)
     bool _encoderHeld = false;
-    bool _midiPage = false;          // SHIFT + T4
+    bool _midiPage = false;          // PAGE + T4
     int _midiField = 0;
     int _picker = PickNone;          // cross-mod pickers (Picker.h)
     int _pickerChannel = 0;
     int _pickerHover = 0;
     bool _shiftAlone = false;        // SHIFT pressed with no other key (yet)
+    bool _pageAlone = false;         // PAGE pressed with nothing else (yet)
     bool _patternPage = false;       // PATT held
     int8_t _latched[NumChannels] = { -1, -1, -1, -1, -1, -1, -1, -1 };   // LATCH picks, per channel
     static constexpr int NoticeFrames = 75;   // 1.5 s

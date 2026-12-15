@@ -7,10 +7,10 @@ where it lives in the code. The modes (engines) have their own pages in
 
 | Feature | Controls | Status | Page |
 |---|---|---|---|
-| Cross-modulation | SHIFT + F1–F5, SHIFT + T3, hold F + turn | implemented | [cross-modulation.md](cross-modulation.md) ([mock-up](cross-modulation-mockup.html)) |
-| MIDI page (notes from any mode, THRESH) | SHIFT + T4, F1–F5, SHIFT + S1 back | implemented | [midi-page.md](midi-page.md) |
+| Cross-modulation | SHIFT + F1–F5, PAGE + T3, hold F + turn | implemented | [cross-modulation.md](cross-modulation.md) ([mock-up](cross-modulation-mockup.html)) |
+| MIDI page (notes from any mode, THRESH) | PAGE + T4, F1–F5, PAGE + S1 back | implemented | [midi-page.md](midi-page.md) |
 | MIDI out (hardware, desktop, browser) | MIDI OUT jack / virtual port / Web MIDI | implemented | [desktop-midi-out.md](desktop-midi-out.md) |
-| Saving to the SD card | automatic, SHIFT + T1 now | implemented | [sd-card-storage.md](sd-card-storage.md) |
+| Saving to the SD card | automatic, PAGE + T1 now | implemented | [sd-card-storage.md](sd-card-storage.md) |
 | Play / pause | PLAY, SHIFT + PLAY | implemented | [play-pause.md](play-pause.md) |
 | Tempo (internal clock) | hold TEMPO + turn (pushed: 0.1 BPM) | implemented | [tempo.md](tempo.md) |
 | Steps on / off | tap S1–S16 | implemented (TURING) | [steps-on-off.md](steps-on-off.md) |
@@ -31,15 +31,19 @@ where it lives in the code. The modes (engines) have their own pages in
 | Where | Open with | Back to the main view |
 |---|---|---|
 | Main view (scope + 5 parameters) | at power-on | |
-| MIDI page | SHIFT + T4 (printed MIDI OUTPUT) | SHIFT + S1 (printed STEPS) |
-| Source picker | SHIFT + F1–F5 (SHIFT + F4 on the MIDI page: velocity, [midi-velocity-source.md](midi-velocity-source.md)) | encoder click on a choice, a SHIFT tap, SHIFT + S1, or an F button |
-| Destination picker | SHIFT + T3 (printed ROUTING) | encoder click, a SHIFT tap, SHIFT + S1, or SHIFT + T3 again |
+| MIDI page | PAGE + T4 (printed MIDI OUTPUT) | PAGE + S1 (printed STEPS) |
+| Source picker | SHIFT + F1–F5 (SHIFT + F4 on the MIDI page: velocity, [midi-velocity-source.md](midi-velocity-source.md)) | encoder click on a choice, a SHIFT tap, PAGE + S1, or an F button |
+| Destination picker | PAGE + T3 (printed ROUTING) | encoder click, a SHIFT tap, PAGE + S1, or PAGE + T3 again |
 | Pattern page | hold PATT | release PATT |
-| Parameter page 2 (303) | PAGE | PAGE again |
+| Parameter page 2 (303) | tap PAGE | tap PAGE again |
 
-The panel's printed second functions are used where they fit: PROJECT
-(SHIFT + T1) saves, ROUTING (SHIFT + T3) routes, MIDI OUTPUT (SHIFT + T4)
-opens the MIDI page, STEPS (SHIFT + S1) goes back to the steps / main view.
+PAGE + a T or S button opens the page printed on the panel, as on the stock
+firmware: ROUTING (PAGE + T3) routes, MIDI OUTPUT (PAGE + T4) opens the MIDI
+page, STEPS (PAGE + S1) goes back to the steps / main view. The other T and S
+buttons do nothing while PAGE is held. PAGE alone switches the parameter page
+when it is released, and only if nothing else was pressed or turned meanwhile.
+PROJECT (PAGE + T1) saves the one patch for now; it will open the presets
+screen once there are several.
 
 ## Writing a feature page
 

@@ -6,7 +6,7 @@
 //
 //   PickSourceChannels  SHIFT + Fx: NONE, CH1..CH8 (live mini-scopes), CV IN 1..4
 //   PickSources         a channel's sources: CV, GATE, its taps, its parameters
-//   PickDestination     SHIFT + T3: a channel's parameters, to send the selected channel's CV to
+//   PickDestination     PAGE + T3: a channel's parameters, to send the selected channel's CV to
 
 #include "Modulation.h"
 

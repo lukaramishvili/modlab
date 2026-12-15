@@ -12,10 +12,13 @@ cycle. The selected channel and parameter come back too.
 
 - **Nothing to do:** ModLab saves by itself (below) and loads at start-up
   ("LOADED FROM SD" in the header).
-- **SHIFT + T1** (printed PROJECT on the panel): save now ("SAVED", or
+- **PAGE + T1** (printed PROJECT on the panel): save now ("SAVED", or
   "NO SD CARD" / "SAVE FAILED").
 - No card: ModLab runs with its default patch and says "NO SD CARD" at
   start-up. It never formats a card.
+
+There is one patch, always overwritten by the latest save. Planned: several
+presets, with PAGE + T1 opening a screen to choose them.
 
 The file is `MODLAB.JSN` in the card's root: the module state as JSON (the
 [snapshot format](state-snapshot.md) without the scope history), about 3 KB
@@ -37,7 +40,7 @@ something would be lost, and never on a timer alone.**
 |---|---|
 | An edit (mode, parameter, step level, step on / off, GLIDE, MIDI setting, cross-mod source or amount) | 5 s after the **last** edit, so a burst of encoder turns is one write |
 | A TURING loop changing (FLIP above 0 rewrites it) | at most every **5 minutes**, only while it changes |
-| SHIFT + T1 | at once |
+| PAGE + T1 | at once |
 | A save failed (no card) | the next automatic try 60 s later |
 
 A **locked loop** (FLIP 0) only rotates, and ModLab compares loops up to
@@ -57,7 +60,7 @@ What that costs over a year, in saves:
 Every 15 s is more than needed. A loop at FLIP above 0 is random by design,
 so losing its last few minutes rarely matters. A loop worth keeping is
 usually one you **lock** (FLIP 0), and that edit saves it 5 s later. If you
-want the latest random state kept, press SHIFT + T1. Every 60 s would
+want the latest random state kept, press PAGE + T1. Every 60 s would
 probably be fine on a good card. 5 minutes keeps even a cheap card safe for
 years, so it's the default (`SavePolicy::StateIntervalMs` in `Storage.h`).
 

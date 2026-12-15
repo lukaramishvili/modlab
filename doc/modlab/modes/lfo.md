@@ -58,7 +58,7 @@ Phase runs from 0 to 1 per cycle. All shapes are bipolar (−1…+1) before DEPT
 
 - **CC** (the default): a CC following the output: −5 V → 0, 0 V → 64,
   +5 V → 127. By default CC 1 (mod wheel) on MIDI channel *n*; the CC number,
-  MIDI channel or OFF are set on the MIDI page (SHIFT + T4, see
+  MIDI channel or OFF are set on the MIDI page (PAGE + T4, see
   [../features/midi-page.md](../features/midi-page.md)). Sent only when the
   value changes, at most every 20 ms (50 per second).
 - **NOTE** (F1 on the MIDI page), THRESH GATE (the default): a note per gate. It starts when the gate
