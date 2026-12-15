@@ -23,6 +23,7 @@ namespace modlab {
 // button indices (see apps/sequencer/ui/MatrixMap.h and ARCHITECTURE.md §3)
 static constexpr int KeyTrack0 = 16;
 static constexpr int KeyF0 = 32;
+static constexpr int KeyPlay = 24;                  // PLAY: pause / continue; SHIFT + PLAY: restart
 static constexpr int KeyShift = 30;
 static constexpr int KeyPage = 31;
 static constexpr int KeyMidiPage = KeyTrack0 + 3;   // SHIFT + T4, "MIDI OUTPUT" on the panel
@@ -40,8 +41,11 @@ struct PanelLeds {
 
 // T1..T8: red = that channel's gate, green = selected. S1..S16, for an engine
 // with steps: red = current step, green = steps in the loop with a level above 0.
-inline void panelLeds(const Channel *channels, int selected, PanelLeds &leds) {
+// running: PLAY lit green while running, red while paused.
+inline void panelLeds(const Channel *channels, int selected, PanelLeds &leds, bool running = true) {
     for (int i = 0; i < NumLeds; ++i) leds.red[i] = leds.green[i] = false;
+    leds.green[KeyPlay] = running;
+    leds.red[KeyPlay] = !running;
     for (int i = 0; i < NumChannels; ++i) {
         leds.red[KeyTrack0 + i] = channels[i].gate;
         leds.green[KeyTrack0 + i] = i == selected;
@@ -92,6 +96,10 @@ public:
         // a T button is held (to edit it)
         if (ui.notice) {
             c.drawText(100, 7, storageEventText(ui.notice));
+        } else if (ui.paused && ui.heldTrack < 0) {
+            c.fillRect(100, 2, 2, 5);                  // a pause sign
+            c.fillRect(104, 2, 2, 5);
+            c.drawText(109, 7, "PAUSED");
         } else if (ch.glide != 0 || ui.heldTrack >= 0) {
             FixedStringBuilder<24> glide;
             if (ch.glide == 0) glide("GLIDE OFF");
@@ -113,7 +121,7 @@ public:
             c.setColor(Color::Bright);
             c.drawText(180, 20, info);
         } else {
-            drawScope(c, ch, history, historyStart, clock, sources);
+            drawScope(c, ch, history, historyStart, clock, sources, ui.paused);
         }
 
         // parameter row aligned with F1..F5
@@ -534,14 +542,15 @@ private:
 
     // Past on the left, now in the middle, the forecast on the right.
     void drawScope(Canvas &c, const Channel &ch, const float *history, int historyStart, const ClockForecast &clock,
-                   const float *sources) {
+                   const float *sources, bool paused) {
         // past: oldest at x = 0, the newest sample (now) at x = NowX
         for (int x = 0; x <= NowX; ++x) {
             _scope[x] = history[(historyStart + x) % ScopeHistoryLen];
         }
 
-        // future: one column per UI frame ahead
-        forecast(ch, clock, UiIntervalMs * 0.001f, &_scope[NowX + 1], ScopeW - NowX - 1, sources);
+        // future: one column per UI frame ahead; paused, the output holds
+        if (paused) for (int x = NowX + 1; x < ScopeW; ++x) _scope[x] = ch.cv;
+        else forecast(ch, clock, UiIntervalMs * 0.001f, &_scope[NowX + 1], ScopeW - NowX - 1, sources);
 
         // now marker: a dim checkerboard stripe with a solid line through its middle
         c.setColor(Color::Low);

@@ -177,9 +177,9 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
     w.put(" },\n");
     const UiSnapshot &ui = snap.ui;
     w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"heldTrack\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s, \"midiPage\": %s, \"midiField\": %d, "
-          "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d },\n",
+          "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d, \"paused\": %s },\n",
           ui.channel, ui.param, ui.heldStep, ui.heldTrack, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false",
-          ui.midiPage ? "true" : "false", ui.midiField, ui.picker, ui.pickerChannel, ui.pickerHover, ui.heldParam);
+          ui.midiPage ? "true" : "false", ui.midiField, ui.picker, ui.pickerChannel, ui.pickerHover, ui.heldParam, ui.paused ? "true" : "false");
     w.put("  \"channels\": [\n");
     for (int i = 0; i < NumChannels; ++i) {
         const Channel &ch = snap.channels[i];
@@ -495,6 +495,7 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         else if (std::strcmp(name, "picker") == 0) r.integer(ui.picker, 0, PickDestination);
                         else if (std::strcmp(name, "pickerChannel") == 0) r.integer(ui.pickerChannel, 0, NumChannels - 1);
                         else if (std::strcmp(name, "pickerHover") == 0) r.integer(ui.pickerHover, 0, MaxPickerItems - 1);
+                        else if (std::strcmp(name, "paused") == 0) r.boolean(ui.paused);
                         else if (std::strcmp(name, "heldParam") == 0) r.integer(ui.heldParam, -1, NumParams - 1);
                         else r.skip();
                                     }

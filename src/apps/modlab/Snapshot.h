@@ -37,7 +37,8 @@ struct UiSnapshot {
                                 // 3 destination (SHIFT + T3)
     int pickerChannel = 0;      // 2: the source channel; 3: the destination channel
     int pickerHover = 0;        // the hovered tile
-    int heldParam = -1;         // an F button held over a modulated parameter: turning sets its amount
+    int heldParam = -1;
+    bool paused = false;        // PLAY toggled off: the channels stand still         // an F button held over a modulated parameter: turning sets its amount
 };
 
 // What the SD card storage reports to the UI (ModLabStorage.h).

@@ -71,7 +71,7 @@ public:
         const UiSnapshot &ui = snap.ui;
         const PanelMarks &marks = snap.panel;
         PanelLeds leds;
-        panelLeds(snap.channels, ui.channel, leds);
+        panelLeds(snap.channels, ui.channel, leds, !ui.paused);
 
         // buttons held in the UI state are drawn pressed, plus the doc's own presses
         bool pressed[NumButtons];

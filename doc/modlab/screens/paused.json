@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "caption": "PLAY pauses: the channels stand still, CVs hold, gates go low; the PLAY LED turns red. PLAY again continues",
+  "run": 6,
+  "panel": {"press": ["PLAY"], "patch": ["CV1", "CV2"]},
+  "ui": { "channel": 0, "param": 1, "paused": true },
+  "channels": [ { "type": "LFO" }, { "type": "TURING", "state": { "reg": 46277 } } ]
+}

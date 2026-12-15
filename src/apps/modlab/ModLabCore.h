@@ -40,6 +40,8 @@ struct SharedState {
     CommandQueue<16> commands;              // UI -> engine, applied at the start of a tick
     volatile uint32_t clockPulses = 0;
     volatile uint32_t resetPulses = 0;
+    std::atomic<bool> running{true};        // PLAY: false = paused (UI writes, engine reads)
+    std::atomic<uint32_t> restartRequests{0};   // SHIFT + PLAY presses (UI -> engine)
     volatile uint32_t lastExternalClock = 0;
     volatile bool externalClockSeen = false;
     volatile uint32_t externalPeriod = 0;   // ticks between the last two external clocks
@@ -144,11 +146,35 @@ public:
         float periodSeconds = period / float(os::time::ms(1000));
 
         uint32_t resets = _s.resetPulses;
-        if (resets != _seenResets) {
+        uint32_t restarts = _s.restartRequests.load(std::memory_order_acquire);
+        if (resets != _seenResets || restarts != _seenRestarts) {
+            // RST IN, or SHIFT + PLAY: every channel back to its start
             _seenResets = resets;
+            _seenRestarts = restarts;
             for (auto &ch : _s.channels) ch.reset();
             _midiOut.releaseAll();
         }
+
+        // PLAY: paused, the channels don't tick. CVs hold, gates go low, held
+        // notes end, and clocks that arrive meanwhile are dropped (no burst
+        // of steps on resume).
+        bool running = _s.running.load(std::memory_order_relaxed);
+        if (!running) {
+            if (_wasRunning) _midiOut.releaseAll();
+            _wasRunning = false;
+            _lastInternal = now;                 // resume with a whole internal period
+            for (int i = 0; i < NumChannels; ++i) {
+                auto &ch = _s.channels[i];
+                ch.gate = false;
+                ch.fired = false;
+                _gateOutput.setGate(i, false);
+            }
+            _gateOutput.update();
+            _s.clockPeriod = 0;                  // the forecast stands still too
+            sendMidi();
+            return;
+        }
+        _wasRunning = true;
 
         // sources: the CV inputs (as the sequencer reads them: +5 V at 0, -5 V at
         // full scale), then every channel's output of the previous tick
@@ -236,6 +262,8 @@ private:
     uint32_t _ms = 0;               // engine ticks, 1 per ms
     uint32_t _seenPulses = 0;
     uint32_t _seenResets = 0;
+    uint32_t _seenRestarts = 0;
+    bool _wasRunning = true;
     uint32_t _lastInternal = 0;
 };
 
@@ -273,9 +301,12 @@ public:
         }
         if (_noticeFrames > 0 && --_noticeFrames == 0) _notice = StorageNone;
 
-        // history of every channel, so switching channels shows the past at once
-        for (int i = 0; i < NumChannels; ++i) _history[i][_historyPos] = _s.channels[i].cv;
-        _historyPos = (_historyPos + 1) % HistoryLen;
+        // history of every channel, so switching channels shows the past at
+        // once; paused, the scopes stand still
+        if (_s.running.load(std::memory_order_relaxed)) {
+            for (int i = 0; i < NumChannels; ++i) _history[i][_historyPos] = _s.channels[i].cv;
+            _historyPos = (_historyPos + 1) % HistoryLen;
+        }
 
         updateLeds();
         draw();
@@ -309,6 +340,7 @@ public:
         for (auto &h : _held) h = false;
         if (ui.heldParam >= 0 && ui.heldParam < NumParams) _held[KeyF0 + ui.heldParam] = true;
         _held[KeyShift] = ui.shiftHeld;
+        _s.running.store(!ui.paused, std::memory_order_relaxed);
         if (_heldStep >= 0) _held[stepToKey(_heldStep)] = true;
         if (ui.heldTrack >= 0 && ui.heldTrack < NumChannels) _held[KeyTrack0 + ui.heldTrack] = true;
         _historyPos = 0;
@@ -331,6 +363,12 @@ private:
         if (down && key != KeyShift) _shiftAlone = false;
         if (!down) {
             if (key < 16 && keyToStep(key) == _heldStep) _heldStep = -1;
+            return;
+        }
+        if (key == KeyPlay) {
+            // PLAY: pause / continue; SHIFT + PLAY: restart every channel
+            if (_held[KeyShift]) _s.restartRequests.fetch_add(1, std::memory_order_release);
+            else _s.running.store(!_s.running.load(std::memory_order_relaxed), std::memory_order_relaxed);
             return;
         }
         if (_picker != PickNone && pickerButton(key)) return;
@@ -492,7 +530,7 @@ private:
 
     void updateLeds() {
         PanelLeds leds;
-        panelLeds(_s.channels, _selected, leds);
+        panelLeds(_s.channels, _selected, leds, _s.running.load(std::memory_order_relaxed));
         // only indices 0..31 have LEDs (F1..F5 have none)
         for (int i = 0; i < NumLeds; ++i) _blm.setLed(i, leds.red[i] ? 0xff : 0, leds.green[i] ? 0xff : 0);
     }
@@ -513,6 +551,7 @@ private:
         ui.pickerChannel = _pickerChannel;
         ui.pickerHover = _pickerHover;
         ui.heldParam = heldParam();
+        ui.paused = !_s.running.load(std::memory_order_relaxed);
         return ui;
     }
 

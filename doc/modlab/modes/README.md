@@ -59,6 +59,18 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
   Off on all 16 MIDI channels; changing a channel's mode, MIDI channel or
   MIDI settings, or RST IN, ends its held note.
 
+### Play / pause
+
+**PLAY** pauses the whole module: no channel advances, every CV holds where
+it is, every gate goes low and held MIDI notes end. Clock pulses that arrive
+while paused are ignored, so nothing jumps ahead on resume. The header shows
+**PAUSED**, the scopes stand still, and the PLAY LED turns red (green while
+running). PLAY again continues from where each channel stopped.
+**SHIFT + PLAY** restarts every channel from the start, like a pulse on RST
+IN, without changing play / pause. The module always starts up running.
+
+![Paused](../screens/paused-screen.png)
+
 ### Cross-modulation
 
 Any parameter can follow a **source**: another channel's CV or gate, one of
