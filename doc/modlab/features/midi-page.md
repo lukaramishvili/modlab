@@ -52,9 +52,13 @@ same reading left of the voltage, for any channel sending MIDI.
 - **THRESH GATE, LFO:** a note per gate: on when the gate rises (each cycle's
   start), off when it falls, so WIDTH is the note length
   ([../modes/lfo.md](../modes/lfo.md#midi-out)).
+- **THRESH GATE, RANDOM:** a note per gate: RANDOM's own THRESH (F1) and
+  GATES (F5: RETRIG = a new note on each step above, TIE = one held note)
+  ([../modes/random.md](../modes/random.md#midi-out)).
 - **THRESH a voltage** (any mode): a note starts when the CV rises above
   THRESH, and again on each clocked step while it stays above (TURING,
-  RANDOM, SLEW in STEP mode: a new value, a new note). It ends when the CV
+  RANDOM, SLEW in STEP mode: a new value, a new note). The CV is the one at
+  the jack, after the [channel strip](channel-strip.md)'s POLAR and LEVEL. It ends when the CV
   falls 0.05 V below THRESH (the margin keeps a noisy CV from chattering).
   Free-running modes (LFO, SLEW TRACK) play one note per crossing.
 - **CC:** the CV, −5…+5 V → 0…127, sent when it changes, at most every

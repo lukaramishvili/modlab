@@ -542,7 +542,7 @@ int main() {
         rn.setType(EngineType::Random, r);
         rn.params[RnGlide] = 0;                                  // stepped values
         rn.midiMode = MidiMode::Note;
-        assert(rn.midiThreshold == 0);
+        assert(rn.midiThreshold == MidiThresholdGate);           // its own gate by default
         rn.midiThreshold = 10;                                   // +1.0 V
         int starts = 0, ends = 0, stepsAbove = 0;
         bool on = false;
@@ -550,7 +550,7 @@ int main() {
             bool clock = ms % 125 == 0;
             rn.tick(0.001f, clock ? 1 : 0, &r);
             bool above = on ? rn.rawCv > 1.f - MidiThresholdHysteresis : rn.rawCv > 1.f;
-            if (rn.stepped && above) ++stepsAbove;
+            if (clock && above) ++stepsAbove;
             if (rn.noteStart) { assert(above && rn.noteCv == rn.rawCv); ++starts; on = true; }
             if (rn.noteEnd) { assert(!above); ++ends; on = false; }
             assert(rn.noteOn == on);
@@ -560,6 +560,34 @@ int main() {
         }
         assert(starts == stepsAbove && starts > 20);             // one note per step above +1 V
         assert(ends > 5 && ends <= starts);
+
+        // THRESH GATE: RANDOM's own gate (its THRESH, RETRIG): a note per gate
+        rn.midiThreshold = MidiThresholdGate;
+        rn.params[RnThresh] = 10;
+        rn.params[RnGates] = RandomRetrig;
+        int gateStarts = 0, gateRises = 0;
+        bool wasGate = rn.gate;
+        on = rn.noteOn;
+        for (int ms = 0; ms < 20000; ++ms) {
+            rn.tick(0.001f, ms % 125 == 0 ? 1 : 0, &r);
+            if (rn.gate && !wasGate) ++gateRises;
+            wasGate = rn.gate;
+            gateStarts += rn.noteStart;
+        }
+        assert(gateRises > 20 && gateStarts == gateRises);       // RETRIG gaps make new notes
+        rn.params[RnGates] = RandomTie;
+        gateStarts = gateRises = 0;
+        int clocksAbove = 0;
+        for (int ms = 0; ms < 20000; ++ms) {
+            bool clock = ms % 125 == 0;
+            bool before = rn.state.random.gate;
+            rn.tick(0.001f, clock ? 1 : 0, &r);
+            if (clock && before && rn.state.random.gate) ++clocksAbove;
+            if (rn.gate && !wasGate) ++gateRises;
+            wasGate = rn.gate;
+            gateStarts += rn.noteStart;
+        }
+        assert(clocksAbove > 10 && gateStarts == gateRises);     // TIE: held steps make no new note
 
         // SLEW TRACK ramping slowly through THRESH: one note, no chatter
         Channel sl;

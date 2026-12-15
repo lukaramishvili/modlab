@@ -362,6 +362,8 @@ int main() {
         a.channels[5].params[TmProb] = 40;
         a.channels[5].glide = -35;
         a.channels[1].glide = 60;
+        a.channels[1].polar = PolarUni;                  // the channel strip
+        a.channels[1].level = -70;
         a.channels[5].midiVelocityMod.source = channelSource(1, SrcTap0);   // CH2 LFO PHASE
         a.channels[5].midiVelocityMod.amount = -40;
         for (int s = 0; s < MaxSteps; ++s) a.channels[5].stepLevel[s] = uint8_t(s * 6);
@@ -378,6 +380,7 @@ int main() {
         a.clock.period = 0.125f;
         a.clock.sinceLast = 0.087f;
         a.ui.channel = 2; a.ui.param = 4; a.ui.heldStep = 3; a.ui.heldTrack = 5; a.ui.shiftHeld = true;
+        a.ui.stripField = StripLevel;
 
         int len = writeSnapshotJson(a, json, sizeof(json));
         assert(len > 0 && len < int(sizeof(json)));
@@ -390,6 +393,7 @@ int main() {
         assert(std::strcmp(json, json2) == 0);
         assert(b.ui.channel == 2 && b.ui.param == 4 && b.ui.heldStep == 3 && b.ui.heldTrack == 5 && b.ui.shiftHeld && !b.ui.encoderHeld);
         assert(b.channels[5].glide == -35 && b.channels[1].rawCv == a.channels[1].rawCv);
+        assert(b.channels[1].polar == PolarUni && b.channels[1].level == -70 && b.ui.stripField == StripLevel);
         assert(b.channels[5].midiVelocityMod.source == a.channels[5].midiVelocityMod.source
                && b.channels[5].midiVelocityMod.amount == -40);
         assert(b.clock.period == a.clock.period && b.clock.sinceLast == a.clock.sinceLast);
@@ -637,8 +641,8 @@ int main() {
         rn.setType(EngineType::Random, r);
         rn.params[RnGlide] = 100;
         rn.params[RnCurve] = RandomLin;
-        rn.params[RnPolar] = RandomUni;
-        rn.params[RnRange] = 50;                          // volts = value x 5
+        rn.polar = PolarUni;                              // the channel strip's POLAR
+        rn.params[RnRange] = 50;                          // UNI: volts = value x 5
         float maxJump = 0.f, prev = 0.f;
         for (int ms = 0; ms < 3000; ++ms) {
             bool clock = ms % 125 == 0;
@@ -672,7 +676,7 @@ int main() {
 
         // GLIDE 0: stepped, constant between steps; BI stays within +-RANGE
         rn.params[RnGlide] = 0;
-        rn.params[RnPolar] = RandomBi;
+        rn.polar = PolarBi;
         rn.params[RnRange] = 20;
         float held = 0.f, lo = 10.f, hi = -10.f;
         for (int k = 0; k < 20000; ++k) {
@@ -684,6 +688,86 @@ int main() {
         }
         assert(lo >= -2.f && hi <= 2.f && lo < -1.5f && hi > 1.5f);
         printf("RANDOM: GLIDE 0 is stepped, BI 2.0 V spans %.2f..%.2f V\n", lo, hi);
+
+        // the gate: high exactly while above THRESH; RETRIG = a 2 ms gap at a
+        // step that stays above, TIE = none
+        for (int gates = 0; gates < RandomGatesLast; ++gates) {
+            rn.params[RnThresh] = 0;
+            rn.params[RnGates] = gates;
+            int gaps = 0, holds = 0, wrong = 0;
+            bool wasAbove = rn.state.random.gate;        // carried over from the run before
+            for (int k = 0; k < 40000; ++k) {
+                bool clock = k % 125 == 0;
+                rn.tick(0.001f, clock ? 1 : 0, &r, nullptr, 0.125f);
+                bool above = wasAbove ? rn.cv > -RandomHysteresis : rn.cv > 0.f;
+                int intoStep = k % 125;
+                if (above && wasAbove && clock) ++holds;
+                if (above && !rn.gate) {
+                    if (intoStep < RandomGapMs && gates == RandomRetrig) { if (intoStep == 0) ++gaps; }
+                    else ++wrong;
+                }
+                if (!above && rn.gate) ++wrong;
+                wasAbove = above;
+            }
+            assert(wrong == 0 && holds > 50);
+            assert(gates == RandomRetrig ? gaps == holds : gaps == 0);
+        }
+        // THRESH +5 V: never above, the gate stays low
+        rn.params[RnThresh] = 50;
+        for (int k = 0; k < 5000; ++k) { rn.tick(0.001f, k % 125 == 0, &r, nullptr, 0.125f); assert(!rn.gate); }
+        // THRESH is in jack volts: POLAR UNI, RANGE 2 V puts the output at 0..2 V;
+        // THRESH +1 V: high exactly while the jack is above 1 V
+        rn.params[RnThresh] = 10;
+        rn.params[RnRange] = 20;
+        rn.polar = PolarUni;
+        int highs = 0;
+        bool high = rn.state.random.gate;
+        for (int k = 0; k < 20000; ++k) {
+            rn.tick(0.001f, k % 125 == 0, &r, nullptr, 0.125f);
+            assert(rn.cv >= 0.f && rn.cv <= 2.f);
+            high = high ? rn.cv > 1.f - RandomHysteresis : rn.cv > 1.f;
+            assert(rn.state.random.gate == high);
+            highs += high;
+        }
+        assert(highs > 5000 && highs < 15000);
+        rn.polar = PolarBi;
+        printf("RANDOM: gate high above THRESH (jack volts); RETRIG gaps a held step, TIE does not\n");
+    }
+
+    // The channel strip: POLAR UNI moves the swing above its centre, LEVEL scales
+    {
+        Rng r;
+        Channel lfo;
+        lfo.setType(EngineType::Lfo, r);
+        lfo.params[LfoDepth] = 40;
+        lfo.params[LfoOffset] = 10;                       // +1 V +-4 V: -3..+5
+        assert(lfo.outputStage(5.f, lfo.params) == 5.f);  // BI 100 %: as the engine makes it
+        lfo.polar = PolarUni;                             // +1..+5
+        assert(std::fabs(lfo.outputStage(5.f, lfo.params) - 5.f) < 1e-5f);
+        assert(std::fabs(lfo.outputStage(-3.f, lfo.params) - 1.f) < 1e-5f);
+        assert(std::fabs(lfo.outputStage(1.f, lfo.params) - 3.f) < 1e-5f);
+        lfo.level = -50;
+        assert(std::fabs(lfo.outputStage(5.f, lfo.params) + 2.5f) < 1e-5f);
+        // TURING has no fixed swing: POLAR does nothing
+        Channel tm;
+        tm.setType(EngineType::Turing, r);
+        tm.polar = PolarUni;
+        assert(tm.outputStage(-2.f, tm.params) == -2.f);
+        char buf[16];
+        formatStrip(tm, StripPolar, buf, sizeof(buf));
+        assert(std::strcmp(buf, "-") == 0);
+        // editing: coarse 5 %, fine 1 %, clamped
+        tm.editStrip(StripLevel, -3, false);
+        assert(tm.level == 85);
+        tm.editStrip(StripLevel, 100, true);
+        assert(tm.level == 100);
+        tm.editStrip(StripPolar, -1, false);
+        assert(tm.polar == PolarBi);
+        tm.editStrip(StripGlide, 2, false);
+        assert(tm.glide == 10);
+        formatStrip(tm, StripGlide, buf, sizeof(buf));
+        assert(std::strcmp(buf, "FALL 10%") == 0);
+        printf("STRIP: POLAR UNI, LEVEL, editing\n");
     }
 
     // Cross-modulation: the two-zone amount dial (the plan's worked examples)

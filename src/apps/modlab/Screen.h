@@ -94,8 +94,8 @@ public:
         c.setBlendMode(BlendMode::Sub);
         FixedStringBuilder<32> title("CH%d  %s", ui.channel + 1, ch.desc().name);
         c.drawText(2, 7, title);
-        // a storage notice for a moment, else GLIDE: shown while set, and while
-        // a T button is held (to edit it)
+        // a storage notice for a moment, else GLIDE while set (a held T button
+        // shows the whole channel strip in the parameter row)
         if (ui.notice) {
             c.drawText(100, 7, storageEventText(ui.notice));
         } else if (ui.tempoHeld) {
@@ -104,7 +104,7 @@ public:
             c.fillRect(100, 2, 2, 5);                  // a pause sign
             c.fillRect(104, 2, 2, 5);
             c.drawText(109, 7, "PAUSED");
-        } else if (ch.glide != 0 || ui.heldTrack >= 0) {
+        } else if (ch.glide != 0) {
             FixedStringBuilder<24> glide;
             if (ch.glide == 0) glide("GLIDE OFF");
             else glide("GLIDE %s %d%%", ch.glide < 0 ? "RISE" : "FALL", std::abs(ch.glide));
@@ -139,8 +139,14 @@ public:
             drawScope(c, ch, history, historyStart, clock, sources, ui.paused);
         }
 
-        // parameter row aligned with F1..F5
+        // parameter row aligned with F1..F5; while a T button is held, the
+        // channel strip instead (GLIDE, POLAR, LEVEL on F1..F3)
         static constexpr int colW = 51;
+        if (ui.heldTrack >= 0 && ui.heldStep < 0) {
+            drawStrip(c, ch, ui);
+            if (ui.picker != PickNone) drawPicker(c, ch, ui, channels, histories, historyStart);
+            return;
+        }
         for (int i = 0; i < NumParams; ++i) {
             int x = i * colW;
             bool sel = i == ui.param;
@@ -259,6 +265,32 @@ private:
             if (i) c.line(x + i, prev, x + 1 + i, yy);
             prev = yy;
         }
+    }
+
+    // The channel strip in the parameter row: settings every channel has.
+    static void drawStrip(Canvas &c, const Channel &ch, const UiSnapshot &ui) {
+        static constexpr int colW = 51;
+        int field = clampi(ui.stripField, 0, StripFieldCount - 1);
+        for (int i = 0; i < NumParams; ++i) {
+            int x = i * colW;
+            bool sel = i == field;
+            if (sel) {
+                c.setColor(Color::Bright);
+                c.fillRect(x, 46, colW - 1, 18);
+                c.setBlendMode(BlendMode::Sub);
+            } else {
+                c.setColor(i < StripFieldCount ? Color::MediumBright : Color::Medium);
+            }
+            char value[16] = "-";
+            if (i < StripFieldCount) formatStrip(ch, i, value, sizeof(value));
+            c.drawTextCentered(x, 47, colW - 1, 8, i < StripFieldCount ? stripNames[i] : "-");
+            if (!sel) c.setColor(i < StripFieldCount ? Color::Bright : Color::Medium);
+            c.drawTextCentered(x, 55, colW - 1, 8, value);
+            c.setBlendMode(BlendMode::Set);
+        }
+        // a frame over the row: this is the channel's strip, not its mode's parameters
+        c.setColor(Color::Medium);
+        c.hline(0, 45, ScreenW);
     }
 
     // hold TEMPO: the internal clock's tempo; a clock on CLK IN overrides it

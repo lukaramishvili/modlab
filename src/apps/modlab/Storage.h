@@ -49,6 +49,8 @@ inline uint32_t patchKey(const Channel *channels, int count, int tempo = Default
         h = fnv1a(h, ch.params, int(sizeof(ch.params)));
         h = fnv1a(h, ch.stepLevel, int(sizeof(ch.stepLevel)));
         h = fnv1a(h, &ch.glide, int(sizeof(ch.glide)));
+        h = fnv1a(h, &ch.polar, 1);
+        h = fnv1a(h, &ch.level, int(sizeof(ch.level)));
         h = fnv1a(h, midi, 7);
         h = fnv1a(h, &ch.stepEdits, 1);
         for (const auto &slot : ch.mod) {

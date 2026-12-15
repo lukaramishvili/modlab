@@ -56,6 +56,10 @@ struct TickIn {
     const uint8_t *stepLevel;   // MaxSteps levels, 0..100 %
     const float *sources;       // NumSources volts (see above); nullptr = all 0 V
     Rng *rng;                   // nullptr = forecast: random events don't happen
+    // the channel's output stage (POLAR, LEVEL) as jack volts = cv x outScale +
+    // outOffset, for engines that compare their output with a threshold
+    float outScale;
+    float outOffset;
 };
 
 // One parameter's cross-modulation: a source (Modulation.h's SourceId, 0 =

@@ -28,7 +28,9 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 | hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING → SLEW → RANDOM |
 | tap S1–S16 | A–K / Z–M, comma | step on / off (TURING only; green LED = on; [steps-on-off.md](../features/steps-on-off.md)) |
 | hold S1–S16 + turn | hold A–K / Z–M, comma + wheel | per-step level (TURING only) |
-| hold T1–T8 + turn | hold Q–I + wheel | that channel's GLIDE, any mode: CCW slows rises, CW slows falls ([glide.md](../features/glide.md)) |
+| hold T1–T8 | hold Q–I | the parameter row shows that channel's strip: GLIDE, POLAR, LEVEL ([channel-strip.md](../features/channel-strip.md)) |
+| hold T1–T8 + F1–F3 | hold Q–I + F1–F3 | choose GLIDE, POLAR or LEVEL |
+| hold T1–T8 + turn | hold Q–I + wheel | edit it: GLIDE CCW slows rises, CW slows falls ([glide.md](../features/glide.md)); POLAR BI/UNI; LEVEL 5 % a detent (SHIFT: 1 %) |
 | hold TEMPO + turn | hold 2 + wheel | the internal clock's tempo, 1 BPM a detent; also push the encoder (hold Space): 0.1 BPM; SHIFT: ×10 ([tempo.md](../features/tempo.md)) |
 | PLAY | 1 | pause / continue the whole module ([play-pause.md](../features/play-pause.md)) |
 | SHIFT + PLAY | Left Shift + 1 | restart every channel |

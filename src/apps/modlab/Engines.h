@@ -60,6 +60,9 @@ struct EngineDesc {
     uint32_t (*saveKey)(const EngineState &, const int *params);
     const TapInfo *taps;                                        // cross-modulation taps (TickOut::taps),
     int tapCount;                                               // at most MaxTaps
+    // the output's swing for the channel's POLAR: it moves between centre -
+    // amplitude and centre + amplitude; nullptr = no fixed swing (POLAR does nothing)
+    void (*swing)(const int *params, float &centre, float &amplitude);
 };
 
 #define MODLAB_FIELDS(table) table, int(sizeof(table) / sizeof(table[0]))
@@ -82,6 +85,7 @@ static const EngineDesc engineTable[] = {
         nullptr, 0,
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
         nullptr, 0,
+        nullptr,                                                // no swing: POLAR does nothing
     },
     {
         "LFO", lfoParams, NoteGates,
@@ -96,6 +100,7 @@ static const EngineDesc engineTable[] = {
         MODLAB_FIELDS(lfoStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
         MODLAB_FIELDS(lfoTaps),
+        [] (const int *p, float &c, float &a) { c = p[LfoOffset] * 0.1f; a = p[LfoDepth] * 0.1f; },
     },
     {
         "TURING", turingParams, HasSteps | UsesClock | MidiNotes | NoteGates,
@@ -114,6 +119,7 @@ static const EngineDesc engineTable[] = {
         MODLAB_FIELDS(turingStateFields),
         [] (const EngineState &s, const int *p) -> uint32_t { return turingSaveKey(s.turing, p); },
         MODLAB_FIELDS(turingTaps),
+        nullptr,
     },
     {
         "SLEW", slewParams, UsesClock,
@@ -128,20 +134,22 @@ static const EngineDesc engineTable[] = {
         MODLAB_FIELDS(slewStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
         nullptr, 0,
+        nullptr,
     },
     {
-        "RANDOM", randomParams, UsesClock,
+        "RANDOM", randomParams, UsesClock | NoteGates,
         [] (EngineState &s, uint32_t seed) { randomInit(s.random, seed); },
         [] (EngineState &s) { randomReset(s.random); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { randomTick(s.random, in, out); },
         randomFormat,
         [] (const EngineState &) { return -1; },
         [] (const int *) { return 0; },
-        [] (const int *p) { return float(p[RnDiv]); },
+        [] (const int *) { return 1.f; },
         nullptr, nullptr,
         MODLAB_FIELDS(randomStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
         nullptr, 0,
+        [] (const int *p, float &c, float &a) { randomSwing(p, c, a); },
     },
 };
 
@@ -164,6 +172,11 @@ inline const EngineDesc &engineDesc(EngineType type) {
 static constexpr float DefaultClockPeriod = 0.125f;
 
 // What a channel sends on MIDI OUT (set on its MIDI page, see MidiPage.h).
+// The channel strip (hold T1..T8): settings every channel has, whatever its mode.
+enum StripField { StripGlide, StripPolar, StripLevel, StripFieldCount };
+static const char *const stripNames[StripFieldCount] = { "GLIDE", "POLAR", "LEVEL" };
+enum ChannelPolar : uint8_t { PolarBi, PolarUni, PolarLast };
+
 // NOTE or CC for any engine (OFF sends nothing).
 enum class MidiMode : uint8_t { Off, Note, Cc, Last };
 
@@ -182,6 +195,9 @@ struct Channel {
     uint8_t stepLevel[MaxSteps];     // 0..100 %, used by engines with HasSteps
     int glide = 0;                   // -100..+100 %, any engine: <0 slows rises, >0 slows falls;
                                      // |glide| = glide time as a share of one step
+    // the channel strip (hold T + F1..F3): GLIDE above, and the output stage
+    uint8_t polar = 0;               // ChannelPolar: BI as the engine makes it, UNI moved above its centre
+    int level = 100;                 // -100..+100 %: output scaling (negative inverts)
     ModSlot mod[NumParams];          // cross-modulation: one source per parameter (Modulation.h)
     MidiMode midiMode = MidiMode::Cc;
     uint8_t midiChannel = 0;         // 0..15 = MIDI channels 1..16 (SharedState gives channel n MIDI channel n)
@@ -252,6 +268,7 @@ struct Channel {
         in.stepLevel = stepLevel;
         in.sources = sources;
         in.rng = rng;
+        outputLine(in.params, in.outScale, in.outOffset);
         TickOut out;
         out.cv = 0.f;
         out.gate = false;
@@ -261,8 +278,8 @@ struct Channel {
         desc().tick(state, in, out);
         for (int i = 0; i < NumParams; ++i) lastParams[i] = in.params[i];
         for (int i = 0; i < MaxTaps; ++i) taps[i] = out.taps[i];
-        rawCv = out.cv;
-        cv = applyGlide(out.cv, dt, in.params, clockPeriod);
+        rawCv = outputStage(out.cv, in.params);
+        cv = applyGlide(rawCv, dt, in.params, clockPeriod);
         gate = out.gate;
         stepped = out.stepped;
         fired = out.fired;
@@ -309,6 +326,40 @@ struct Channel {
 
     void editGlide(int delta) { glide = clampi(glide + delta, -100, 100); }
 
+    // The output stage, after the engine and before GLIDE: POLAR, then LEVEL.
+    // UNI moves the swing above its centre (centre .. centre + amplitude, the
+    // same top); LEVEL scales the result around 0 V. BI at 100 % changes nothing.
+    // Both are a straight line: v x scale + offset.
+    void outputLine(const int *p, float &scale, float &offset) const {
+        scale = 1.f;
+        offset = 0.f;
+        if (polar == PolarUni && desc().swing) {
+            float centre, amplitude;
+            desc().swing(p, centre, amplitude);
+            scale = 0.5f;                                   // centre + (v - centre + amplitude) / 2
+            offset = (centre + amplitude) * 0.5f;
+        }
+        if (level != 100) {
+            float l = clampi(level, -100, 100) * 0.01f;
+            scale *= l;
+            offset *= l;
+        }
+    }
+    float outputStage(float v, const int *p) const {
+        float scale, offset;
+        outputLine(p, scale, offset);
+        return clampf(v * scale + offset, -5.f, 5.f);
+    }
+
+    // The channel strip: hold T1..T8, F1..F3 choose, turn edits (fine: 1 %).
+    void editStrip(int field, int delta, bool fine) {
+        switch (field) {
+        case StripGlide: editGlide(delta * (fine ? 1 : 5)); break;
+        case StripPolar: polar = uint8_t(clampi(polar + delta, 0, PolarLast - 1)); break;
+        case StripLevel: level = clampi(level + delta * (fine ? 1 : 5), -100, 100); break;
+        }
+    }
+
     int currentStep() const { return desc().currentStep(state); }
     int stepCount() const { return desc().stepCount(runParams()); }
     // the params the engine runs with: modulated, the last tick's; else the base
@@ -343,6 +394,22 @@ inline int clocksBetween(const ClockForecast &clock, float t0, float t1) {
     int a = int(std::floor((t0 + clock.sinceLast) / clock.period));
     int b = int(std::floor((t1 + clock.sinceLast) / clock.period));
     return b > a ? b - a : 0;
+}
+
+// A channel strip setting as text.
+inline void formatStrip(const Channel &ch, int field, char *buf, int len) {
+    switch (field) {
+    case StripGlide:
+        if (ch.glide == 0) snprintf(buf, len, "OFF");
+        else snprintf(buf, len, "%s %d%%", ch.glide < 0 ? "RISE" : "FALL", ch.glide < 0 ? -ch.glide : ch.glide);
+        return;
+    case StripPolar:
+        if (!ch.desc().swing) snprintf(buf, len, "-");
+        else snprintf(buf, len, "%s", ch.polar == PolarUni ? "UNI" : "BI");
+        return;
+    case StripLevel: snprintf(buf, len, "%d%%", ch.level); return;
+    }
+    snprintf(buf, len, "-");
 }
 
 // Runs a copy of the channel forward: out[k] is the expected output (volts)

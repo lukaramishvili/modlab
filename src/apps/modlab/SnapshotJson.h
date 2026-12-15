@@ -178,10 +178,10 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
     w.put(" },\n");
     const UiSnapshot &ui = snap.ui;
     w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"heldTrack\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s, \"midiPage\": %s, \"midiField\": %d, "
-          "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d, \"paused\": %s, \"tempoHeld\": %s },\n",
+          "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d, \"paused\": %s, \"tempoHeld\": %s, \"stripField\": %d },\n",
           ui.channel, ui.param, ui.heldStep, ui.heldTrack, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false",
           ui.midiPage ? "true" : "false", ui.midiField, ui.picker, ui.pickerChannel, ui.pickerHover, ui.heldParam, ui.paused ? "true" : "false",
-          ui.tempoHeld ? "true" : "false");
+          ui.tempoHeld ? "true" : "false", ui.stripField);
     w.put("  \"channels\": [\n");
     for (int i = 0; i < NumChannels; ++i) {
         const Channel &ch = snap.channels[i];
@@ -191,6 +191,7 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
         w.put("],\n      \"steps\": [");
         for (int k = 0; k < MaxSteps; ++k) w.put(k ? ", %d" : "%d", ch.stepLevel[k]);
         w.put("],\n      \"glide\": %d,\n", ch.glide);
+        w.put("      \"polar\": \"%s\",\n      \"level\": %d,\n", ch.polar == PolarUni ? "UNI" : "BI", ch.level);
         {
             char velTag[8];
             sourceTag(ch.midiVelocityMod.source, snap.channels, velTag, sizeof(velTag));
@@ -321,6 +322,14 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history, Pendi
             }
         } else if (std::strcmp(name, "glide") == 0) {
             if (!r.integer(ch.glide, -100, 100)) return false;
+        } else if (std::strcmp(name, "polar") == 0) {
+            char polar[8];
+            if (!r.string(polar, sizeof(polar))) return false;
+            if (std::strcmp(polar, "BI") == 0) ch.polar = PolarBi;
+            else if (std::strcmp(polar, "UNI") == 0) ch.polar = PolarUni;
+            else return r.fail("polar must be \"BI\" or \"UNI\"");
+        } else if (std::strcmp(name, "level") == 0) {
+            if (!r.integer(ch.level, -100, 100)) return false;
         } else if (std::strcmp(name, "mods") == 0) {
             if (!r.beginArray()) return false;
             int k = 0;
@@ -541,6 +550,7 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         else if (std::strcmp(name, "pickerHover") == 0) r.integer(ui.pickerHover, 0, MaxPickerItems - 1);
                         else if (std::strcmp(name, "paused") == 0) r.boolean(ui.paused);
                         else if (std::strcmp(name, "tempoHeld") == 0) r.boolean(ui.tempoHeld);
+                        else if (std::strcmp(name, "stripField") == 0) r.integer(ui.stripField, 0, StripFieldCount - 1);
                         else if (std::strcmp(name, "heldParam") == 0) r.integer(ui.heldParam, -1, NumParams - 1);
                         else r.skip();
                                     }

@@ -1,44 +1,51 @@
 #pragma once
 
-// RANDOM: a new random voltage every DIV clocks. The values are rolled in
-// advance (a queue of the next RandomQueue values), so each glide knows
-// where it is going and **arrives exactly on the next step** instead of
-// starting late. GLIDE is the share of the step spent gliding: 0 % = stepped
-// (sample & hold), 100 % = always moving (smooth random).
+// RANDOM: a new random voltage on every clock (TEMPO or CLK IN sets the rate).
+// The values are rolled in advance (a queue of the next RandomQueue values),
+// so each glide knows where it is going and **arrives exactly on the next
+// step** instead of starting late. GLIDE is the share of the step spent
+// gliding: 0 % = stepped (sample & hold), 100 % = always moving.
 //
 // If the clock comes early (the tempo went up), the step still takes its
 // value at once: the real step wins over the prediction. The scope forecast
 // shows the queued values exactly, then holds.
 //
-// Gate: a 10 ms trigger on each step.
+// Gate: high while the output (at the jack: after the channel's POLAR and
+// LEVEL) is above THRESH (0.05 V hysteresis). A step
+// that stays above retriggers it (a 2 ms low gap) with GATES on RETRIG, or
+// keeps it high with TIE. MIDI notes (THRESH GATE) follow this gate.
+//
+// The output swings -RANGE..+RANGE; the channel's POLAR (UNI) makes it
+// 0..RANGE (randomSwing).
 
 #include "../EngineCommon.h"
 
 namespace modlab {
 
-enum RandomParam { RnDiv, RnGlide, RnCurve, RnRange, RnPolar };
+enum RandomParam { RnThresh, RnGlide, RnCurve, RnRange, RnGates };
 enum RandomCurve { RandomLin, RandomSmooth, RandomCurveLast };
-enum RandomPolar { RandomUni, RandomBi, RandomPolarLast };
+enum RandomGates { RandomRetrig, RandomTie, RandomGatesLast };
 
 static const ParamInfo randomParams[NumParams] = {
-    { "DIV",    1, 16, 1 },                 // a new value every DIV clocks
+    { "THRESH", -50, 50, 0 },               // -5.0 .. +5.0 V: the gate is high above it
     { "GLIDE",  0, 100, 50 },               // % of the step spent gliding into the next value
     { "CURVE",  0, RandomCurveLast - 1, RandomSmooth },
     { "RANGE",  1, 50, 50 },                // 0.1 .. 5.0 V
-    { "POLAR",  0, RandomPolarLast - 1, RandomBi },
+    { "GATES",  0, RandomGatesLast - 1, RandomRetrig },   // a step above THRESH: a new gate, or tied
 };
 
 static constexpr int RandomQueue = 4;
-static constexpr int RandomGateMs = 10;
+static constexpr int RandomGapMs = 2;           // RETRIG: the gate's low gap at a new step
+static constexpr float RandomHysteresis = 0.05f;
 
 // Plain data, no initialisers: it lives in a union, zeroed by Channel.
-// Values are 0..1 here; RANGE and POLAR turn them into volts at the output.
+// Values are 0..1 here; RANGE turns them into volts at the output.
 struct RandomState {
     float value;                // this step's value: the output holds it, then glides on
     float next[RandomQueue];    // the values of the coming steps, next[0] first
     float sinceStep;            // seconds since the last step
-    int counter;                // clocks since the last step, 0..DIV-1
-    int gateTimer;              // ms left of the gate
+    bool gate;                  // above THRESH (the gate, but for a RETRIG gap)
+    int gapTimer;               // ms left of a RETRIG gap
 };
 
 static const StateField randomStateFields[] = {
@@ -48,8 +55,8 @@ static const StateField randomStateFields[] = {
     { "next2",     StateField::Float, offsetof(RandomState, next[2]) },
     { "next3",     StateField::Float, offsetof(RandomState, next[3]) },
     { "sinceStep", StateField::Float, offsetof(RandomState, sinceStep) },
-    { "counter",   StateField::Int,   offsetof(RandomState, counter) },
-    { "gateTimer", StateField::Int,   offsetof(RandomState, gateTimer) },
+    { "gate",      StateField::Bool,  offsetof(RandomState, gate) },
+    { "gapTimer",  StateField::Int,   offsetof(RandomState, gapTimer) },
 };
 static_assert(RandomQueue == 4, "randomStateFields lists next0..next3");
 
@@ -61,7 +68,6 @@ inline void randomInit(RandomState &s, uint32_t seed) {
 }
 
 inline void randomReset(RandomState &s) {
-    s.counter = 0;
     s.sinceStep = 0.f;
 }
 
@@ -73,25 +79,24 @@ inline void randomStep(RandomState &s, Rng *rng) {
     for (int i = 0; i + 1 < RandomQueue; ++i) s.next[i] = s.next[i + 1];
     if (rng) s.next[RandomQueue - 1] = rng->unit();
     s.sinceStep = 0.f;
-    s.gateTimer = RandomGateMs;
+}
+
+// The channel's POLAR: the output swings around 0 by RANGE.
+inline void randomSwing(const int *p, float &centre, float &amplitude) {
+    centre = 0.f;
+    amplitude = clampi(p[RnRange], 1, 50) * 0.1f;
 }
 
 inline void randomTick(RandomState &s, const TickIn &in, TickOut &out) {
     const int *p = in.params;
-    int div = clampi(p[RnDiv], 1, 16);
+    bool step = false;
     for (int i = 0; i < in.clocks; ++i) {
-        if (s.counter == 0) {
-            randomStep(s, in.rng);
-            out.stepped = true;
-            out.fired = true;
-        }
-        s.counter = (s.counter + 1) % div;
+        randomStep(s, in.rng);
+        step = true;
     }
-    if (s.counter >= div) s.counter = 0;                    // DIV was turned down
 
     // where in the step we are: hold, then glide so the next value arrives on the next step
-    float period = in.clockPeriod > 0.f ? in.clockPeriod : 0.125f;
-    float stepLen = div * period;
+    float stepLen = in.clockPeriod > 0.f ? in.clockPeriod : 0.125f;
     float glideLen = clampi(p[RnGlide], 0, 100) * 0.01f * stepLen;
     float u = s.value;
     if (glideLen > 0.f) {
@@ -105,19 +110,32 @@ inline void randomTick(RandomState &s, const TickIn &in, TickOut &out) {
     s.sinceStep += in.dt;
 
     float range = clampi(p[RnRange], 1, 50) * 0.1f;
-    float volts = p[RnPolar] == RandomBi ? (u * 2.f - 1.f) * range : u * range;
-    out.cv = clampf(volts, -5.f, 5.f);
-    if (s.gateTimer > 0) --s.gateTimer;
-    out.gate = s.gateTimer > 0;
+    out.cv = clampf((u * 2.f - 1.f) * range, -5.f, 5.f);
+
+    // the gate: above THRESH; a step that stays above retriggers it (RETRIG) or not (TIE)
+    // (in jack volts: after the channel's POLAR and LEVEL)
+    float threshold = clampi(p[RnThresh], -50, 50) * 0.1f;
+    float jack = clampf(out.cv * in.outScale + in.outOffset, -5.f, 5.f);
+    bool above = s.gate ? jack > threshold - RandomHysteresis : jack > threshold;
+    bool rise = above && !s.gate;
+    bool fall = !above && s.gate;
+    bool retrig = step && above && s.gate && p[RnGates] == RandomRetrig;
+    if (retrig) s.gapTimer = RandomGapMs;
+    s.gate = above;
+    out.gate = above && s.gapTimer == 0;
+    if (s.gapTimer > 0) --s.gapTimer;
+    // MIDI notes (THRESH GATE): a note per gate, as the gate goes
+    out.stepped = rise || fall || retrig;
+    out.fired = rise || retrig;
 }
 
 inline void randomFormat(int index, int v, char *buf, int len) {
     switch (index) {
-    case RnDiv:   snprintf(buf, len, "/%d", v); return;
+    case RnThresh: snprintf(buf, len, "%+.1fV", v * 0.1); return;
     case RnGlide: snprintf(buf, len, "%d%%", v); return;
     case RnCurve: snprintf(buf, len, "%s", v == RandomSmooth ? "SMOOTH" : "LIN"); return;
     case RnRange: snprintf(buf, len, "%.1fV", v * 0.1); return;
-    case RnPolar: snprintf(buf, len, "%s", v == RandomBi ? "BI" : "UNI"); return;
+    case RnGates: snprintf(buf, len, "%s", v == RandomTie ? "TIE" : "RETRIG"); return;
     }
     snprintf(buf, len, "-");
 }

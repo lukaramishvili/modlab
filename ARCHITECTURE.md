@@ -182,7 +182,12 @@ Engines are **data passed in, not class hierarchies**:
 - **RANDOM**: values rolled in advance (a queue of 4), so each glide starts
   early and **lands on the next step** (the first look-ahead glide, see
   `doc/modlab/lookahead-slew.md`). A forecast (no `rng`) reads the same
-  queue, so the scope's dotted path is exact for the queued steps.
+  queue, so the scope's dotted path is exact for the queued steps. A new
+  value every clock; the gate is high above THRESH (in jack volts, via
+  `TickIn::outScale/outOffset`), RETRIG or TIE across steps.
+- **Channel strip** (`Channel::polar`, `level`, `glide`): after the engine,
+  POLAR (UNI moves the swing from `EngineDesc::swing` above its centre),
+  LEVEL (scaling), then GLIDE. Hold T + F1–F3 + turn.
 - `Rng` is xorshift32. Engines must never call `rand()` or allocate memory.
 
 ### Core (`ModLabCore.h`)

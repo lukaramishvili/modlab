@@ -77,10 +77,11 @@ mode), or the render fails. That way a new mode can't ship without one.
 | `turing-default` | the power-on Turing machine, cables in CV2 and GATE2 | [turing.md](../modes/turing.md) |
 | `turing-step-levels` | hold S5 + turn: the step view | [turing.md](../modes/turing.md) |
 | `glide-rise` | hold T2 + turn CCW: GLIDE RISE 60 % | [modes/README.md](../modes/README.md) |
+| `channel-strip` | hold T4 + F3: LEVEL 60 % on RANDOM, POLAR UNI | [channel-strip.md](../features/channel-strip.md) |
 | `slew-portamento` | SLEW following CH2's Turing melody (TRACK, EXP) | [slew.md](../modes/slew.md) |
 | `slew-sampled-lfo` | SLEW sampling CH1's LFO (STEP, LIN, /2) | [slew.md](../modes/slew.md) |
 | `random-smooth` | RANDOM, GLIDE 100 %, SMOOTH | [random.md](../modes/random.md) |
-| `random-stepped` | RANDOM, GLIDE 30 %, LIN | [random.md](../modes/random.md) |
+| `random-stepped` | RANDOM, GLIDE 30 %, LIN, UNI, gate above +2.5 V | [random.md](../modes/random.md) |
 | `midi-threshold` | MIDI page, F5 THRESH +1.0 V on a RANDOM channel | [midi-page.md](../features/midi-page.md) |
 | `tempo` | hold TEMPO + turn: 98.5 BPM in the header | [tempo.md](../features/tempo.md) |
 | `cv-in-slew` | CV1 IN at +1.5 V, SLEW ramping to it | [cv-inputs.md](../features/cv-inputs.md) |

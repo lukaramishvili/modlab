@@ -389,6 +389,7 @@ public:
         if (ui.heldParam >= 0 && ui.heldParam < NumParams) _held[KeyF0 + ui.heldParam] = true;
         _held[KeyShift] = ui.shiftHeld;
         _held[KeyTempo] = ui.tempoHeld;
+        _stripField = clampi(ui.stripField, 0, StripFieldCount - 1);
         _s.running.store(!ui.paused, std::memory_order_relaxed);
         if (_heldStep >= 0) _held[stepToKey(_heldStep)] = true;
         if (ui.heldTrack >= 0 && ui.heldTrack < NumChannels) _held[KeyTrack0 + ui.heldTrack] = true;
@@ -465,6 +466,9 @@ private:
             _picker = PickNone;
         } else if (key >= KeyTrack0 && key < KeyTrack0 + NumChannels) {
             _selected = key - KeyTrack0;
+        } else if (key >= KeyF0 && key < KeyF0 + NumParams && heldTrack() >= 0 && !_midiPage) {
+            // hold T1..T8 + F1..F3: choose a setting of the channel strip
+            if (key - KeyF0 < StripFieldCount) _stripField = key - KeyF0;
         } else if (key >= KeyF0 && key < KeyF0 + NumParams) {
             if (_midiPage) {
                 if (key - KeyF0 < MidiFieldCount) _midiField = key - KeyF0;
@@ -622,8 +626,8 @@ private:
             // MIDI page: the selected setting of the selected channel
             editMidiField(ch, _midiField, delta * (_held[KeyShift] ? 10 : 1));
         } else if (heldTrack() >= 0) {
-            // hold T1..T8 + turn: that channel's GLIDE (CCW slows rises, CW slows falls)
-            _s.channels[heldTrack()].editGlide(delta * 5);
+            // hold T1..T8 + turn: the channel strip's selected setting (GLIDE, POLAR, LEVEL)
+            _s.channels[heldTrack()].editStrip(_stripField, delta, _held[KeyShift]);
         } else if (_heldStep >= 0) {
             _stepTurned = true;          // hold + turn: the level, no toggle on release
             ch.stepLevel[_heldStep] = uint8_t(clampi(ch.stepLevel[_heldStep] + delta * 5, 0, 100));
@@ -657,6 +661,7 @@ private:
         ui.heldParam = heldParam();
         ui.paused = !_s.running.load(std::memory_order_relaxed);
         ui.tempoHeld = _held[KeyTempo];
+        ui.stripField = _stripField;
         ui.tempo = _s.tempo;
         ui.externalClock = _s.externalClockSeen && os::ticks() - _s.lastExternalClock <= os::time::ms(2000);
         return ui;
@@ -684,7 +689,8 @@ private:
     int _param = 0;
     int _heldStep = -1;
     bool _stepTurned = false;        // the encoder turned while the S button was held
-    bool _encoderForTempo = false;   // the encoder was pushed while TEMPO was held (until it's released)
+    bool _encoderForTempo = false;
+    int _stripField = StripGlide;    // the channel strip's selected setting (hold T + F1..F3)   // the encoder was pushed while TEMPO was held (until it's released)
     bool _encoderHeld = false;
     bool _midiPage = false;          // SHIFT + T4
     int _midiField = 0;

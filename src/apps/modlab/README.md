@@ -46,11 +46,18 @@ from the internal clock: 16ths at TEMPO (120 BPM = 8 Hz; hold TEMPO + turn).
 periods), CURVE (LIN/EXP), MODE (STEP: sample every DIV clocks and glide;
 TRACK: follow continuously), DIV (/1-/16). Gate = high while moving.
 
-**RANDOM** (F1-F5): DIV (/1-/16), GLIDE (0-100 % of the step), CURVE
-(LIN/SMOOTH), RANGE (0.1-5 V), POLAR (UNI/BI). Values are rolled in advance,
-so each glide lands exactly on the next step. Gate = 10 ms trigger per step.
+**RANDOM** (F1-F5): THRESH (-5..+5 V), GLIDE (0-100 % of the step), CURVE
+(LIN/SMOOTH), RANGE (0.1-5 V), GATES (RETRIG/TIE). A new value on every
+clock; values are rolled in advance, so each glide lands exactly on the next
+step. Gate = high while the output is above THRESH; a step that stays above
+retriggers it (RETRIG, a 2 ms gap) or holds it (TIE).
 
-**GLIDE** (any engine, hold the channel's T button + turn): smooths the CV
+**Channel strip** (any engine, hold the channel's T button): the parameter
+row shows GLIDE / POLAR / LEVEL on F1-F3; F1-F3 choose, turn edits (SHIFT:
+fine). POLAR UNI moves an LFO's or RANDOM's swing above its centre; LEVEL
+scales the output (-100..+100 %). See `doc/modlab/features/channel-strip.md`.
+
+**GLIDE** (strip F1: hold the channel's T button + turn): smooths the CV
 output. Centre = off. Counter-clockwise = slower rises (falls stay instant),
 clockwise = slower falls (rises stay instant). The amount is the glide time
 as a share of one step (step length x clock period), so at 100 % it settles

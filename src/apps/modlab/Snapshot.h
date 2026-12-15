@@ -56,6 +56,7 @@ struct UiSnapshot {
                                 // (MIDI page: 3 = F4 over a velocity with a source)
     bool paused = false;        // PLAY toggled off: the channels stand still
     bool tempoHeld = false;     // TEMPO held: the header shows the tempo, turning changes it
+    int stripField = 0;         // the channel strip's selected setting, 0..2 (hold T + F1..F3)
     // not part of the UI state, filled in for drawing: the module's TEMPO
     // (tenths of a BPM) and whether a clock on CLK IN overrides it
     int tempo = DefaultTempo;
