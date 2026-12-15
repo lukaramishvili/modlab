@@ -386,8 +386,17 @@ parameters change.
   pages rather than more columns.
 - Never write LEDs at index ≥ 32.
 - Commit messages: imperative summary line, then the why.
+- **Docs:** a mode gets a page in `doc/modlab/modes/` (and a row in its
+  README); a feature gets a page in `doc/modlab/features/` and a row in
+  [doc/modlab/features/README.md](doc/modlab/features/README.md), which also
+  says how to write one. New controls go in the controls tables of
+  `doc/modlab/modes/README.md` and `src/apps/modlab/README.md`.
 
 ## 9. Roadmap
+
+Done beyond the items below: the MIDI page, saving to the SD card,
+play / pause, steps on / off, GLIDE: see
+[doc/modlab/features/](doc/modlab/features/README.md).
 
 Planned direction. Items are ordered roughly by dependency, not by priority.
 

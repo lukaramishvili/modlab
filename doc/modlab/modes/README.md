@@ -17,7 +17,7 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 
 ## Common to all modes
 
-**Controls**
+### Controls
 
 | Module | Browser simulator | Action |
 |---|---|---|
@@ -26,9 +26,17 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 | turn encoder | mouse wheel | change the selected parameter |
 | SHIFT + turn | Left Shift + wheel | change it in steps of 10 |
 | hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING → SLEW → RANDOM |
-| tap S1–S16 | A–K / Z–M, comma | step on / off (TURING only; green LED = on) |
+| tap S1–S16 | A–K / Z–M, comma | step on / off (TURING only; green LED = on; [steps-on-off.md](../features/steps-on-off.md)) |
 | hold S1–S16 + turn | hold A–K / Z–M, comma + wheel | per-step level (TURING only) |
-| hold T1–T8 + turn | hold Q–I + wheel | that channel's GLIDE, any mode: CCW slows rises, CW slows falls |
+| hold T1–T8 + turn | hold Q–I + wheel | that channel's GLIDE, any mode: CCW slows rises, CW slows falls ([glide.md](../features/glide.md)) |
+| PLAY | 1 | pause / continue the whole module ([play-pause.md](../features/play-pause.md)) |
+| SHIFT + PLAY | Left Shift + 1 | restart every channel |
+| SHIFT + F1–F5 | Left Shift + F1–F5 | choose that parameter's cross-mod source ([cross-modulation](#cross-modulation)) |
+| hold F1–F5 + turn | hold F1–F5 + wheel | a modulated parameter's amount |
+| SHIFT + T3 (ROUTING) | Left Shift + E | send the selected channel's CV to another channel's parameter |
+| SHIFT + T4 (MIDI OUTPUT) | Left Shift + R | open the MIDI page ([midi-page.md](../features/midi-page.md)) |
+| SHIFT + S1 (STEPS) | Left Shift + A | back to the main view from the MIDI page or a picker |
+| SHIFT + T1 (PROJECT) | Left Shift + Q | save to the SD card now ([sd-card-storage.md](../features/sd-card-storage.md)) |
 | CLK IN | F10 (toggles a running clock) | clock for clocked modes |
 | RST IN | F11 | reset all channels |
 
@@ -36,8 +44,9 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 
 - **Changing mode resets that channel's parameters to the mode's defaults.**
   Per-step levels are kept.
-- **Nothing is saved yet.** After power-off, channels return to the default
-  patch: CH1 LFO, CH2 TURING, the rest OFF.
+- **Saved automatically** to the SD card (5 s after the last edit) and loaded
+  at power-on. Without a card, or the first time, the default patch: CH1
+  LFO, CH2 TURING, the rest OFF.
 - **Output range:** −5 V to +5 V, hard-clipped. Volts are converted with the
   module's stored CV calibration (1 V/oct accurate on hardware; default
   calibration in the simulator).
@@ -48,10 +57,16 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
   counter and clock divider (see each mode for details).
 - **Engine rate:** everything is computed every 1 ms. The screen and LEDs
   update at 50 fps.
-- **Screen:** the header shows the channel, mode and current output voltage.
-  The middle shows a scope of the selected channel (about 5 s of history), or
-  step levels while a step button is held. The bottom row shows the 5
-  parameters, with the selected one inverted.
+- **Screen:** the header shows the channel, mode and current output voltage,
+  and for a moment GLIDE, PAUSED or a save notice. The middle shows a scope of
+  the selected channel: the past solid on the left, a dotted forecast on the
+  right; or step levels while a step button is held. The bottom row shows
+  the 5 parameters, the selected one inverted with its cross-mod source tag;
+  a line under a modulated parameter shows its value now.
+- **LEDs:** a track LED (T1–T8) is green when its channel is selected and red
+  while that channel's gate is high. The S LEDs of a TURING channel: green =
+  step on, red = the step playing. PLAY: green running, red paused. F1–F5
+  have no LEDs.
 - **MIDI out:** from the MIDI OUT jack (the desktop simulator: a virtual MIDI
   port named "ModLab"; the browser simulator: Web MIDI, with **Enable MIDI**
   and a port list above the screen, in Chrome, Edge and Firefox). Each channel has a
@@ -59,6 +74,8 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
   TURING plays notes, the LFO sends CC 1. At start-up ModLab sends All Notes
   Off on all 16 MIDI channels; changing a channel's mode, MIDI channel or
   MIDI settings, or RST IN, ends its held note.
+
+Every feature's page: [features/README.md](../features/README.md).
 
 ### Play / pause
 
@@ -69,6 +86,7 @@ while paused are ignored, so nothing jumps ahead on resume. The header shows
 running). PLAY again continues from where each channel stopped.
 **SHIFT + PLAY** restarts every channel from the start, like a pulse on RST
 IN, without changing play / pause. The module always starts up running.
+More: [features/play-pause.md](../features/play-pause.md).
 
 ![Paused](../screens/paused-screen.png)
 
@@ -151,10 +169,12 @@ accent sequence.
 
 ![MIDI page, TURING notes](../screens/midi-notes-screen.png)
 ![MIDI page, LFO on CC 74](../screens/midi-cc-screen.png)
-- **LEDs:** a track LED is green when its channel is selected and red while
-  that channel's gate is high. F1–F5 have no LEDs.
+
+More: [features/midi-page.md](../features/midi-page.md).
 
 ## GLIDE (every mode)
+
+More: [features/glide.md](../features/glide.md).
 
 Each channel has a GLIDE setting, −100 % to +100 %, applied after its mode:
 hold its T button and turn. CCW (RISE) slows rising changes, CW (FALL) slows

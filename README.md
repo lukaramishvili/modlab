@@ -8,10 +8,15 @@ ModLab replaces the PER|FORMER's sequencer with a small, hands-on modulation
 workstation with its own UI:
 
 - **8 channels**, each driving one CV out and its gate out.
-- Each channel runs a **modulator engine**: currently **LFO** and **Turing machine**.
+- Each channel runs a **modulator engine**: **LFO**, **Turing machine**,
+  **SLEW** and **RANDOM**.
 - **5 parameters per engine**, shown on screen above **F1–F5** and edited with the encoder.
-- Per-step levels for the Turing machine (hold a step button and turn the encoder),
-  a built-in scale quantizer, and an external clock with an internal fallback.
+- **Cross-modulation:** any parameter can follow another channel's CV, gate,
+  taps or parameters, or CV IN 1–4, with a two-zone amount dial.
+- **MIDI out** per channel (notes or a CC), **saving to the SD card**,
+  **play / pause**, **GLIDE** on every channel, Turing **steps on / off** and
+  per-step levels, a scale quantizer, and an external clock with an
+  internal fallback.
 - Uses the CV calibration already stored on your module.
 
 **Try it in the browser:** https://lukaramishvili.github.io/modlab/
@@ -47,8 +52,9 @@ modulate any parameter), saving to the SD card, a MIDI page.
   changes to inherited code, workarounds, roadmap. Start here.
 - [CLAUDE.md](CLAUDE.md): short working guide for AI-assisted development (Claude Code).
 - [src/apps/modlab/README.md](src/apps/modlab/README.md): controls, parameters, build and flash.
-- [doc/modlab/modes/](doc/modlab/modes/README.md): reference for every mode (OFF, LFO, TURING, planned SLEW).
-- [doc/modlab/](doc/modlab/): design notes for planned features (e.g. [look-ahead slew](doc/modlab/lookahead-slew.md)).
+- [doc/modlab/modes/](doc/modlab/modes/README.md): every mode (OFF, LFO, TURING, SLEW, RANDOM) and all controls.
+- [doc/modlab/features/](doc/modlab/features/README.md): one page per feature (cross-modulation, MIDI page,
+  SD card saving, play / pause, steps on / off, GLIDE, …), and plans (e.g. [look-ahead slew](doc/modlab/lookahead-slew.md)).
 
 ---
 
