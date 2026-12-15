@@ -47,6 +47,10 @@ struct EngineDesc {
     int (*currentStep)(const EngineState &);                    // -1 if the engine has no steps
     int (*stepCount)(const int *params);                        // loop length; 0 if no steps
     float (*stepClocks)(const int *params);                     // step length in clocks (GLIDE's time base)
+    // steps on / off (S1..S16), engines with steps only (else nullptr): whether
+    // step t fires its gate this loop, and turn it on / off
+    bool (*stepOn)(const EngineState &, const int *params, int step);
+    void (*toggleStep)(EngineState &, const int *params, int step);
     const StateField *stateFields;                              // every field of the state struct,
     int stateFieldCount;                                        // for saving it (Snapshot.h)
     // what of the state is worth keeping across power-off: a change of this key
@@ -73,6 +77,7 @@ static const EngineDesc engineTable[] = {
         [] (const EngineState &) { return -1; },
         [] (const int *) { return 0; },
         [] (const int *) { return 1.f; },
+        nullptr, nullptr,
         nullptr, 0,
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
         nullptr, 0,
@@ -86,6 +91,7 @@ static const EngineDesc engineTable[] = {
         [] (const EngineState &) { return -1; },
         [] (const int *) { return 0; },
         [] (const int *) { return 1.f; },
+        nullptr, nullptr,
         MODLAB_FIELDS(lfoStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
         MODLAB_FIELDS(lfoTaps),
@@ -102,6 +108,8 @@ static const EngineDesc engineTable[] = {
             const ClockRatio &r = turingRates[clampi(p[TmRate], 0, TuringRateCount - 1)];
             return float(r.num) / r.den;
         },
+        [] (const EngineState &s, const int *p, int t) { return turingStepOn(s.turing, p, t); },
+        [] (EngineState &s, const int *p, int t) { turingToggleStep(s.turing, p, t); },
         MODLAB_FIELDS(turingStateFields),
         [] (const EngineState &s, const int *p) -> uint32_t { return turingSaveKey(s.turing, p); },
         MODLAB_FIELDS(turingTaps),
@@ -115,6 +123,7 @@ static const EngineDesc engineTable[] = {
         [] (const EngineState &) { return -1; },
         [] (const int *) { return 0; },
         [] (const int *p) { return float(p[SlMode] == SlewStep ? p[SlDiv] : 1); },
+        nullptr, nullptr,
         MODLAB_FIELDS(slewStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
         nullptr, 0,
@@ -128,6 +137,7 @@ static const EngineDesc engineTable[] = {
         [] (const EngineState &) { return -1; },
         [] (const int *) { return 0; },
         [] (const int *p) { return float(p[RnDiv]); },
+        nullptr, nullptr,
         MODLAB_FIELDS(randomStateFields),
         [] (const EngineState &, const int *) -> uint32_t { return 0; },
         nullptr, 0,
@@ -178,6 +188,7 @@ struct Channel {
     bool gate = false;
     bool stepped = false;            // this tick: a step happened
     bool fired = false;              // this tick: that step fired the gate
+    uint8_t stepEdits = 0;           // S taps so far (wraps): a tap is an edit to save, not a loop change
     int lastParams[NumParams] = {};  // the params the last tick ran with (after modulation)
     float taps[MaxTaps] = {};        // the engine's taps of the last tick
 
@@ -253,7 +264,19 @@ struct Channel {
     void editGlide(int delta) { glide = clampi(glide + delta, -100, 100); }
 
     int currentStep() const { return desc().currentStep(state); }
-    int stepCount() const { return desc().stepCount(params); }
+    int stepCount() const { return desc().stepCount(runParams()); }
+    // the params the engine runs with: modulated, the last tick's; else the base
+    const int *runParams() const {
+        for (const auto &m : mod) if (m.source) return lastParams;
+        return params;
+    }
+    // steps on / off (S1..S16): only engines with steps; toggleStep from the engine task
+    bool stepOn(int step) const { return desc().stepOn && desc().stepOn(state, runParams(), step); }
+    void toggleStep(int step) {
+        if (!desc().toggleStep) return;
+        desc().toggleStep(state, runParams(), step);
+        ++stepEdits;
+    }
     void formatParam(int index, char *buf, int len) const { desc().format(index, params[index], buf, len); }
 };
 

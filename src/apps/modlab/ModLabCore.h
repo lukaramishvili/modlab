@@ -247,6 +247,9 @@ private:
                 ch.mod[param].amount = int8_t(source == SourceNone ? 0 : DefaultModAmount);
                 break;
             }
+            case Command::ToggleStep:
+                ch.toggleStep(cmd.value);
+                break;
             }
         }
     }
@@ -362,7 +365,18 @@ private:
         }
         if (down && key != KeyShift) _shiftAlone = false;
         if (!down) {
-            if (key < 16 && keyToStep(key) == _heldStep) _heldStep = -1;
+            if (key < 16 && keyToStep(key) == _heldStep) {
+                // a tap (no turn while held): the step on / off
+                const auto &ch = _s.channels[_selected];
+                if (!_stepTurned && (ch.desc().flags & HasSteps) && _heldStep < ch.stepCount()) {
+                    Command cmd;
+                    cmd.kind = Command::ToggleStep;
+                    cmd.channel = uint8_t(_selected);
+                    cmd.value = int16_t(_heldStep);
+                    _s.commands.push(cmd);
+                }
+                _heldStep = -1;
+            }
             return;
         }
         if (key == KeyPlay) {
@@ -406,8 +420,9 @@ private:
             } else {
                 _param = key - KeyF0;
             }
-        } else if (key < 16 && !_midiPage) {
+        } else if (key < 16 && !_midiPage && _picker == PickNone) {
             _heldStep = keyToStep(key);
+            _stepTurned = false;
         }
     }
 
@@ -530,6 +545,7 @@ private:
             // hold T1..T8 + turn: that channel's GLIDE (CCW slows rises, CW slows falls)
             _s.channels[heldTrack()].editGlide(delta * 5);
         } else if (_heldStep >= 0) {
+            _stepTurned = true;          // hold + turn: the level, no toggle on release
             ch.stepLevel[_heldStep] = uint8_t(clampi(ch.stepLevel[_heldStep] + delta * 5, 0, 100));
         } else {
             ch.editParam(_param, delta * (_held[KeyShift] ? 10 : 1));
@@ -584,6 +600,7 @@ private:
     int _selected = 0;
     int _param = 0;
     int _heldStep = -1;
+    bool _stepTurned = false;        // the encoder turned while the S button was held
     bool _encoderHeld = false;
     bool _midiPage = false;          // SHIFT + T4
     int _midiField = 0;

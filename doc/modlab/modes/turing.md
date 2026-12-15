@@ -22,8 +22,14 @@ no bit flips, so it shows the loop as it would repeat.*
 | F4 | SCALE | OFF, CHROM, MAJOR, MINOR, PENT, MPENT | MPENT | quantizer |
 | F5 | RATE | 1/4, 1/3, 1/2, 2/3, 3/4, 1/1, 6/4, 2/1, 3/1, 4/1, 6/1, 8/1, 12/1, 16/1 | 1/1 | step length in clocks: 1/1 = a step on every clock, 2/1 = every 2nd clock, 1/2 = two steps per clock, 6/4 = one and a half clocks |
 
+**Steps on / off:** the S1–S16 LEDs show which steps of the loop fire their
+gate (green), as the machine has them. **Tap** S*n* to turn step *n* on or off.
+It stays as you set it, loop after loop, until FLIP changes that step: the
+machine's change then replaces yours (with FLIP at 0 / LOCK, your change stays).
+
 Per-step **levels** (0–100 %, in 5 % steps, default 100 %): hold S1–S16 and
-turn the encoder. The screen shows bars for the loop while a step is held.
+turn the encoder (holding and turning doesn't toggle the step). The screen
+shows bars for the loop while a step is held: filled = on, outline = off.
 
 ## How it works
 
@@ -74,11 +80,22 @@ bits. A locked loop and its levels therefore line up and repeat together.
 ![Holding S5 shows the step levels of the loop](../screens/turing-step-levels.png)
 
 *Hold S5 and turn the encoder to set step 5's level. The bars show the levels
-of the 8 steps in the loop, the held one bright. Above the buttons, green
-LEDs mark steps in the loop with a level above 0, red the current step.*
+of the 8 steps in the loop, the held one bright; steps that are off are
+outlines. Above the buttons, green LEDs mark the steps that are on, red the
+current step.*
 
-LEDs while a TURING channel is selected: **green** = steps within LENGTH whose
-level is above 0, **red** = current step.
+LEDs while a TURING channel is selected: **green** = steps within LENGTH that
+are on (fire their gate), **red** = the current step (yellow: current and on).
+
+## Steps on / off
+
+A Turing machine's gate is the register bit that shifts in at each step, so a
+step is "on" when its bit is 1. A tap on S*n* flips that bit. The bit also
+feeds the CV (the output is the low 8 bits), so turning a step on or off
+also changes the pitches of the next few steps a little: that's how the
+machine works. The bit stays until step *n* comes round with FLIP choosing to
+flip it; then the machine's value wins. Taps are saved to the SD card like
+any edit (5 s after the last one).
 
 ## MIDI out
 

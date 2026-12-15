@@ -7,7 +7,8 @@
 // the FAT and directory sectors. So ModLab writes only when something it
 // would lose has changed, and not at a fixed rate:
 //
-//   - the patch (engine types, params, step levels, GLIDE, MIDI settings):
+//   - the patch (engine types, params, step levels, GLIDE, MIDI settings,
+//     cross-mod routing, S taps that turn steps on / off):
 //     saved EditDelayMs after the last edit, so a burst of encoder turns
 //     is one write
 //   - engine state worth keeping (TURING loops, EngineDesc::saveKey): saved at
@@ -45,6 +46,7 @@ inline uint32_t patchKey(const Channel *channels, int count) {
         h = fnv1a(h, ch.stepLevel, int(sizeof(ch.stepLevel)));
         h = fnv1a(h, &ch.glide, int(sizeof(ch.glide)));
         h = fnv1a(h, midi, 4);
+        h = fnv1a(h, &ch.stepEdits, 1);
         for (const auto &slot : ch.mod) {
             uint8_t m[2] = { slot.source, uint8_t(slot.amount) };
             h = fnv1a(h, m, 2);

@@ -56,10 +56,9 @@ inline void panelLeds(const Channel *channels, int selected, PanelLeds &leds, bo
     int len = steps ? ch.stepCount() : 0;
     int current = steps ? ch.currentStep() : -1;
     for (int s = 0; s < MaxSteps; ++s) {
-        bool active = s == current;
-        bool inLoop = s < len;
-        leds.red[stepToKey(s)] = active;
-        leds.green[stepToKey(s)] = inLoop && !active && ch.stepLevel[s] > 0;
+        // green: the step is on (fires its gate); red: the step playing now
+        leds.red[stepToKey(s)] = s == current;
+        leds.green[stepToKey(s)] = s < len && ch.stepOn(s);
     }
 }
 
@@ -113,12 +112,15 @@ public:
 
         // scope / step view
         if (ui.heldStep >= 0 && (ch.desc().flags & HasSteps)) {
+            // a step's level as a bar: filled if the step is on, an outline if off
             for (int s = 0; s < ch.stepCount(); ++s) {
-                int h = ch.stepLevel[s] * 28 / 100;
+                int h = std::max(1, ch.stepLevel[s] * 28 / 100);
                 c.setColor(s == ui.heldStep ? Color::Bright : Color::Medium);
-                c.fillRect(4 + s * 15, 42 - h, 12, h);
+                if (ch.stepOn(s)) c.fillRect(4 + s * 15, 42 - h, 12, h);
+                else c.drawRect(4 + s * 15, 42 - h, 12, h);
             }
-            FixedStringBuilder<24> info("STEP %d  %d%%", ui.heldStep + 1, ch.stepLevel[ui.heldStep]);
+            FixedStringBuilder<24> info("STEP %d  %d%%  %s", ui.heldStep + 1, ch.stepLevel[ui.heldStep],
+                                        ch.stepOn(ui.heldStep) ? "ON" : "OFF");
             c.setColor(Color::Bright);
             c.drawText(180, 20, info);
         } else {

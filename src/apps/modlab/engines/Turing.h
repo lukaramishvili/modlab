@@ -146,6 +146,28 @@ inline void turingTick(TuringState &s, const TickIn &in, TickOut &out) {
     out.taps[TuringTapBit] = float((s.reg >> 3) & 1);
 }
 
+// Steps on / off (the S buttons). A step's gate is the register bit shifted
+// in at that step: at the current step s it is bit 0, and step t's is bit
+// (s - t) mod LENGTH, which stays its bit until the step comes round again and
+// recycles it (and FLIP may flip it: the machine's change replaces the user's).
+inline int turingStepBit(const TuringState &s, const int *p, int t) {
+    int len = clampi(p[TmLength], 2, MaxSteps);
+    if (t < 0 || t >= len) return -1;
+    return ((s.step - t) % len + len) % len;
+}
+
+inline bool turingStepOn(const TuringState &s, const int *p, int t) {
+    int bit = turingStepBit(s, p, t);
+    return bit >= 0 && ((s.reg >> bit) & 1);
+}
+
+// Turns step t on or off. The bit is also part of the next steps' CV (the low
+// 8 bits), as in any Turing machine: the pitches change along with the gate.
+inline void turingToggleStep(TuringState &s, const int *p, int t) {
+    int bit = turingStepBit(s, p, t);
+    if (bit >= 0) s.reg = uint16_t(s.reg ^ (1u << bit));
+}
+
 inline void turingFormat(int index, int v, char *buf, int len) {
     switch (index) {
     case TmProb:   snprintf(buf, len, v == 0 ? "LOCK" : "%d%%", v); return;

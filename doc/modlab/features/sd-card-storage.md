@@ -4,7 +4,8 @@ Status: **implemented** (simulator tested; not yet on a real module).
 
 ModLab keeps the whole patch on the SD card and loads it at power-on:
 every channel's mode, parameters, step levels, GLIDE, MIDI page settings,
-and the **TURING registers**, so a loop you liked comes back after a power
+**cross-modulation routing** (sources and amounts), and the **TURING
+registers** (with the steps you turned on / off), so a loop you liked comes back after a power
 cycle. The selected channel and parameter come back too.
 
 ## Using it
@@ -33,7 +34,7 @@ something would be lost, and never on a timer alone.**
 
 | Trigger | When |
 |---|---|
-| An edit (mode, parameter, step level, GLIDE, MIDI setting) | 5 s after the **last** edit, so a burst of encoder turns is one write |
+| An edit (mode, parameter, step level, step on / off, GLIDE, MIDI setting, cross-mod source or amount) | 5 s after the **last** edit, so a burst of encoder turns is one write |
 | A TURING loop changing (FLIP above 0 rewrites it) | at most every **5 minutes**, only while it changes |
 | SHIFT + T1 | at once |
 | A save failed (no card) | the next automatic try 60 s later |

@@ -506,6 +506,19 @@ int main() {
         t += SavePolicy::RetryMs;
         assert(p.due(t, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));
         p.saved(t, patchKey(chs, NumChannels), stateKey(chs, NumChannels));
+        // engine type, routing and S taps are edits: saved EditDelayMs after them
+        auto editSaves = [&] (const char *what) {
+            uint32_t at = t + 1000;
+            assert(!p.due(at, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));
+            assert(p.due(at + SavePolicy::EditDelayMs, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));
+            t = at + SavePolicy::EditDelayMs;
+            p.saved(t, patchKey(chs, NumChannels), stateKey(chs, NumChannels));
+            (void)what;
+        };
+        chs[2].setType(EngineType::Lfo, rng);                                 editSaves("engine type");
+        chs[1].mod[TmRange] = { channelSource(2, SrcCv), DefaultModAmount };  editSaves("routing");
+        chs[1].mod[TmRange].amount = 80;                                      editSaves("amount");
+        chs[1].toggleStep(2);                                                 editSaves("step tap");
         chs[1].state.turing.reg ^= 3;                                         // the loop changed
         assert(!p.due(t + SavePolicy::StateIntervalMs - 1, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));
         assert(p.due(t + SavePolicy::StateIntervalMs, patchKey(chs, NumChannels), stateKey(chs, NumChannels), false));
@@ -743,6 +756,48 @@ int main() {
         float v; bool bp;
         assert(!sourceValue(channelSource(0, SrcTap0 + 3), src, v, bp));
         printf("Cross-mod: tags round trip, LFO -> TURING FLIP sweeps %d..%d, feedback ok\n", lo, hi);
+    }
+
+    // steps on / off (S1..S16): the LEDs show the loop's gates, a tap turns a
+    // step on / off, and it stays so until FLIP changes that step
+    {
+        Rng rng;
+        Channel tm;
+        tm.setType(EngineType::Turing, rng);
+        tm.params[TmProb] = 0;                       // locked
+        tm.params[TmLength] = 8;
+        auto step = [&] () {                         // one clock; returns whether the step fired
+            bool fired = false;
+            for (int ms = 0; ms < 20; ++ms) { tm.tick(0.001f, ms == 0 ? 1 : 0, &rng); fired |= tm.fired; }
+            return fired;
+        };
+        for (int i = 0; i < 8; ++i) step();
+        // the LEDs predict the next loop
+        bool predicted[8], seen[8];
+        for (int t = 0; t < 8; ++t) predicted[t] = tm.stepOn(t);
+        for (int i = 0; i < 8; ++i) { bool f = step(); seen[tm.currentStep()] = f; }
+        for (int t = 0; t < 8; ++t) assert(seen[t] == predicted[t]);
+        assert(!tm.stepOn(8) && !tm.stepOn(15));    // outside the loop
+        // toggle step 3 (not the one playing): the next two loops follow it, the others don't change
+        int t3 = (tm.currentStep() + 3) % 8;
+        bool was = tm.stepOn(t3);
+        tm.toggleStep(t3);
+        assert(tm.stepOn(t3) == !was);
+        for (int loop = 0; loop < 2; ++loop) {
+            for (int i = 0; i < 8; ++i) { bool f = step(); seen[tm.currentStep()] = f; }
+            for (int t = 0; t < 8; ++t) assert(seen[t] == (t == t3 ? !was : predicted[t]));
+        }
+        // FLIP 100 %: every step flips as it comes round; the machine's change replaces the user's
+        tm.params[TmProb] = 100;
+        for (int i = 0; i < 8; ++i) { bool f = step(); seen[tm.currentStep()] = f; }
+        assert(seen[t3] == was);
+        for (int t = 0; t < 8; ++t) assert(seen[t] == !(t == t3 ? !was : predicted[t]));
+        // engines without steps: nothing
+        Channel lfo;
+        lfo.setType(EngineType::Lfo, rng);
+        assert(!lfo.stepOn(0));
+        lfo.toggleStep(0);
+        printf("Steps on / off: LEDs predict the loop, a tap holds until FLIP changes the step\n");
     }
 
     printf("all engine tests passed\n");

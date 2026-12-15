@@ -17,6 +17,7 @@ simulator. It has **not been run on real hardware yet**.
 | F1..F5 | F1..F5 | select one of the 5 parameters at the bottom of the screen |
 | Turn encoder | mouse wheel | edit the selected parameter (hold SHIFT for x10) |
 | Hold encoder + turn | hold Space + wheel | change engine type: OFF / LFO / TURING / SLEW / RANDOM |
+| Tap S1..S16 | A..K / Z..M,COMMA | step on / off (Turing; LEDs green = on, red = playing). FLIP may change it back later |
 | Hold S1..S8 / S9..S16 + turn | hold A..K / Z..M,COMMA + wheel | per-step level, 0-100 % (Turing) |
 | SHIFT + T1 | Left Shift + Q | save to the SD card now (it also saves by itself 5 s after an edit; loads at power-on) |
 | PLAY | 1 | pause / continue every channel (CVs hold, gates low, MIDI notes end); PLAY LED green = running, red = paused |

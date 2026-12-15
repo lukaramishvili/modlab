@@ -26,6 +26,7 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 | turn encoder | mouse wheel | change the selected parameter |
 | SHIFT + turn | Left Shift + wheel | change it in steps of 10 |
 | hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING → SLEW → RANDOM |
+| tap S1–S16 | A–K / Z–M, comma | step on / off (TURING only; green LED = on) |
 | hold S1–S16 + turn | hold A–K / Z–M, comma + wheel | per-step level (TURING only) |
 | hold T1–T8 + turn | hold Q–I + wheel | that channel's GLIDE, any mode: CCW slows rises, CW slows falls |
 | CLK IN | F10 (toggles a running clock) | clock for clocked modes |
