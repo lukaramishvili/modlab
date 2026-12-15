@@ -99,6 +99,7 @@ private:
         _snap.tempo = _s.saveTempo;
         _snap.ui.channel = _s.uiChannel;
         _snap.ui.param = _s.uiParam;
+        for (int i = 0; i < NumChannels; ++i) _snap.ui.channelParams[i] = _s.uiChannelParams[i];
         int len = writeSnapshotJson(_snap, _json, sizeof(_json), false);
         bool ok = len < int(sizeof(_json)) && mount() && writeFile(len);
         if (ok) {

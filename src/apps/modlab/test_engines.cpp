@@ -1310,6 +1310,23 @@ int main() {
         assert(patchKey(chs, NumChannels) == patchKey(chs, NumChannels, DefaultTempo));
         printf("TEMPO: 120 BPM = 125 ms, %d pulses in a minute at 133.3 BPM, steps 16/24/32 at 60/90/120, JSON, save key\n", pulses);
     }
+    // each channel's page and column (PAGE) round-trip in the ui object; left
+    // out, nothing is written and the reader keeps -1 (unknown)
+    {
+        static char json[SnapshotJsonMaxSize];
+        ModuleSnapshot a;
+        writeSnapshotJson(a, json, sizeof(json));
+        assert(!std::strstr(json, "channelParams"));
+        ModuleSnapshot b;
+        assert(readSnapshotJson(json, b) && b.ui.channelParams[0] == -1);
+        a.ui.channelParams[0] = 6;       // CH1: page 2, F2
+        a.ui.channelParams[5] = 3;       // CH6: page 1, F4
+        writeSnapshotJson(a, json, sizeof(json));
+        assert(std::strstr(json, "\"channelParams\": [6, 0, 0, 0, 0, 3, 0, 0]"));
+        assert(readSnapshotJson(json, b) && b.ui.channelParams[0] == 6 && b.ui.channelParams[5] == 3 && b.ui.channelParams[1] == 0);
+        assert(!readSnapshotJson("{\"version\": 1, \"ui\": { \"channelParams\": [10] }}", b));
+        printf("PAGE: each channel's page and column round-trip in the ui JSON\n");
+    }
     test303();
 
     printf("all engine tests passed\n");

@@ -82,7 +82,8 @@ suspending it first).
 | `clock.period` | seconds between clocks as the engine measures them; `0` = no clock expected. With no external clock the module runs at 0.125 s (8 Hz) |
 | `clock.sinceLast` | seconds since the last clock, in `[0, period)`. Places the next steps in the scope forecast |
 | `ui.channel` | selected channel 0–7 (T1–T8): the one on screen |
-| `ui.param` | selected parameter 0–4 (F1–F5): highlighted in the bottom row |
+| `ui.param` | the selected channel's parameter, 0–9 (page 2 = 5–9): highlighted in the bottom row |
+| `ui.channelParams` | each channel's own selection, page × 5 + column (0–9), 8 numbers: what PAGE and F1–F5 last chose on it. Written once any is known; left out, the selected channel takes `ui.param` and the others page 1, F1 |
 | `ui.heldStep` | a held step button 0–15 shows the **step view** instead of the scope (engines with steps); `-1` = none |
 | `ui.picker`, `ui.pickerChannel`, `ui.pickerHover` | a cross-mod picker: 0 none, 1 source channels (SHIFT + F*x*), 2 one channel's sources, 3 destination (PAGE + T3); its channel (2: the source, 3: the destination) and hovered tile |
 | `ui.paused` | PLAY toggled off: drawn as PAUSED with a red PLAY LED, scopes and forecast stand still |
