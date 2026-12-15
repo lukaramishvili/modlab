@@ -31,7 +31,7 @@ format, including `"run"`, `"cvIn"`, captions and the `"panel"` marks
   LEDs `panelLeds`, the same functions the module runs. Held buttons from
   the state's `ui` are drawn pressed.
 - **`"run": s`** ticks the module forward s seconds first, as the engine task
-  would (internal 8 Hz clock unless the state has one, CV inputs held at
+  would (the internal clock at the state's `"tempo"` unless it has a `"clock"`, CV inputs held at
   `"cvIn"`), so the scope has a trace.
 - **Deterministic:** the same state gives the same bytes on every machine.
   Compiled with `-ffp-contract=off` (no fused multiply-add on ARM Macs), no

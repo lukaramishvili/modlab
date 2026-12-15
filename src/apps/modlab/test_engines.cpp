@@ -814,6 +814,66 @@ int main() {
         printf("Steps on / off: LEDs predict the loop, a tap holds until FLIP changes the step\n");
     }
 
+    // TEMPO: the internal clock's period, fractional tempos, the JSON key, the save key
+    {
+        assert(internalClockPeriodMs(DefaultTempo) == 125.f);         // 120 BPM 16ths = 8 Hz
+        assert(std::fabs(internalClockPeriodMs(900) - 166.6667f) < 0.001f);
+        assert(internalClockPeriodMs(1) == internalClockPeriodMs(MinTempo));   // clamped
+        assert(internalClockPeriodMs(MaxTempo) == 15.f);
+
+        // 133.3 BPM: 533.2 pulses a minute, on whole ms, exact on average
+        ModuleSnapshot snap;
+        Rng r;
+        snap.channels[0].setType(EngineType::Slew, r);      // STEP, DIV 1: a step per pulse
+        snap.tempo = 1333;
+        int pulses = 0;
+        for (int ms = 0; ms < 60000; ++ms) {
+            runSnapshot(snap, 1);
+            pulses += snap.channels[0].stepped;
+        }
+        assert(pulses == 533);
+        assert(std::fabs(snap.clock.period - internalClockPeriodMs(1333) * 0.001f) < 1e-6f);
+
+        // runSnapshot follows the tempo: at 60 BPM a pulse-stepped channel steps half as often as at 120
+        auto steps = [] (int tempo) {
+            ModuleSnapshot sn;
+            Rng rr;
+            sn.channels[0].setType(EngineType::Slew, rr);
+            sn.tempo = tempo;
+            int n = 0;
+            for (int ms = 0; ms < 4000; ++ms) {
+                runSnapshot(sn, 1);
+                n += sn.channels[0].stepped;
+            }
+            return n;
+        };
+        int at120 = steps(1200), at60 = steps(600), at90 = steps(900);
+        assert(at120 == 32 && at60 == 16 && at90 == 24);
+
+        // JSON: "tempo": 98.5 round trip; out of range refused
+        static char json[SnapshotJsonMaxSize];
+        ModuleSnapshot a;
+        a.tempo = 985;
+        writeSnapshotJson(a, json, sizeof(json));
+        assert(std::strstr(json, "\"tempo\": 98.5,"));
+        ModuleSnapshot b;
+        assert(readSnapshotJson(json, b) && b.tempo == 985);
+        ModuleSnapshot c;
+        assert(readSnapshotJson("{\"version\": 1}", c) && c.tempo == DefaultTempo);
+        assert(!readSnapshotJson("{\"version\": 1, \"tempo\": 0.5}", c));
+        assert(!readSnapshotJson("{\"version\": 1, \"tempo\": 1000.1}", c));
+        assert(readSnapshotJson("{\"version\": 1, \"tempo\": 1000}", c) && c.tempo == MaxTempo);
+        a.ui.tempoHeld = true;
+        writeSnapshotJson(a, json, sizeof(json));
+        assert(readSnapshotJson(json, b) && b.ui.tempoHeld);
+
+        // a tempo change is a patch change (saved to the SD card)
+        Channel chs[NumChannels];
+        assert(patchKey(chs, NumChannels, 1200) != patchKey(chs, NumChannels, 1201));
+        assert(patchKey(chs, NumChannels) == patchKey(chs, NumChannels, DefaultTempo));
+        printf("TEMPO: 120 BPM = 125 ms, %d pulses in a minute at 133.3 BPM, steps 16/24/32 at 60/90/120, JSON, save key\n", pulses);
+    }
+
     printf("all engine tests passed\n");
     return 0;
 }

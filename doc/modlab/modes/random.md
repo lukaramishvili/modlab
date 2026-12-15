@@ -39,8 +39,8 @@ Each step (every DIV clocks):
 | 30–70 % | holds, then a glide that lands on the beat |
 | 100 % | always moving: smooth random, passing through each value on the step |
 
-The step length is DIV × the measured clock period (0.125 s, the internal
-clock, until one is measured).
+The step length is DIV × the clock period: measured on CLK IN, or the
+internal clock's at TEMPO (0.125 s at 120 BPM).
 
 - **Clock early** (the tempo went up): the step still takes its value at
   once. The real step wins over the prediction, so a glide may be cut short
@@ -64,7 +64,7 @@ A CC following the output (like the LFO), on the channel's MIDI page.
 
 ## Clock and reset
 
-Steps come on CLK IN, or the internal 8 Hz clock. RST IN restarts the DIV
+Steps come on CLK IN, or the internal clock at TEMPO ([../features/tempo.md](../features/tempo.md)). RST IN restarts the DIV
 count, so the next clock is a step.
 
 ## Patch ideas

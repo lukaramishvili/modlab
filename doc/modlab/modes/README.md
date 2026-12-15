@@ -29,6 +29,7 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 | tap S1–S16 | A–K / Z–M, comma | step on / off (TURING only; green LED = on; [steps-on-off.md](../features/steps-on-off.md)) |
 | hold S1–S16 + turn | hold A–K / Z–M, comma + wheel | per-step level (TURING only) |
 | hold T1–T8 + turn | hold Q–I + wheel | that channel's GLIDE, any mode: CCW slows rises, CW slows falls ([glide.md](../features/glide.md)) |
+| hold TEMPO + turn | hold 2 + wheel | the internal clock's tempo, 1 BPM a detent; also push the encoder (hold Space): 0.1 BPM; SHIFT: ×10 ([tempo.md](../features/tempo.md)) |
 | PLAY | 1 | pause / continue the whole module ([play-pause.md](../features/play-pause.md)) |
 | SHIFT + PLAY | Left Shift + 1 | restart every channel |
 | SHIFT + F1–F5 | Left Shift + F1–F5 | choose that parameter's cross-mod source ([cross-modulation](#cross-modulation)) |
@@ -53,7 +54,8 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
   module's stored CV calibration (1 V/oct accurate on hardware; default
   calibration in the simulator).
 - **Clock:** rising edges on CLK IN. If no clock arrives for 2 s, ModLab
-  switches to an **internal clock of 8 Hz** (16th notes at 120 BPM). Only
+  switches to its **internal clock: 16th notes at TEMPO** (120 BPM = 8 Hz by
+  default; hold TEMPO + turn, [tempo.md](../features/tempo.md)). Only
   clocked modes use it; the LFO is free-running.
 - **Reset:** a rising edge on RST IN resets every channel's phase, step
   counter and clock divider (see each mode for details).

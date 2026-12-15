@@ -164,6 +164,7 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
     snapshotjson::Writer w = { buf, len, 0 };
     w.put("{\n  \"format\": \"modlab-state\",\n  \"version\": %d,\n", SnapshotVersion);
     w.put("  \"rng\": %u,\n", unsigned(snap.rng));
+    w.put("  \"tempo\": %d.%d,\n", snap.tempo / 10, snap.tempo % 10);
     w.put("  \"cvIn\": [");
     for (int i = 0; i < NumCvInputs; ++i) {
         if (i) w.put(", ");
@@ -177,9 +178,10 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
     w.put(" },\n");
     const UiSnapshot &ui = snap.ui;
     w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"heldTrack\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s, \"midiPage\": %s, \"midiField\": %d, "
-          "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d, \"paused\": %s },\n",
+          "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d, \"paused\": %s, \"tempoHeld\": %s },\n",
           ui.channel, ui.param, ui.heldStep, ui.heldTrack, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false",
-          ui.midiPage ? "true" : "false", ui.midiField, ui.picker, ui.pickerChannel, ui.pickerHover, ui.heldParam, ui.paused ? "true" : "false");
+          ui.midiPage ? "true" : "false", ui.midiField, ui.picker, ui.pickerChannel, ui.pickerHover, ui.heldParam, ui.paused ? "true" : "false",
+          ui.tempoHeld ? "true" : "false");
     w.put("  \"channels\": [\n");
     for (int i = 0; i < NumChannels; ++i) {
         const Channel &ch = snap.channels[i];
@@ -478,6 +480,13 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         ++i;
                     }
                 }
+            } else if (std::strcmp(name, "tempo") == 0) {
+                // BPM, to a tenth
+                double bpm;
+                if (r.number(bpm)) {
+                    if (!(bpm >= MinTempo / 10.0 && bpm <= MaxTempo / 10.0)) r.fail("tempo must be 1..1000 BPM");
+                    else snap.tempo = int(std::lround(bpm * 10.0));
+                }
             } else if (std::strcmp(name, "rng") == 0) {
                 double v;
                 if (r.number(v)) {
@@ -512,6 +521,7 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         else if (std::strcmp(name, "pickerChannel") == 0) r.integer(ui.pickerChannel, 0, NumChannels - 1);
                         else if (std::strcmp(name, "pickerHover") == 0) r.integer(ui.pickerHover, 0, MaxPickerItems - 1);
                         else if (std::strcmp(name, "paused") == 0) r.boolean(ui.paused);
+                        else if (std::strcmp(name, "tempoHeld") == 0) r.boolean(ui.tempoHeld);
                         else if (std::strcmp(name, "heldParam") == 0) r.integer(ui.heldParam, -1, NumParams - 1);
                         else r.skip();
                                     }

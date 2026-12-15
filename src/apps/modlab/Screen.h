@@ -25,6 +25,7 @@ static constexpr int KeyTrack0 = 16;
 static constexpr int KeyF0 = 32;
 static constexpr int KeySteps = 8;                  // SHIFT + S1, "STEPS" on the panel: back to the main view
 static constexpr int KeyPlay = 24;                  // PLAY: pause / continue; SHIFT + PLAY: restart
+static constexpr int KeyTempo = 25;                 // hold TEMPO + turn: the internal clock's tempo
 static constexpr int KeyShift = 30;
 static constexpr int KeyPage = 31;
 static constexpr int KeyMidiPage = KeyTrack0 + 3;   // SHIFT + T4, "MIDI OUTPUT" on the panel
@@ -97,6 +98,8 @@ public:
         // a T button is held (to edit it)
         if (ui.notice) {
             c.drawText(100, 7, storageEventText(ui.notice));
+        } else if (ui.tempoHeld) {
+            drawTempo(c, ui);
         } else if (ui.paused && ui.heldTrack < 0) {
             c.fillRect(100, 2, 2, 5);                  // a pause sign
             c.fillRect(104, 2, 2, 5);
@@ -248,6 +251,13 @@ private:
             if (i) c.line(x + i, prev, x + 1 + i, yy);
             prev = yy;
         }
+    }
+
+    // hold TEMPO: the internal clock's tempo; a clock on CLK IN overrides it
+    static void drawTempo(Canvas &c, const UiSnapshot &ui) {
+        FixedStringBuilder<32> tempo("TEMPO %d.%d BPM", ui.tempo / 10, ui.tempo % 10);
+        c.drawText(100, 7, tempo);
+        if (ui.externalClock) c.drawText(104 + c.textWidth(tempo), 7, "CLK IN");
     }
 
     void drawPicker(Canvas &c, const Channel &ch, const UiSnapshot &ui,
@@ -489,6 +499,7 @@ private:
             else info("CV -5..+5V = 0..127");
         } else if (field == MfChannel) info("MIDI CHANNEL %d", ch.midiChannel + 1);
         else if (field == MfCc) info("CC %d %s", ch.midiCc, ccName);
+        else if (ui.tempoHeld) info("TEMPO %d.%d BPM%s", ui.tempo / 10, ui.tempo % 10, ui.externalClock ? " (CLK IN)" : "");
         else if (velHeld) info("VELOCITY FROM %s %+d%%", velTag, int(velMod.amount));
         else if (velTag[0]) info("VELOCITY FROM %s, NOW %d", velTag, velocity);
         else info("NOTE VELOCITY %d", ch.midiVelocity);

@@ -20,6 +20,7 @@
 // See doc/modlab/features/sd-card-storage.md.
 
 #include "Engines.h"
+#include "Snapshot.h"           // DefaultTempo
 
 namespace modlab {
 
@@ -34,9 +35,10 @@ inline uint32_t fnv1a(uint32_t h, const void *data, int len) {
     return h;
 }
 
-// The patch: what the user set.
-inline uint32_t patchKey(const Channel *channels, int count) {
+// The patch: what the user set (TEMPO included).
+inline uint32_t patchKey(const Channel *channels, int count, int tempo = DefaultTempo) {
     uint32_t h = 2166136261u;
+    h = fnv1a(h, &tempo, int(sizeof(tempo)));
     for (int i = 0; i < count; ++i) {
         const Channel &ch = channels[i];
         uint8_t type = uint8_t(ch.type);

@@ -45,6 +45,7 @@ struct SharedState {
     volatile uint32_t lastExternalClock = 0;
     volatile bool externalClockSeen = false;
     volatile uint32_t externalPeriod = 0;   // ticks between the last two external clocks
+    volatile int tempo = DefaultTempo;      // TEMPO, tenths of a BPM: the internal clock (UI writes, engine reads)
 
     // what the engines could follow this tick (written by the engine task): the
     // CV inputs in volts, then the channel outputs; for forecasts and snapshots
@@ -59,8 +60,10 @@ struct SharedState {
     // at the start of a tick when asked.
     std::atomic<uint32_t> captureRequest{0}, captureDone{0};
     Channel saveCopy[NumChannels];
+    int saveTempo = DefaultTempo;           // the tempo with saveCopy
     std::atomic<uint32_t> loadRequest{0}, loadDone{0};
     const Channel *loadFrom = nullptr;
+    int loadTempo = DefaultTempo;           // the tempo with loadFrom
     UiSnapshot loadedUi;                    // the selection to restore with a load
     std::atomic<uint32_t> uiLoads{0};
     std::atomic<uint32_t> saveRequests{0};  // SHIFT + T1 presses (UI -> storage)
@@ -117,7 +120,11 @@ public:
 
     // After a snapshot is loaded: the internal clock continues from the
     // snapshot's clock phase.
-    void restoreClock() { _lastInternal = _s.lastClockTick; }
+    void restoreClock() {
+        uint32_t now = os::ticks();
+        _prevTick = now;
+        _internalMs = float(now - _s.lastClockTick) * tickMs();
+    }
 
     void update() {
         uint32_t now = os::ticks();
@@ -125,25 +132,34 @@ public:
         applyCommands();
         serviceStorage();
 
-        // external clock, or internal 8 Hz (120 BPM 16ths) fallback
+        // external clock, or the internal one: 16ths at TEMPO (120 BPM = 8 Hz).
+        // The internal period is fractional (TEMPO has tenths of a BPM): pulses
+        // land on whole ms, and the average is exact.
         uint32_t pulses = _s.clockPulses;
         int clocks = int(pulses - _seenPulses);
         _seenPulses = pulses;
+        float elapsedMs = float(now - _prevTick) * tickMs();
+        _prevTick = now;
         uint32_t period;
+        float periodSeconds;
         bool external = _s.externalClockSeen && now - _s.lastExternalClock <= os::time::ms(2000);
         if (!external) {
-            period = os::time::ms(InternalClockMs);
-            if (now - _lastInternal >= period) {
-                _lastInternal = now;
+            float periodMs = internalClockPeriodMs(_s.tempo);
+            _internalMs += elapsedMs;
+            if (_internalMs >= periodMs) {
+                _internalMs -= periodMs;
+                if (_internalMs >= periodMs) _internalMs = 0.f;   // tempo raised a lot: one pulse, start over
                 clocks += 1;
             }
+            period = uint32_t(std::lround(periodMs / tickMs()));
+            periodSeconds = periodMs * 0.001f;
         } else {
             uint32_t p = _s.externalPeriod;
             period = p <= os::time::ms(2000) ? p : 0;
+            periodSeconds = period / float(os::time::ms(1000));
         }
         if (clocks > 0) _s.lastClockTick = now;
         _s.clockPeriod = period;
-        float periodSeconds = period / float(os::time::ms(1000));
 
         uint32_t resets = _s.resetPulses;
         uint32_t restarts = _s.restartRequests.load(std::memory_order_acquire);
@@ -162,7 +178,7 @@ public:
         if (!running) {
             if (_wasRunning) _midiOut.releaseAll();
             _wasRunning = false;
-            _lastInternal = now;                 // resume with a whole internal period
+            _internalMs = 0.f;                   // resume with a whole internal period
             for (int i = 0; i < NumChannels; ++i) {
                 auto &ch = _s.channels[i];
                 ch.gate = false;
@@ -236,11 +252,15 @@ private:
         uint32_t capture = _s.captureRequest.load(std::memory_order_acquire);
         if (capture != _s.captureDone.load(std::memory_order_relaxed)) {
             for (int i = 0; i < NumChannels; ++i) _s.saveCopy[i] = _s.channels[i];
+            _s.saveTempo = _s.tempo;
             _s.captureDone.store(capture, std::memory_order_release);
         }
         uint32_t load = _s.loadRequest.load(std::memory_order_acquire);
         if (load != _s.loadDone.load(std::memory_order_relaxed)) {
-            if (_s.loadFrom) for (int i = 0; i < NumChannels; ++i) _s.channels[i] = _s.loadFrom[i];
+            if (_s.loadFrom) {
+                for (int i = 0; i < NumChannels; ++i) _s.channels[i] = _s.loadFrom[i];
+                _s.tempo = _s.loadTempo;
+            }
             _s.loadDone.store(load, std::memory_order_release);
         }
     }
@@ -289,7 +309,10 @@ private:
     uint32_t _seenResets = 0;
     uint32_t _seenRestarts = 0;
     bool _wasRunning = true;
-    uint32_t _lastInternal = 0;
+    float _internalMs = 0.f;        // ms since the last internal clock pulse
+    uint32_t _prevTick = 0;
+
+    static float tickMs() { return 1000.f / float(os::time::ms(1000)); }
 };
 
 // ---------------------------------------------------------------------------
@@ -365,6 +388,7 @@ public:
         for (auto &h : _held) h = false;
         if (ui.heldParam >= 0 && ui.heldParam < NumParams) _held[KeyF0 + ui.heldParam] = true;
         _held[KeyShift] = ui.shiftHeld;
+        _held[KeyTempo] = ui.tempoHeld;
         _s.running.store(!ui.paused, std::memory_order_relaxed);
         if (_heldStep >= 0) _held[stepToKey(_heldStep)] = true;
         if (ui.heldTrack >= 0 && ui.heldTrack < NumChannels) _held[KeyTrack0 + ui.heldTrack] = true;
@@ -555,6 +579,18 @@ private:
 
     void encoderEvent(Encoder::Event event) {
         auto &ch = _s.channels[_selected];
+        if (event == Encoder::Up) { _encoderHeld = false; _encoderForTempo = false; return; }
+        if (_held[KeyTempo]) {
+            // hold TEMPO + turn: 1 BPM a detent; pushed in as well: 0.1 BPM;
+            // SHIFT: x10 (as the sequencer firmware's tempo page)
+            if (event == Encoder::Down) { _encoderHeld = true; _encoderForTempo = true; return; }
+            int delta = event == Encoder::Right ? 1 : -1;
+            int step = (_encoderHeld ? 1 : 10) * (_held[KeyShift] ? 10 : 1);
+            _s.tempo = clampi(_s.tempo + delta * step, MinTempo, MaxTempo);
+            return;
+        }
+        // pushed for a fine tempo edit, TEMPO let go first: not a mode change
+        if (_encoderForTempo) return;
         if (_picker != PickNone) {
             // a picker: turn = hover, press = choose
             if (event == Encoder::Down) pickerClick();
@@ -620,6 +656,9 @@ private:
         ui.pickerHover = _pickerHover;
         ui.heldParam = heldParam();
         ui.paused = !_s.running.load(std::memory_order_relaxed);
+        ui.tempoHeld = _held[KeyTempo];
+        ui.tempo = _s.tempo;
+        ui.externalClock = _s.externalClockSeen && os::ticks() - _s.lastExternalClock <= os::time::ms(2000);
         return ui;
     }
 
@@ -645,6 +684,7 @@ private:
     int _param = 0;
     int _heldStep = -1;
     bool _stepTurned = false;        // the encoder turned while the S button was held
+    bool _encoderForTempo = false;   // the encoder was pushed while TEMPO was held (until it's released)
     bool _encoderHeld = false;
     bool _midiPage = false;          // SHIFT + T4
     int _midiField = 0;
@@ -675,6 +715,7 @@ inline void captureModule(const SharedState &s, const UiTask &ui, ModuleSnapshot
     snap.rng = s.rng.s;
     snap.clock = s.clockForecast();
     for (int i = 0; i < NumCvInputs; ++i) snap.cvIn[i] = s.sources[i];
+    snap.tempo = s.tempo;
     ui.capture(snap);
 }
 
@@ -684,6 +725,7 @@ inline void restoreModule(const ModuleSnapshot &snap, SharedState &s, EngineTask
     while (s.commands.pop(dropped)) {}          // made for the state being replaced
     for (int i = 0; i < NumChannels; ++i) s.channels[i] = snap.channels[i];
     s.rng.s = snap.rng ? snap.rng : Rng().s;    // xorshift never leaves 0
+    s.tempo = snap.tempo;
     float ticksPerSecond = float(os::time::ms(1000));
     s.clockPeriod = uint32_t(std::lround(snap.clock.period * ticksPerSecond));
     s.lastClockTick = os::ticks() - uint32_t(std::lround(snap.clock.sinceLast * ticksPerSecond));

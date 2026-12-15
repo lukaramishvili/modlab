@@ -29,7 +29,7 @@ held ("GLIDE OFF" at 0).
 - The slew is exponential, applied after the engine and before the DAC, so
   the scope, MIDI CCs and cross-mod CV sources see the glided voltage. MIDI
   notes take the target pitch.
-- Without a known clock period, GLIDE times against the internal 8 Hz clock.
+- Without a clock on CLK IN, GLIDE times against the internal clock at TEMPO.
 - GLIDE is saved with the patch and kept when the mode changes.
 
 Ideas: RISE on a TURING for a 303-style slide up only; FALL on an LFO square

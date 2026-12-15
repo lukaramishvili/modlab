@@ -12,6 +12,7 @@ where it lives in the code. The modes (engines) have their own pages in
 | MIDI out (hardware, desktop, browser) | MIDI OUT jack / virtual port / Web MIDI | implemented | [desktop-midi-out.md](desktop-midi-out.md) |
 | Saving to the SD card | automatic, SHIFT + T1 now | implemented | [sd-card-storage.md](sd-card-storage.md) |
 | Play / pause | PLAY, SHIFT + PLAY | implemented | [play-pause.md](play-pause.md) |
+| Tempo (internal clock) | hold TEMPO + turn (pushed: 0.1 BPM) | implemented | [tempo.md](tempo.md) |
 | Steps on / off | tap S1–S16 | implemented (TURING) | [steps-on-off.md](steps-on-off.md) |
 | GLIDE | hold T1–T8 + turn | implemented | [glide.md](glide.md) |
 | CV inputs as sources | CV1–CV4 IN (simulator: the knobs below the panel) | implemented (untested on the module) | [cv-inputs.md](cv-inputs.md) |

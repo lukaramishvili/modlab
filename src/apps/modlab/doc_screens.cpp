@@ -54,7 +54,8 @@ static void renderScreen(const ModuleSnapshot &snap, uint8_t *pixels) {
     FrameBuffer8bit frameBuffer(ScreenW, ScreenH, pixels);
     float brightness = 1.f;
     Canvas canvas(frameBuffer, brightness);
-    const UiSnapshot &ui = snap.ui;
+    UiSnapshot ui = snap.ui;
+    ui.tempo = snap.tempo;                  // drawn with the module's TEMPO
     float sources[NumSources];
     snapshotSources(snap, sources);
     screen.draw(canvas, snap.channels[ui.channel], ui, snap.history[ui.channel], 0, snap.clock, sources,

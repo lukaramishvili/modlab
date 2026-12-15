@@ -23,8 +23,8 @@ forecast is flat because it assumes the source stays where it is.*
 | F4 | MODE | STEP, TRACK | STEP | sample on the clock, or follow continuously |
 | F5 | DIV | /1–/16 | /1 | STEP: a new target every DIV clocks |
 
-Until a clock has been measured, the clock period is taken as 0.125 s (the
-internal 8 Hz clock).
+Without a clock on CLK IN, the clock is the internal one at TEMPO (16ths;
+120 BPM = 0.125 s, [../features/tempo.md](../features/tempo.md)).
 
 ## How it works
 
@@ -59,7 +59,7 @@ A CC following the output (like the LFO), on the channel's MIDI page.
 
 ## Clock and reset
 
-STEP counts clocks for DIV (CLK IN, or the internal 8 Hz clock). RST IN
+STEP counts clocks for DIV (CLK IN, or the internal clock at TEMPO). RST IN
 restarts the count, so the next clock is a step. TRACK ignores clock and reset.
 
 ## Patch ideas

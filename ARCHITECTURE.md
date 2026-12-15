@@ -191,8 +191,9 @@ Engines are **data passed in, not class hierarchies**:
   installs the clock/reset interrupt handlers and sets the default patch
   (CH1 LFO, CH2 TURING).
 - `EngineTask::update()` (every 1 ms): applies queued UI commands, counts new
-  clock pulses. If there has been no external clock for 2 s, it uses an
-  internal 8 Hz clock. It handles reset, collects every **cross-modulation**
+  clock pulses. If there has been no external clock for 2 s, it uses the
+  internal clock: 16ths at TEMPO (`SharedState::tempo`, tenths of a BPM;
+  a fractional period, so pulses land on whole ms and average exactly). It handles reset, collects every **cross-modulation**
   source of the previous tick (`collectSources`), builds each channel's
   **effective params** from its slots (`modulatedParams`, Modulation.h),
   ticks all channels, converts volts with the **stored calibration**
