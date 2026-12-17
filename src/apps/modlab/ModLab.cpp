@@ -69,19 +69,28 @@ static EngineTask engine(state, adc, dac, gateOutput, midi, settings);
 static UiTask ui(state, blm, encoder, lcd);
 static StorageTask storage(state, volume);
 
-static os::PeriodicTask<1024> driverTask("driver", 3, os::time::ms(1), [] () {
+// finished updates, for the watchdog below
+static volatile uint32_t engineRuns = 0;
+static volatile uint32_t uiRuns = 0;
+static void watchTasks();
+
+// 3 KB: the watchdog draws the HANG screen from here
+static os::PeriodicTask<3072> driverTask("driver", 3, os::time::ms(1), [] () {
     shiftRegister.process();
     blm.process();
     encoder.process();
+    watchTasks();
 });
 
 static os::PeriodicTask<2048> engineTask("engine", 2, os::time::ms(1), [] () {
     engine.update();
+    engineRuns = engineRuns + 1;
 });
 
 // 6 KB: the scope forecast of a 303 VEL channel copies two channels (~0.75 KB each)
 static os::PeriodicTask<6144> uiTask("ui", 1, os::time::ms(UiIntervalMs), [] () {
     ui.update();
+    uiRuns = uiRuns + 1;
 });
 
 // lowest priority: an SD card write can take a while and must never delay the others
@@ -115,6 +124,36 @@ static void assertHandler(const char *filename, int line, const char *msg) {
     char where[64];
     snprintf(where, sizeof(where), "%s:%d", filename ? filename : "-", line);
     crashed("ERROR", msg, where);
+}
+
+// A task that stopped finishing its updates (stuck in a loop, or starved by a
+// task above it): show which, and where it is. The driver task runs above all
+// others, every ms. A task that is not running keeps its registers on its own
+// stack (FreeRTOS ARM_CM4F port): r4-r11 and EXC_RETURN at the top, then
+// s16-s31 if it used the FPU, then what the CPU saved (r0-r3, r12, lr, pc, psr).
+[[noreturn]] static void hung(os::TaskHandle task, const char *name, uint32_t rate) {
+    const uint32_t *sp = *reinterpret_cast<uint32_t *const *>(task);   // pxTopOfStack, the TCB's first member
+    const uint32_t *frame = sp + 9 + ((sp[8] & 0x10) ? 0 : 16);
+    char what[64], where[64];
+    snprintf(what, sizeof(what), "TASK %s STOPPED. ENGINE %lu TICKS/S", name, (unsigned long)rate);
+    snprintf(where, sizeof(where), "PC %08lx LR %08lx", (unsigned long)frame[6], (unsigned long)frame[5]);
+    crashed("HANG", what, where);
+}
+
+static void watchTasks() {
+    static uint32_t lastEngine, lastUi, engineSeen, uiSeen, rateStart, rateRuns;
+    uint32_t now = os::ticks();
+    uint32_t e = engineRuns, u = uiRuns;
+    if (e != lastEngine || engineSeen == 0) { lastEngine = e; engineSeen = now; }
+    if (u != lastUi || uiSeen == 0) { lastUi = u; uiSeen = now; }
+    // engine updates in the last second: 1000 when it keeps up
+    if (now - rateStart >= os::time::ms(1000)) {
+        state.engineRate = e - rateRuns;
+        rateRuns = e;
+        rateStart = now;
+    }
+    if (now - engineSeen > os::time::ms(500)) hung(engineTask.handle(), "ENGINE", state.engineRate);
+    if (now - uiSeen > os::time::ms(3000)) hung(uiTask.handle(), "UI", state.engineRate);
 }
 
 extern "C" {

@@ -42,6 +42,9 @@ struct SharedState {
     // Bumped by the engine task at the start of every tick, before it changes
     // `channels`. A copy taken while this stayed the same is consistent.
     std::atomic<uint32_t> engineTicks{0};
+    // engine updates in the last second, measured on the module (ModLab.cpp);
+    // fewer than 1000 means the outputs step. The simulator leaves it at 1000.
+    volatile uint32_t engineRate = 1000;
     Rng rng;                                // engine task only (and init, before the tasks run)
     CommandQueue<32> commands;              // UI -> engine, applied at the start of a tick (a PATT
                                             // switch sends one per channel)
@@ -963,6 +966,17 @@ private:
         for (int i = 0; i < NumSources; ++i) sources[i] = _s.sources[i];
         _screen.draw(_canvas, _view[_selected], uiState(_view), _history[_selected], _historyPos, _s.clockForecast(), sources,
                      _view, &_history[0][0]);
+        uint32_t rate = _s.engineRate;
+        if (rate < 990) {
+            // the engine falls behind: the outputs step (a module problem, never in the simulator)
+            char text[24];
+            snprintf(text, sizeof(text), "ENGINE %lu/S", (unsigned long)rate);
+            _canvas.setColor(Color::None);
+            _canvas.fillRect(150, 0, 106, 9);
+            _canvas.setColor(Color::Bright);
+            _canvas.setFont(Font::Tiny);
+            _canvas.drawText(152, 7, text);
+        }
         _lcd.draw(_frameBufferData);
     }
 
