@@ -11,6 +11,8 @@
 #include "Engines.h"
 #include "Modulation.h"
 
+#include <new>
+
 namespace modlab {
 
 static constexpr int SnapshotVersion = 1;
@@ -160,6 +162,14 @@ struct ModuleSnapshot {
         }
     }
 };
+
+// Puts a snapshot back to its defaults where it is. `snap = ModuleSnapshot()`
+// would first build a whole ~11 KB snapshot on the stack: more than the module's
+// storage task has (4 KB), which overran it and froze the module at start-up.
+inline void resetSnapshot(ModuleSnapshot &snap) {
+    snap.~ModuleSnapshot();
+    new (&snap) ModuleSnapshot();
+}
 
 // What the engines follow, as EngineTask builds it: the CV inputs, then each
 // channel's last output.

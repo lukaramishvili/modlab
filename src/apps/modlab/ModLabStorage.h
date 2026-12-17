@@ -72,7 +72,7 @@ private:
         size_t len = 0;
         if (file.read(_json, sizeof(_json) - 1, &len) != fs::OK || len == 0 || len >= sizeof(_json) - 1) return false;
         _json[len] = '\0';
-        _snap = ModuleSnapshot();
+        resetSnapshot(_snap);
         return readSnapshotJson(_json, _snap);
     }
 
@@ -94,7 +94,7 @@ private:
     }
 
     void save(uint32_t nowMs) {
-        _snap = ModuleSnapshot();
+        resetSnapshot(_snap);
         for (int i = 0; i < NumChannels; ++i) _snap.channels[i] = _s.saveCopy[i];
         _snap.tempo = _s.saveTempo;
         _snap.ui.channel = _s.uiChannel;

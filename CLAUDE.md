@@ -61,6 +61,10 @@ publishes the simulator to https://lukaramishvili.github.io/modlab/
   `setLed` ≥ 32.
 - Always build the DAC with the hwconfig type (`getDacType()`). There are two
   DAC variants.
+- Task stacks are small (1-6 KB, `ModLab.cpp`) and nothing checks them at
+  run time. No big locals or temporaries in task code: `x = ModuleSnapshot()`
+  built 11 KB on the storage task's 4 KB stack and froze the module at
+  start-up. The stm32 build fails on stack frames over 1.5 KB.
 - Never write flash sector 3 (0x0800C000). It holds the user's CV calibration.
 - Engines: no drivers, no OS calls, no heap, no `rand()`, C++11. Volts as
   `float`. Data passed in (`TickIn`/`TickOut`), no class hierarchies. New

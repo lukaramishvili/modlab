@@ -657,7 +657,7 @@ inline bool readPanel(Reader &r, PanelMarks &panel) {
 inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char **error = nullptr, int *errorOffset = nullptr) {
     snapshotjson::PendingMods pendingMods;
     using namespace snapshotjson;
-    snap = ModuleSnapshot();
+    resetSnapshot(snap);
     Reader r;
     r.p = r.start = json;
     char name[32];

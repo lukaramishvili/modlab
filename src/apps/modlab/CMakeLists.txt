@@ -9,6 +9,10 @@ include_directories(. ../sequencer)
 if(${PLATFORM} STREQUAL "stm32")
     add_executable(modlab ModLab.cpp ${sources})
     target_link_libraries(modlab core)
+    # Task stacks are 1-6 KB (ModLab.cpp) and nothing checks them at run time:
+    # an overrun silently corrupts the other tasks. A big local (such as
+    # `snap = ModuleSnapshot()`, an 11 KB temporary) fails the build instead.
+    target_compile_options(modlab PRIVATE -Werror=frame-larger-than=1536)
     platform_postprocess_executable(modlab)
     # same flash layout as the sequencer, so the stock bootloader can install it
     set_target_properties(modlab PROPERTIES LINK_FLAGS "-T ${CMAKE_SOURCE_DIR}/src/apps/sequencer/sequencer.ld")
