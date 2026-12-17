@@ -35,7 +35,13 @@ namespace modlab {
 
 // shared between the engine task, the UI task and the clock/reset interrupts
 struct SharedState {
+    // Written by the engine task. The UI task draws from its own copy (UiTask::copyChannels):
+    // the engine task has the higher priority and can stop the UI in the middle of
+    // reading a channel, for example between reading its type and its engine state.
     Channel channels[NumChannels];
+    // Bumped by the engine task at the start of every tick, before it changes
+    // `channels`. A copy taken while this stayed the same is consistent.
+    std::atomic<uint32_t> engineTicks{0};
     Rng rng;                                // engine task only (and init, before the tasks run)
     CommandQueue<32> commands;              // UI -> engine, applied at the start of a tick (a PATT
                                             // switch sends one per channel)
@@ -139,6 +145,7 @@ public:
     }
 
     void update() {
+        _s.engineTicks.fetch_add(1);        // before any change to the channels (see SharedState)
         uint32_t now = os::ticks();
 
         applyCommands();
@@ -417,10 +424,12 @@ public:
         }
         if (_noticeFrames > 0 && --_noticeFrames == 0) _notice = StorageNone;
 
+        copyChannels();
+
         // history of every channel, so switching channels shows the past at
         // once; paused, the scopes stand still
         if (_s.running.load(std::memory_order_relaxed)) {
-            for (int i = 0; i < NumChannels; ++i) _history[i][_historyPos] = _s.channels[i].cv;
+            for (int i = 0; i < NumChannels; ++i) _history[i][_historyPos] = _view[i].cv;
             _historyPos = (_historyPos + 1) % HistoryLen;
         }
 
@@ -428,15 +437,31 @@ public:
         draw();
     }
 
+    // A crash (ModLab.cpp): what happened and where, in place of the screen.
+    // Called with nothing else running; draws once.
+    void showCrash(const char *title, const char *line1, const char *line2) {
+        _canvas.setColor(Color::None);
+        _canvas.fill();
+        _canvas.setColor(Color::Bright);
+        _canvas.setFont(Font::Small);
+        _canvas.drawText(4, 10, title);
+        _canvas.setFont(Font::Tiny);
+        if (line1) _canvas.drawTextMultiline(4, 22, 248, line1);
+        if (line2) _canvas.drawTextMultiline(4, 38, 248, line2);
+        _canvas.drawText(4, 60, "PRESS ENCODER TO RESTART");
+        _lcd.draw(_frameBufferData);
+    }
+
     // LEDs and screen for the current state, without reading input or
     // advancing the scope history: what a snapshot looks like.
     void redraw() {
+        copyChannels();
         updateLeds();
         draw();
     }
 
     void capture(ModuleSnapshot &snap) const {
-        snap.ui = uiState();
+        snap.ui = uiState(_s.channels);
         for (int i = 0; i < NumChannels; ++i) {
             for (int k = 0; k < HistoryLen; ++k) snap.history[i][k] = _history[i][(_historyPos + k) % HistoryLen];
         }
@@ -899,16 +924,17 @@ private:
 
     void updateLeds() {
         PanelLeds leds;
-        panelLeds(_s.channels, _selected, leds, _s.running.load(std::memory_order_relaxed), _patternPage, _latched[_selected]);
+        panelLeds(_view, _selected, leds, _s.running.load(std::memory_order_relaxed), _patternPage, _latched[_selected]);
         // only indices 0..31 have LEDs (F1..F5 have none)
         for (int i = 0; i < NumLeds; ++i) _blm.setLed(i, leds.red[i] ? 0xff : 0, leds.green[i] ? 0xff : 0);
     }
 
-    // What the screen depends on besides the channel itself.
-    UiSnapshot uiState() const {
+    // What the screen depends on besides the channel itself, for these channels
+    // (the selected parameter depends on the selected channel's engine).
+    UiSnapshot uiState(const Channel *channels) const {
         UiSnapshot ui;
         ui.channel = _selected;
-        ui.param = param();
+        ui.param = paramOf(channels[_selected]);
         for (int i = 0; i < NumChannels; ++i) ui.channelParams[i] = _page[i] * NumParams + _col[i];
         ui.heldStep = _heldStep;
         ui.stepField = _stepField;
@@ -935,9 +961,21 @@ private:
     void draw() {
         float sources[NumSources];
         for (int i = 0; i < NumSources; ++i) sources[i] = _s.sources[i];
-        _screen.draw(_canvas, _s.channels[_selected], uiState(), _history[_selected], _historyPos, _s.clockForecast(), sources,
-                     _s.channels, &_history[0][0]);
+        _screen.draw(_canvas, _view[_selected], uiState(_view), _history[_selected], _historyPos, _s.clockForecast(), sources,
+                     _view, &_history[0][0]);
         _lcd.draw(_frameBufferData);
+    }
+
+    // A consistent copy of every channel for this frame: taken again if an
+    // engine tick ran meanwhile (see SharedState::engineTicks). A copy takes a
+    // few microseconds and a tick comes every millisecond, so a second try is rare.
+    void copyChannels() {
+        for (;;) {
+            uint32_t before = _s.engineTicks.load();
+            for (int i = 0; i < NumChannels; ++i) _view[i] = _s.channels[i];
+            std::atomic_thread_fence(std::memory_order_seq_cst);
+            if (_s.engineTicks.load() == before) return;
+        }
     }
 
     SharedState &_s;
@@ -947,6 +985,7 @@ private:
 
     static constexpr int HistoryLen = ScopeHistoryLen;
     float _history[NumChannels][HistoryLen] = {};  // ring buffers, _historyPos = oldest
+    Channel _view[NumChannels];                    // what this frame shows (copyChannels)
     int _historyPos = 0;
     Screen _screen;
 
@@ -963,8 +1002,8 @@ private:
 
     // The selected channel's parameter: its page (the last one the engine
     // has, if it has fewer) and column (the last one on that page, if fewer).
-    int param() const {
-        const Channel &ch = _s.channels[_selected];
+    int param() const { return paramOf(_s.channels[_selected]); }
+    int paramOf(const Channel &ch) const {
         int page = std::min(_page[_selected], ch.pageCount() - 1);
         int onPage = std::max(1, std::min(NumParams, ch.paramCount() - page * NumParams));
         return page * NumParams + std::min(_col[_selected], onPage - 1);

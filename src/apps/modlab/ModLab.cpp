@@ -25,6 +25,11 @@
 
 #include "drivers/SdCard.h"
 
+#include "core/Debug.h"
+
+#include <libopencm3/cm3/scb.h>
+#include <libopencm3/stm32/dma.h>
+
 using namespace modlab;
 
 extern "C" {
@@ -84,8 +89,62 @@ static os::PeriodicTask<4096> storageTask("storage", 0, os::time::ms(100), [] ()
     storage.update(os::ticks() / os::time::ms(1));
 });
 
+// ---------------------------------------------------------------------------
+// Crashes: show what happened on the screen instead of freezing silently.
+// A hard fault shows the task it happened in and the code address (PC; LR =
+// the caller): `arm-none-eabi-addr2line -Cfpe modlab <PC> <LR>` in the build
+// directory names the function and line. An assert or a task stack overflow
+// (FreeRTOS checks at each task switch) shows its message.
+// ---------------------------------------------------------------------------
+
+extern "C" void dma1_stream4_isr(void);
+
+[[noreturn]] static void crashed(const char *title, const char *line1, const char *line2) {
+    // the LCD finishes a frame in an interrupt that can't run now: poll it
+    while (DMA_SCR(DMA1, DMA_STREAM4) & DMA_SxCR_EN) dma1_stream4_isr();
+    ui.showCrash(title, line1, line2);
+    while (DMA_SCR(DMA1, DMA_STREAM4) & DMA_SxCR_EN) dma1_stream4_isr();
+    while (true) {
+        encoder.process();
+        Encoder::Event event;
+        if (encoder.nextEvent(event) && event == Encoder::Down) System::reset();
+    }
+}
+
+static void assertHandler(const char *filename, int line, const char *msg) {
+    char where[64];
+    snprintf(where, sizeof(where), "%s:%d", filename ? filename : "-", line);
+    crashed("ERROR", msg, where);
+}
+
+extern "C" {
+
+// frame: what the CPU saved when the fault hit (r0-r3, r12, lr, pc, psr)
+__attribute__((used)) void modlabHardFault(uint32_t *frame) {
+    const char *task = xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED ? pcTaskGetName(nullptr) : "start-up";
+    char what[64], where[64];
+    snprintf(what, sizeof(what), "IN TASK %s, CFSR %08lx HFSR %08lx", task, (unsigned long)SCB_CFSR, (unsigned long)SCB_HFSR);
+    snprintf(where, sizeof(where), "PC %08lx LR %08lx", (unsigned long)frame[6], (unsigned long)frame[5]);
+    crashed("CRASH", what, where);
+}
+
+// the saved frame is on the task's stack (PSP) or, in an interrupt, the main stack (MSP)
+__attribute__((naked)) void hard_fault_handler(void) {
+    __asm volatile(
+        "tst lr, #4\n"
+        "ite eq\n"
+        "mrseq r0, msp\n"
+        "mrsne r0, psp\n"
+        "b modlabHardFault\n");
+}
+
+} // extern "C"
+
 int main(void) {
     System::init();
+#if CONFIG_ENABLE_DEBUG
+    dbg_set_assert_handler(&assertHandler);
+#endif
     Console::init();
     HighResolutionTimer::init();
 
