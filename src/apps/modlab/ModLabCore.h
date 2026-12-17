@@ -440,9 +440,11 @@ public:
         draw();
     }
 
-    // A crash (ModLab.cpp): what happened and where, in place of the screen.
-    // Called with nothing else running; draws once.
-    void showCrash(const char *title, const char *line1, const char *line2) {
+    // A crash (ModLab.cpp): what happened and where, drawn into the frame
+    // buffer, which it returns (256 x 64, levels 0..15). The caller sends it to
+    // the LCD its own way: the LCD driver may be what got stuck.
+    const uint8_t *drawCrash(const char *title, const char *line1, const char *line2) {
+        _canvas.setBlendMode(BlendMode::Set);
         _canvas.setColor(Color::None);
         _canvas.fill();
         _canvas.setColor(Color::Bright);
@@ -452,7 +454,7 @@ public:
         if (line1) _canvas.drawTextMultiline(4, 22, 248, line1);
         if (line2) _canvas.drawTextMultiline(4, 38, 248, line2);
         _canvas.drawText(4, 60, "PRESS ENCODER TO RESTART");
-        _lcd.draw(_frameBufferData);
+        return _frameBufferData;
     }
 
     // LEDs and screen for the current state, without reading input or
@@ -970,7 +972,7 @@ private:
         if (rate < 990) {
             // the engine falls behind: the outputs step (a module problem, never in the simulator)
             char text[24];
-            snprintf(text, sizeof(text), "ENGINE %lu/S", (unsigned long)rate);
+            stbsp_snprintf(text, sizeof(text), "ENGINE %lu/S", (unsigned long)rate);
             _canvas.setColor(Color::None);
             _canvas.fillRect(150, 0, 106, 9);
             _canvas.setColor(Color::Bright);

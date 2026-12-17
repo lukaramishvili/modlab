@@ -117,22 +117,22 @@ inline void slewTick(SlewState &s, const TickIn &in, TickOut &out) {
 inline void slewFormat(int index, int v, char *buf, int len) {
     switch (index) {
     case SlSource:
-        if (v < NumCvInputs) snprintf(buf, len, "IN%d", v + 1);
-        else snprintf(buf, len, "CH%d", v - SourceCh0 + 1);
+        if (v < NumCvInputs) stbsp_snprintf(buf, len, "IN%d", v + 1);
+        else stbsp_snprintf(buf, len, "CH%d", v - SourceCh0 + 1);
         return;
     case SlGlide: {
         const SlewRatio &r = slewGlides[clampi(v, 0, SlewGlideCount - 1)];
-        if (r.num == 0) snprintf(buf, len, "OFF");
-        else if (r.num == r.den) snprintf(buf, len, "1:1");
-        else if (r.num == 1) snprintf(buf, len, "/%d", r.den);
-        else snprintf(buf, len, "x%d", r.num);
+        if (r.num == 0) stbsp_snprintf(buf, len, "OFF");
+        else if (r.num == r.den) stbsp_snprintf(buf, len, "1:1");
+        else if (r.num == 1) stbsp_snprintf(buf, len, "/%d", r.den);
+        else stbsp_snprintf(buf, len, "x%d", r.num);
         return;
     }
-    case SlCurve: snprintf(buf, len, "%s", v == SlewExp ? "EXP" : "LIN"); return;
-    case SlMode:  snprintf(buf, len, "%s", v == SlewTrack ? "TRACK" : "STEP"); return;
-    case SlDiv:   snprintf(buf, len, "/%d", v); return;
+    case SlCurve: stbsp_snprintf(buf, len, "%s", v == SlewExp ? "EXP" : "LIN"); return;
+    case SlMode:  stbsp_snprintf(buf, len, "%s", v == SlewTrack ? "TRACK" : "STEP"); return;
+    case SlDiv:   stbsp_snprintf(buf, len, "/%d", v); return;
     }
-    snprintf(buf, len, "-");
+    stbsp_snprintf(buf, len, "-");
 }
 
 } // namespace modlab

@@ -139,11 +139,11 @@ inline void acidVelFormat(int index, int v, char *buf, int len) {
     switch (index) {
     case AvAccent:
     case AvNorm:
-    case AvSweep: snprintf(buf, len, "%d%%", v); return;
-    case AvDecay: snprintf(buf, len, "%s", decays[clampi(v, 0, 2)]); return;
-    case AvMode:  snprintf(buf, len, "%s", v == AcidVelEnv ? "ENV" : "STEP"); return;
+    case AvSweep: stbsp_snprintf(buf, len, "%d%%", v); return;
+    case AvDecay: stbsp_snprintf(buf, len, "%s", decays[clampi(v, 0, 2)]); return;
+    case AvMode:  stbsp_snprintf(buf, len, "%s", v == AcidVelEnv ? "ENV" : "STEP"); return;
     }
-    snprintf(buf, len, "-");
+    stbsp_snprintf(buf, len, "-");
 }
 
 } // namespace modlab

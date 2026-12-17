@@ -108,18 +108,18 @@ inline void lfoTick(LfoState &s, const TickIn &in, TickOut &out) {
 inline void lfoFormat(int index, int v, char *buf, int len) {
     static const char *shapes[] = { "SINE", "TRI", "SAW+", "SAW-", "SQUARE", "S&H" };
     switch (index) {
-    case LfoShape:  snprintf(buf, len, "%s", shapes[clampi(v, 0, ShapeLast - 1)]); return;
+    case LfoShape:  stbsp_snprintf(buf, len, "%s", shapes[clampi(v, 0, ShapeLast - 1)]); return;
     case LfoRate: {
         float hz = lfoRateHz(v);
-        if (hz < 1.f) snprintf(buf, len, "%.2fHz", double(hz));
-        else snprintf(buf, len, "%.1fHz", double(hz));
+        if (hz < 1.f) stbsp_snprintf(buf, len, "%.2fHz", double(hz));
+        else stbsp_snprintf(buf, len, "%.1fHz", double(hz));
         return;
     }
-    case LfoDepth:  snprintf(buf, len, "%.1fV", v * 0.1); return;
-    case LfoOffset: snprintf(buf, len, "%+.1fV", v * 0.1); return;
-    case LfoWidth:  snprintf(buf, len, "%d%%", v); return;
+    case LfoDepth:  stbsp_snprintf(buf, len, "%.1fV", v * 0.1); return;
+    case LfoOffset: stbsp_snprintf(buf, len, "%+.1fV", v * 0.1); return;
+    case LfoWidth:  stbsp_snprintf(buf, len, "%d%%", v); return;
     }
-    snprintf(buf, len, "-");
+    stbsp_snprintf(buf, len, "-");
 }
 
 } // namespace modlab

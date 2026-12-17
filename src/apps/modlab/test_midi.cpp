@@ -1,3 +1,7 @@
+// stb_sprintf, which ModLab formats all text with (EngineCommon.h): built here
+#define STB_SPRINTF_IMPLEMENTATION
+#include "../../libs/stb/stb_sprintf.h"
+#undef STB_SPRINTF_IMPLEMENTATION
 // Desktop test for ModLab MIDI out. Build: g++ -std=c++17 -I<modlab dir> test_midi.cpp
 #include "ChannelMidi.h"
 #include "MidiPage.h"

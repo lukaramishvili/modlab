@@ -1,3 +1,7 @@
+// stb_sprintf, which ModLab formats all text with (EngineCommon.h): built here
+#define STB_SPRINTF_IMPLEMENTATION
+#include "../../libs/stb/stb_sprintf.h"
+#undef STB_SPRINTF_IMPLEMENTATION
 // Desktop test for ModLab engines. Build: g++ -std=c++17 -I<modlab dir> test_engines.cpp
 #include "Engines.h"
 #include "CommandQueue.h"

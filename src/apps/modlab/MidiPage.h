@@ -105,25 +105,25 @@ inline void editMidiField(Channel &ch, int field, int delta) {
 }
 
 inline void formatMidiField(const Channel &ch, int field, char *buf, int len) {
-    if (!midiFieldActive(ch, field)) { std::snprintf(buf, len, "-"); return; }
+    if (!midiFieldActive(ch, field)) { stbsp_snprintf(buf, len, "-"); return; }
     switch (field) {
-    case MfMode:     std::snprintf(buf, len, "%s", midiModeName(ch.midiMode)); break;
-    case MfChannel:  std::snprintf(buf, len, "%d", ch.midiChannel + 1); break;
-    case MfCc:       std::snprintf(buf, len, "%d", ch.midiCc); break;
-    case MfVelocity: std::snprintf(buf, len, "%d", ch.midiVelocity); break;
+    case MfMode:     stbsp_snprintf(buf, len, "%s", midiModeName(ch.midiMode)); break;
+    case MfChannel:  stbsp_snprintf(buf, len, "%d", ch.midiChannel + 1); break;
+    case MfCc:       stbsp_snprintf(buf, len, "%d", ch.midiCc); break;
+    case MfVelocity: stbsp_snprintf(buf, len, "%d", ch.midiVelocity); break;
     case MfThreshold:
-        if (ch.midiThreshold <= MidiThresholdGate) std::snprintf(buf, len, "GATE");
-        else std::snprintf(buf, len, "%+.1fV", ch.midiThreshold * 0.1);
+        if (ch.midiThreshold <= MidiThresholdGate) stbsp_snprintf(buf, len, "GATE");
+        else stbsp_snprintf(buf, len, "%+.1fV", ch.midiThreshold * 0.1);
         break;
-    default:         std::snprintf(buf, len, "?"); break;
+    default:         stbsp_snprintf(buf, len, "?"); break;
     }
 }
 
 // MIDI note number as a name, 60 = C4 (as voltsToNote: 0 V = C4).
 inline void midiNoteName(int note, char *buf, int len) {
     static const char *const names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-    if (note < 0 || note > 127) { std::snprintf(buf, len, "-"); return; }
-    std::snprintf(buf, len, "%s%d", names[note % 12], note / 12 - 1);
+    if (note < 0 || note > 127) { stbsp_snprintf(buf, len, "-"); return; }
+    stbsp_snprintf(buf, len, "%s%d", names[note % 12], note / 12 - 1);
 }
 
 // The standard name of a controller number (MIDI 1.0 control change
@@ -145,7 +145,7 @@ inline void midiCcName(int cc, char *buf, int len) {
     case 12:  name = "EFFECT CONTROL 1"; break;
     case 13:  name = "EFFECT CONTROL 2"; break;
     case 16: case 17: case 18: case 19:
-        std::snprintf(buf, len, "GENERAL PURPOSE %d", cc - 15);
+        stbsp_snprintf(buf, len, "GENERAL PURPOSE %d", cc - 15);
         return;
     case 64:  name = "SUSTAIN PEDAL"; break;
     case 65:  name = "PORTAMENTO ON/OFF"; break;
@@ -164,7 +164,7 @@ inline void midiCcName(int cc, char *buf, int len) {
     case 78:  name = "VIBRATO DELAY"; break;
     case 79:  name = "SOUND CONTROLLER 10"; break;
     case 80: case 81: case 82: case 83:
-        std::snprintf(buf, len, "GENERAL PURPOSE %d", cc - 75);
+        stbsp_snprintf(buf, len, "GENERAL PURPOSE %d", cc - 75);
         return;
     case 84:  name = "PORTAMENTO CONTROL"; break;
     case 88:  name = "HIGH RES VELOCITY"; break;
@@ -189,13 +189,13 @@ inline void midiCcName(int cc, char *buf, int len) {
     case 127: name = "POLY ON"; break;
     default:
         if (cc >= 32 && cc <= 63) {
-            std::snprintf(buf, len, "LSB OF CC %d", cc - 32);
+            stbsp_snprintf(buf, len, "LSB OF CC %d", cc - 32);
             return;
         }
         name = "UNDEFINED";
         break;
     }
-    std::snprintf(buf, len, "%s", name);
+    stbsp_snprintf(buf, len, "%s", name);
 }
 
 } // namespace modlab

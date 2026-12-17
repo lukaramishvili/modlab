@@ -65,6 +65,9 @@ publishes the simulator to https://lukaramishvili.github.io/modlab/
   run time. No big locals or temporaries in task code: `x = ModuleSnapshot()`
   built 11 KB on the storage task's 4 KB stack and froze the module at
   start-up. The stm32 build fails on stack frames over 1.5 KB.
+- Format text with `stbsp_snprintf` (EngineCommon.h), never `snprintf`: the
+  firmware's newlib-nano printf prints nothing for `%f` / `%g` (values showed
+  as a bare "V", the save file lost its numbers). The simulator hides this.
 - Never write flash sector 3 (0x0800C000). It holds the user's CV calibration.
 - Engines: no drivers, no OS calls, no heap, no `rand()`, C++11. Volts as
   `float`. Data passed in (`TickIn`/`TickOut`), no class hierarchies. New

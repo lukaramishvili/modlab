@@ -29,13 +29,19 @@ struct Writer {
     int len;
     int pos;
 
+    // Appends; pos counts every character, also those that didn't fit, so the
+    // caller sees how much room the whole snapshot needs.
     void put(const char *fmt, ...) {
+        char piece[512];                    // the longest put (the "ui" line) is ~300
         va_list args;
         va_start(args, fmt);
-        int room = pos < len ? len - pos : 0;
-        int n = vsnprintf(room > 0 ? buf + pos : nullptr, size_t(room), fmt, args);
+        int n = stbsp_vsnprintf(piece, int(sizeof(piece)), fmt, args);   // stbsp: see EngineCommon.h
         va_end(args);
-        if (n > 0) pos += n;
+        if (n >= int(sizeof(piece)) - 1) { pos += 1 << 20; return; }    // maybe cut off: report no room
+        for (int i = 0; i < n; ++i) {
+            if (pos + i < len) buf[pos + i] = piece[i];
+        }
+        pos += n;
     }
 
     // shortest form that reads back as the same float
@@ -307,8 +313,8 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
             char velTag[8];
             sourceTag(ch.midiVelocityMod.source, snap.channels, velTag, sizeof(velTag));
             char threshold[16];
-            if (ch.midiThreshold <= MidiThresholdGate) std::snprintf(threshold, sizeof(threshold), "\"GATE\"");
-            else std::snprintf(threshold, sizeof(threshold), "%s%d.%d", ch.midiThreshold < 0 ? "-" : "",
+            if (ch.midiThreshold <= MidiThresholdGate) stbsp_snprintf(threshold, sizeof(threshold), "\"GATE\"");
+            else stbsp_snprintf(threshold, sizeof(threshold), "%s%d.%d", ch.midiThreshold < 0 ? "-" : "",
                                std::abs(ch.midiThreshold) / 10, std::abs(ch.midiThreshold) % 10);
             w.put("      \"midi\": { \"mode\": \"%s\", \"channel\": %d, \"cc\": %d, \"velocity\": %d, "
                   "\"velocityMod\": [\"%s\", %d], \"threshold\": %s },\n",

@@ -29,6 +29,8 @@
 
 #include <libopencm3/cm3/scb.h>
 #include <libopencm3/stm32/dma.h>
+#include <libopencm3/stm32/gpio.h>
+#include <libopencm3/stm32/spi.h>
 
 using namespace modlab;
 
@@ -106,13 +108,40 @@ static os::PeriodicTask<4096> storageTask("storage", 0, os::time::ms(100), [] ()
 // (FreeRTOS checks at each task switch) shows its message.
 // ---------------------------------------------------------------------------
 
-extern "C" void dma1_stream4_isr(void);
+// The crash screen's own way to the LCD (SSD1322 on SPI2, as drivers/Lcd.cpp):
+// SPI polled, no DMA, no interrupt. Lcd::draw waits for a DMA interrupt that
+// may never come (in a fault, or when its frame was cut off), and the screen
+// that says what went wrong must not depend on what went wrong.
+static void lcdWait() {
+    while (!(SPI_SR(SPI2) & SPI_SR_TXE)) {}
+    while (SPI_SR(SPI2) & SPI_SR_BSY) {}
+}
+static void lcdSend(bool data, uint8_t byte) {
+    lcdWait();
+    if (data) gpio_set(GPIOB, GPIO15);      // D/C: data
+    else gpio_clear(GPIOB, GPIO15);         // D/C: command
+    spi_send(SPI2, byte);
+}
+static void lcdShowPolled(const uint8_t *pixels) {
+    dma_disable_stream(DMA1, DMA_STREAM4);  // a frame on its way: cut it off
+    while (DMA_SCR(DMA1, DMA_STREAM4) & DMA_SxCR_EN) {}
+    spi_disable_tx_dma(SPI2);
+    lcdWait();
+    lcdSend(false, 0x15); lcdSend(true, 0x1c); lcdSend(true, 0x5b);    // columns
+    lcdSend(false, 0x75); lcdSend(true, 0x00); lcdSend(true, 0x3f);    // rows
+    lcdSend(false, 0x5c);                                               // write RAM
+    for (int i = 0; i < 256 * 64; i += 2) {
+        uint8_t a = pixels[i] < 15 ? pixels[i] : 15, b = pixels[i + 1] < 15 ? pixels[i + 1] : 15;
+        lcdSend(true, uint8_t(a << 4 | b));
+    }
+    lcdWait();
+}
 
 [[noreturn]] static void crashed(const char *title, const char *line1, const char *line2) {
-    // the LCD finishes a frame in an interrupt that can't run now: poll it
-    while (DMA_SCR(DMA1, DMA_STREAM4) & DMA_SxCR_EN) dma1_stream4_isr();
-    ui.showCrash(title, line1, line2);
-    while (DMA_SCR(DMA1, DMA_STREAM4) & DMA_SxCR_EN) dma1_stream4_isr();
+    __asm volatile("cpsid i");              // nothing else runs from here on
+    lcdShowPolled(ui.drawCrash(title, line1, line2));
+    Encoder::Event pending;
+    while (encoder.nextEvent(pending)) {}  // only a press from now on restarts
     while (true) {
         encoder.process();
         Encoder::Event event;
@@ -122,7 +151,7 @@ extern "C" void dma1_stream4_isr(void);
 
 static void assertHandler(const char *filename, int line, const char *msg) {
     char where[64];
-    snprintf(where, sizeof(where), "%s:%d", filename ? filename : "-", line);
+    stbsp_snprintf(where, sizeof(where), "%s:%d", filename ? filename : "-", line);
     crashed("ERROR", msg, where);
 }
 
@@ -135,8 +164,8 @@ static void assertHandler(const char *filename, int line, const char *msg) {
     const uint32_t *sp = *reinterpret_cast<uint32_t *const *>(task);   // pxTopOfStack, the TCB's first member
     const uint32_t *frame = sp + 9 + ((sp[8] & 0x10) ? 0 : 16);
     char what[64], where[64];
-    snprintf(what, sizeof(what), "TASK %s STOPPED. ENGINE %lu TICKS/S", name, (unsigned long)rate);
-    snprintf(where, sizeof(where), "PC %08lx LR %08lx", (unsigned long)frame[6], (unsigned long)frame[5]);
+    stbsp_snprintf(what, sizeof(what), "TASK %s STOPPED. ENGINE %lu TICKS/S", name, (unsigned long)rate);
+    stbsp_snprintf(where, sizeof(where), "PC %08lx LR %08lx", (unsigned long)frame[6], (unsigned long)frame[5]);
     crashed("HANG", what, where);
 }
 
@@ -162,8 +191,8 @@ extern "C" {
 __attribute__((used)) void modlabHardFault(uint32_t *frame) {
     const char *task = xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED ? pcTaskGetName(nullptr) : "start-up";
     char what[64], where[64];
-    snprintf(what, sizeof(what), "IN TASK %s, CFSR %08lx HFSR %08lx", task, (unsigned long)SCB_CFSR, (unsigned long)SCB_HFSR);
-    snprintf(where, sizeof(where), "PC %08lx LR %08lx", (unsigned long)frame[6], (unsigned long)frame[5]);
+    stbsp_snprintf(what, sizeof(what), "IN TASK %s, CFSR %08lx HFSR %08lx", task, (unsigned long)SCB_CFSR, (unsigned long)SCB_HFSR);
+    stbsp_snprintf(where, sizeof(where), "PC %08lx LR %08lx", (unsigned long)frame[6], (unsigned long)frame[5]);
     crashed("CRASH", what, where);
 }
 

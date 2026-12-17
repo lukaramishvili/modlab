@@ -195,13 +195,13 @@ inline void turingToggleStep(TuringState &s, const int *p, int t) {
 
 inline void turingFormat(int index, int v, char *buf, int len) {
     switch (index) {
-    case TmProb:   snprintf(buf, len, v == 0 ? "LOCK" : "%d%%", v); return;
-    case TmLength: snprintf(buf, len, "%d", v); return;
-    case TmRange:  snprintf(buf, len, "%.1fV", v * 0.1); return;
-    case TmScale:  snprintf(buf, len, "%s", scaleName(v)); return;
-    case TmRate:   snprintf(buf, len, "%s", turingRates[clampi(v, 0, TuringRateCount - 1)].label); return;
+    case TmProb:   stbsp_snprintf(buf, len, v == 0 ? "LOCK" : "%d%%", v); return;
+    case TmLength: stbsp_snprintf(buf, len, "%d", v); return;
+    case TmRange:  stbsp_snprintf(buf, len, "%.1fV", v * 0.1); return;
+    case TmScale:  stbsp_snprintf(buf, len, "%s", scaleName(v)); return;
+    case TmRate:   stbsp_snprintf(buf, len, "%s", turingRates[clampi(v, 0, TuringRateCount - 1)].label); return;
     }
-    snprintf(buf, len, "-");
+    stbsp_snprintf(buf, len, "-");
 }
 
 // What of the state is worth keeping across power-off (Storage.h): the loop,

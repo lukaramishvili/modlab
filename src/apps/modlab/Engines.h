@@ -89,7 +89,7 @@ static const EngineDesc engineTable[] = {
         [] (EngineState &, uint32_t) {},
         [] (EngineState &) {},
         [] (EngineState &, const TickIn &, TickOut &out) { out.cv = 0.f; out.gate = false; },
-        [] (int, int, char *buf, int len) { snprintf(buf, len, "-"); },
+        [] (int, int, char *buf, int len) { stbsp_snprintf(buf, len, "-"); },
         [] (const EngineState &) { return -1; },
         [] (const int *) { return 0; },
         [] (const int *) { return 1.f; },
@@ -557,7 +557,7 @@ struct Channel {
         ++stepEdits;
     }
     void formatParam(int index, char *buf, int len) const {
-        if (index < 0 || index >= paramCount()) { snprintf(buf, len, "-"); return; }
+        if (index < 0 || index >= paramCount()) { stbsp_snprintf(buf, len, "-"); return; }
         desc().format(index, params[index], buf, len);
     }
 };
@@ -606,16 +606,16 @@ inline int clocksBetween(const ClockForecast &clock, float t0, float t1) {
 inline void formatStrip(const Channel &ch, int field, char *buf, int len) {
     switch (field) {
     case StripGlide:
-        if (ch.glide == 0) snprintf(buf, len, "OFF");
-        else snprintf(buf, len, "%s %d%%", ch.glide < 0 ? "RISE" : "FALL", ch.glide < 0 ? -ch.glide : ch.glide);
+        if (ch.glide == 0) stbsp_snprintf(buf, len, "OFF");
+        else stbsp_snprintf(buf, len, "%s %d%%", ch.glide < 0 ? "RISE" : "FALL", ch.glide < 0 ? -ch.glide : ch.glide);
         return;
     case StripPolar:
-        if (!ch.desc().swing) snprintf(buf, len, "-");
-        else snprintf(buf, len, "%s", ch.polar == PolarUni ? "UNI" : "BI");
+        if (!ch.desc().swing) stbsp_snprintf(buf, len, "-");
+        else stbsp_snprintf(buf, len, "%s", ch.polar == PolarUni ? "UNI" : "BI");
         return;
-    case StripLevel: snprintf(buf, len, "%d%%", ch.level); return;
+    case StripLevel: stbsp_snprintf(buf, len, "%d%%", ch.level); return;
     }
-    snprintf(buf, len, "-");
+    stbsp_snprintf(buf, len, "-");
 }
 
 // Runs a copy of the channel forward: out[k] is the expected output (volts)

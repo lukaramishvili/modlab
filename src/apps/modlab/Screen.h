@@ -238,7 +238,7 @@ public:
             sourceTag(slot.source, channels, tag, sizeof(tag));
             if (i == ui.heldParam && slot.source) {
                 // hold F + turn: the source and its amount
-                std::snprintf(value, sizeof(value), "%+d%%", int(slot.amount));
+                stbsp_snprintf(value, sizeof(value), "%+d%%", int(slot.amount));
                 c.drawTextCentered(x, 47, colW - 1, 8, tag);
             } else {
                 ch.formatParam(i, value, sizeof(value));
@@ -524,7 +524,7 @@ private:
         bool edited = ch.stepEdited(step);
         char note[8] = "-", level[8];
         if (ch.stepNote[step] != StepNoteNone) midiNoteName(60 + ch.stepNote[step], note, sizeof(note));
-        snprintf(level, sizeof(level), "%d%%", ch.stepLevel[step]);
+        stbsp_snprintf(level, sizeof(level), "%d%%", ch.stepLevel[step]);
         const char *names[NumParams] = { "-", "LEVEL", "-", "NOTE", "CLEAR" };
         const char *values[NumParams] = { "", level, "", note, edited ? "EDITED" : "-" };
         int field = ui.stepField == StepFieldLevel ? 1 : ui.stepField == StepFieldNote ? 3 : -1;
@@ -599,49 +599,49 @@ private:
             bool mark = false;
             if (it.kind == PickerItem::None) {
                 drawJack(c, ix, iy, true);
-                std::snprintf(name, sizeof(name), "NONE");
+                stbsp_snprintf(name, sizeof(name), "NONE");
                 mark = current == SourceNone;
             } else if (it.kind == PickerItem::Channel) {
                 const Channel &src = channels[it.index];
                 drawMiniScope(c, tx + 6, iy, histories ? histories + it.index * ScopeHistoryLen : nullptr, historyStart,
                               src.type == EngineType::Off);
-                std::snprintf(name, sizeof(name), "CH%d", it.index + 1);
-                std::snprintf(sub, sizeof(sub), "%s", src.desc().name);
+                stbsp_snprintf(name, sizeof(name), "CH%d", it.index + 1);
+                stbsp_snprintf(sub, sizeof(sub), "%s", src.desc().name);
                 mark = isChannelSource(current) && sourceChannel(current) == it.index;
             } else if (it.kind == PickerItem::Source) {
                 mark = current == it.source;
                 if (isCvInSource(it.source)) {
                     drawJack(c, ix, iy, false);
-                    std::snprintf(name, sizeof(name), "CV IN");
-                    std::snprintf(sub, sizeof(sub), "%d", it.source);
+                    stbsp_snprintf(name, sizeof(name), "CV IN");
+                    stbsp_snprintf(sub, sizeof(sub), "%d", it.source);
                 } else {
                     const Channel &src = channels[sourceChannel(it.source)];
                     int kind = sourceKind(it.source);
                     if (kind == SrcCv) {
                         drawJack(c, ix, iy, false);
-                        std::snprintf(name, sizeof(name), "CV");
-                        std::snprintf(sub, sizeof(sub), "OUT");
+                        stbsp_snprintf(name, sizeof(name), "CV");
+                        stbsp_snprintf(sub, sizeof(sub), "OUT");
                     } else if (kind == SrcGate) {
                         drawGateIcon(c, ix, iy, src.gate);
-                        std::snprintf(name, sizeof(name), "GATE");
-                        std::snprintf(sub, sizeof(sub), "OUT");
+                        stbsp_snprintf(name, sizeof(name), "GATE");
+                        stbsp_snprintf(sub, sizeof(sub), "OUT");
                     } else if (kind >= SrcParam0) {
                         int p = kind - SrcParam0;
                         const ParamInfo &info = src.paramInfo(p);
                         drawKnob(c, ix, iy, paramUnit(info, src.lastParams[p]));
-                        std::snprintf(name, sizeof(name), "%s", info.name);
+                        stbsp_snprintf(name, sizeof(name), "%s", info.name);
                         src.formatParam(p, sub, sizeof(sub));
                     } else {
                         const TapInfo &tap = src.desc().taps[kind - SrcTap0];
                         drawTapIcon(c, ix, iy, tap.tag, src);
-                        std::snprintf(name, sizeof(name), "%s", tap.name);
-                        std::snprintf(sub, sizeof(sub), "TAP");
+                        stbsp_snprintf(name, sizeof(name), "%s", tap.name);
+                        stbsp_snprintf(sub, sizeof(sub), "TAP");
                     }
                 }
             } else {
                 const ParamInfo &info = dest.paramInfo(it.index);
                 drawKnob(c, ix, iy, paramUnit(info, dest.lastParams[it.index]));
-                std::snprintf(name, sizeof(name), "%s", info.name);
+                stbsp_snprintf(name, sizeof(name), "%s", info.name);
                 dest.formatParam(it.index, sub, sizeof(sub));
                 // the parameter's current source, in the corner
                 char tag[8];
@@ -780,15 +780,15 @@ private:
 
     // What MIDI out sends now: the note sounding ("C4", "-" between notes) or the CC value.
     static void midiOutReading(const Channel &ch, char *buf, int len) {
-        if (ch.type == EngineType::Off || ch.midiMode == MidiMode::Off) { std::snprintf(buf, len, "%s", ""); return; }
+        if (ch.type == EngineType::Off || ch.midiMode == MidiMode::Off) { stbsp_snprintf(buf, len, "%s", ""); return; }
         if (ch.midiMode == MidiMode::Note) {
-            if (!ch.noteOn) { std::snprintf(buf, len, "NOTE -"); return; }
+            if (!ch.noteOn) { stbsp_snprintf(buf, len, "NOTE -"); return; }
             char name[8];
             midiNoteName(voltsToNote(ch.noteCv), name, sizeof(name));
-            std::snprintf(buf, len, "NOTE %s", name);
+            stbsp_snprintf(buf, len, "NOTE %s", name);
             return;
         }
-        std::snprintf(buf, len, "CC%d %d", ch.midiCc, voltsToCc(ch.cv));
+        stbsp_snprintf(buf, len, "CC%d %d", ch.midiCc, voltsToCc(ch.cv));
     }
 
     void drawMidiPage(Canvas &c, const Channel &ch, const UiSnapshot &ui, const float *sources, const Channel *channels) {
@@ -878,11 +878,11 @@ private:
                 formatMidiField(ch, i, value, sizeof(value));
             } else if (i == MfMode) {
                 drawJack(c, ix, iy, true);
-                std::snprintf(value, sizeof(value), "%s", engineOff ? "-" : "OFF");
+                stbsp_snprintf(value, sizeof(value), "%s", engineOff ? "-" : "OFF");
             }
             if (i == MfVelocity && active && velHeld) {
                 // hold F4 + turn: the source and its amount
-                std::snprintf(value, sizeof(value), "%+d%%", int(velMod.amount));
+                stbsp_snprintf(value, sizeof(value), "%+d%%", int(velMod.amount));
             }
             c.setColor(sel ? Color::Bright : (active ? Color::MediumBright : Color::Medium));
             if (i == MfVelocity && active && velTag[0]) {

@@ -9,6 +9,12 @@
 #include <cmath>
 #include <cstdio>
 
+// All text formatting in ModLab goes through stb_sprintf (stbsp_snprintf), never
+// the C library's snprintf: the firmware links newlib-nano, whose printf has no
+// floats (%f, %g print nothing). stb_sprintf prints them, uses no heap and is
+// safe from any task. Built once in src/libs/stb/stb_sprintf.c.
+#include "../../libs/stb/stb_sprintf.h"
+
 namespace modlab {
 
 static constexpr int NumChannels = 8;

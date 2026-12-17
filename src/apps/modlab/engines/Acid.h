@@ -383,21 +383,21 @@ inline void acidEdit(StepPattern &pat, int step, int op, int arg) {
 inline void acidPitchName(uint8_t pitch, char *buf, int len) {
     static const char *const names[13] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B", "C'" };
     int oct = acidOct(pitch);
-    snprintf(buf, len, "%s%s", names[acidNote(pitch)], oct > 0 ? "+" : (oct < 0 ? "-" : ""));
+    stbsp_snprintf(buf, len, "%s%s", names[acidNote(pitch)], oct > 0 ? "+" : (oct < 0 ? "-" : ""));
 }
 
 inline void acidFormat(int index, int v, char *buf, int len) {
     static const char *const notes[13] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B", "C'" };
     switch (index) {
-    case AcTransp: snprintf(buf, len, "%s", notes[clampi(v, 0, 12)]); return;
-    case AcLength: snprintf(buf, len, "%d", v); return;
-    case AcTime:   snprintf(buf, len, "%s", v ? "3/4" : "4/4"); return;
-    case AcOct:    snprintf(buf, len, v ? "%+d" : "%d", v); return;
-    case AcSlide:  snprintf(buf, len, v ? "%dMS" : "OFF", v * 10); return;
-    case AcRate:   snprintf(buf, len, "%s", turingRates[clampi(v, 0, TuringRateCount - 1)].label); return;
-    case AcScale:  snprintf(buf, len, "%s", acidScales[clampi(v, 0, AcidScaleCount - 1)].name); return;
+    case AcTransp: stbsp_snprintf(buf, len, "%s", notes[clampi(v, 0, 12)]); return;
+    case AcLength: stbsp_snprintf(buf, len, "%d", v); return;
+    case AcTime:   stbsp_snprintf(buf, len, "%s", v ? "3/4" : "4/4"); return;
+    case AcOct:    stbsp_snprintf(buf, len, v ? "%+d" : "%d", v); return;
+    case AcSlide:  stbsp_snprintf(buf, len, v ? "%dMS" : "OFF", v * 10); return;
+    case AcRate:   stbsp_snprintf(buf, len, "%s", turingRates[clampi(v, 0, TuringRateCount - 1)].label); return;
+    case AcScale:  stbsp_snprintf(buf, len, "%s", acidScales[clampi(v, 0, AcidScaleCount - 1)].name); return;
     }
-    snprintf(buf, len, "-");
+    stbsp_snprintf(buf, len, "-");
 }
 
 } // namespace modlab

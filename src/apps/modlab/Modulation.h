@@ -48,17 +48,17 @@ inline int sourceKind(uint8_t id) { return (id - SourceChannelBase) % 16; }
 // The tag shown in a parameter's column ("1C", "2P", "1.3", "I2"); "" for none.
 // channels: to name taps after the source channel's engine.
 inline void sourceTag(uint8_t id, const Channel *channels, char *buf, int len) {
-    if (isCvInSource(id)) { std::snprintf(buf, len, "I%d", id); return; }
-    if (!isChannelSource(id)) { std::snprintf(buf, len, "%s", ""); return; }
+    if (isCvInSource(id)) { stbsp_snprintf(buf, len, "I%d", id); return; }
+    if (!isChannelSource(id)) { stbsp_snprintf(buf, len, "%s", ""); return; }
     int ch = sourceChannel(id), kind = sourceKind(id);
-    if (kind == SrcCv) std::snprintf(buf, len, "%dC", ch + 1);
-    else if (kind == SrcGate) std::snprintf(buf, len, "%dG", ch + 1);
-    else if (kind >= SrcParam0) std::snprintf(buf, len, "%d.%d", ch + 1, kind - SrcParam0 + 1);
+    if (kind == SrcCv) stbsp_snprintf(buf, len, "%dC", ch + 1);
+    else if (kind == SrcGate) stbsp_snprintf(buf, len, "%dG", ch + 1);
+    else if (kind >= SrcParam0) stbsp_snprintf(buf, len, "%d.%d", ch + 1, kind - SrcParam0 + 1);
     else {
         const EngineDesc &d = channels[ch].desc();
         int tap = kind - SrcTap0;
-        if (tap < d.tapCount) std::snprintf(buf, len, "%d%c", ch + 1, d.taps[tap].tag);
-        else std::snprintf(buf, len, "%dT%d", ch + 1, tap + 1);
+        if (tap < d.tapCount) stbsp_snprintf(buf, len, "%d%c", ch + 1, d.taps[tap].tag);
+        else stbsp_snprintf(buf, len, "%dT%d", ch + 1, tap + 1);
     }
 }
 

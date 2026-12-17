@@ -131,13 +131,13 @@ inline void randomTick(RandomState &s, const TickIn &in, TickOut &out) {
 
 inline void randomFormat(int index, int v, char *buf, int len) {
     switch (index) {
-    case RnThresh: snprintf(buf, len, "%+.1fV", v * 0.1); return;
-    case RnGlide: snprintf(buf, len, "%d%%", v); return;
-    case RnCurve: snprintf(buf, len, "%s", v == RandomSmooth ? "SMOOTH" : "LIN"); return;
-    case RnRange: snprintf(buf, len, "%.1fV", v * 0.1); return;
-    case RnGates: snprintf(buf, len, "%s", v == RandomTie ? "TIE" : "RETRIG"); return;
+    case RnThresh: stbsp_snprintf(buf, len, "%+.1fV", v * 0.1); return;
+    case RnGlide: stbsp_snprintf(buf, len, "%d%%", v); return;
+    case RnCurve: stbsp_snprintf(buf, len, "%s", v == RandomSmooth ? "SMOOTH" : "LIN"); return;
+    case RnRange: stbsp_snprintf(buf, len, "%.1fV", v * 0.1); return;
+    case RnGates: stbsp_snprintf(buf, len, "%s", v == RandomTie ? "TIE" : "RETRIG"); return;
     }
-    snprintf(buf, len, "-");
+    stbsp_snprintf(buf, len, "-");
 }
 
 } // namespace modlab
