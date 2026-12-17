@@ -174,8 +174,8 @@ public:
 
         // scope / step view
         bool stepView = ui.heldStep >= 0 && (ch.desc().flags & HasSteps);
-        if (stepView && patterns) {
-            drawPatternSteps(c, ch, ui.heldStep);
+        if (patterns) {
+            drawPatternGrid(c, ch, ui.heldStep);
         } else if (stepView) {
             // a step's level as a bar: filled if the step is on, an outline if off
             for (int s = 0; s < ch.stepCount(); ++s) {
@@ -267,40 +267,84 @@ public:
 private:
     // ---- patterns (engines with UsesPatterns: the 303) ----
 
-    // The edit pattern as a small piano roll, one column per step: a bar per
-    // note at its pitch, a thin line where a tie holds it, a diagonal into a
-    // slid note, a dot over an accent; the held step bright, steps past
-    // LENGTH dim, the playhead underneath.
-    void drawPatternSteps(Canvas &c, const Channel &ch, int held) {
+    // The edit pattern as a step sequencer shows it: LENGTH columns fixed across
+    // the screen (fewer steps, wider columns), time running left to right. A
+    // note is a bar at its pitch, as long as its gate is up: half the column
+    // (3/4 time: 62.5 %), on through ties, and into a slid note with a line to
+    // its pitch. A dot over an accent, a dot on the floor for a rest. Pitches
+    // fit the pattern's own range. The playhead moves through the playing
+    // column (only while the edit pattern is the playing one); the held step
+    // is framed. Beat ticks under every 4th step.
+    void drawPatternGrid(Canvas &c, const Channel &ch, int held) {
+        static constexpr int X0 = 2, W = ScreenW - 4, Top = 17, Bottom = 40, Floor = 43;
         const StepPattern &pat = ch.patterns[ch.editPattern % NumPatterns];
-        int len = ch.stepCount();
+        const int *p = ch.runParams();
+        int len = clampi(ch.stepCount(), 1, MaxSteps);
+        auto colX = [len] (int s) { return X0 + s * W / len; };
+        // each step's pitch (semitones from C) and whether it sounds
+        int semis[MaxSteps];
+        bool sounds[MaxSteps];
+        uint8_t pitchOf[MaxSteps];
+        int lo = 99, hi = -99, n = 0, last = 0;
+        bool on = false;
+        for (int s = 0; s < len; ++s) {
+            int t = pat.time[s];
+            if (t == AcidNote) {
+                pitchOf[s] = pat.pitch[n < MaxSteps ? n : MaxSteps - 1];
+                ++n;
+                last = acidNote(pitchOf[s]) + 12 * acidOct(pitchOf[s]);
+                on = true;
+            } else if (t != AcidTie) {
+                on = false;
+            }
+            sounds[s] = on;
+            semis[s] = last;
+            if (t == AcidTie && s > 0) pitchOf[s] = pitchOf[s - 1];
+            if (on) { lo = std::min(lo, last); hi = std::max(hi, last); }
+        }
+        if (lo > hi) { lo = 0; hi = 12; }
+        if (hi - lo < 12) { int pad = 12 - (hi - lo); lo -= pad / 2; hi += pad - pad / 2; }
+        auto yOf = [lo, hi] (int st) { return Bottom - (st - lo) * (Bottom - Top) / (hi - lo); };
+        float gateFrac = p[AcTime] ? 0.625f : 0.5f;
+
+        // beat ticks, the held step's frame
+        for (int s = 0; s < len; ++s) {
+            c.setColor(s % 4 == 0 ? Color::Medium : Color::Low);
+            c.vline(colX(s), Floor, s % 4 == 0 ? 3 : 1);
+        }
+        if (held >= 0 && held < len) {
+            c.setColor(Color::Bright);
+            c.drawRect(colX(held), 10, colX(held + 1) - colX(held), Floor - 10 + 1);
+        }
+        // the playhead: under the notes, moving through the step
         int cur = ch.editPattern == ch.pattern ? ch.currentStep() : -1;
-        auto yOf = [] (int semis) { return 41 - (clampi(semis, -12, 24) + 12) * 26 / 36; };
-        int prevY = 0;
-        bool sounding = false, slide = false;
-        for (int s = 0; s < MaxSteps; ++s) {
-            int x = 4 + s * 15;
-            c.setColor(s == held ? Color::Bright : (s < len ? Color::MediumBright : Color::Low));
-            int time = pat.time[s];
-            if (time == AcidNote) {
-                uint8_t pitch = pat.pitch[acidPitchIndex(pat, s)];
-                int y = yOf(acidNote(pitch) + 12 * acidOct(pitch));
-                if (sounding && slide) c.line(x - 3, prevY + 1, x, y + 1);
-                c.fillRect(x, y, 12, 3);
-                if (pitch & AcidAccent) c.fillRect(x + 5, y - 4, 2, 2);
-                prevY = y;
-                sounding = true;
-                slide = pitch & AcidSlideBit;
-            } else if (time == AcidTie && sounding) {
-                c.hline(x - 3, prevY + 1, 15);
-            } else {
-                c.point(x + 6, 42);
-                sounding = slide = false;
+        if (cur >= 0 && cur < len) {
+            const AcidState &st = ch.state.acid;
+            float f = st.stepSec > 0.f ? clampf(st.sinceStep / st.stepSec, 0.f, 1.f) : 0.f;
+            int x0 = colX(cur), x1 = colX(cur + 1);
+            c.setColor(Color::Low);
+            c.fillRect(x0, Top - 2, x1 - x0, Floor - Top + 2);
+            c.setColor(Color::Bright);
+            c.vline(x0 + int(f * (x1 - x0)), Top - 2, Floor - Top + 2);
+        }
+        // notes
+        for (int s = 0; s < len; ++s) {
+            int x0 = colX(s), x1 = colX(s + 1), w = x1 - x0;
+            bool bright = s == held || s == cur;
+            if (!sounds[s]) {
+                c.setColor(Color::Medium);
+                c.point(x0 + w / 2, Floor - 2);
+                continue;
             }
-            if (s == cur) {
-                c.setColor(Color::Bright);
-                c.hline(x, 44, 12);
-            }
+            int y = yOf(semis[s]);
+            bool slide = pitchOf[s] & AcidSlideBit;
+            bool next = s + 1 < len;
+            bool holds = next && (pat.time[s + 1] == AcidTie || (slide && pat.time[s + 1] == AcidNote));
+            int end = holds ? x1 : x0 + std::max(2, int(w * gateFrac));
+            c.setColor(bright ? Color::Bright : Color::MediumBright);
+            c.fillRect(x0 + (pat.time[s] == AcidNote ? 1 : 0), y - 1, end - x0 - (pat.time[s] == AcidNote ? 1 : 0), 3);
+            if (pat.time[s] == AcidNote && (pitchOf[s] & AcidAccent)) c.fillRect(x0 + 1, y - 5, 2, 2);
+            if (holds && pat.time[s + 1] == AcidNote) c.line(x1 - 1, y, x1 + 1, yOf(semis[s + 1]));   // the slide
         }
     }
 

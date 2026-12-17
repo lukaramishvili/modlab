@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "caption": "Holding S5 shows the pattern as a piano roll: F1-F4 set the step, the encoder its pitch",
+  "caption": "Holding S5 frames its column: F1-F4 set the step, the encoder its pitch",
   "run": 3,
   "panel": {"turn": "cw"},
   "ui": { "channel": 0, "heldStep": 4 },

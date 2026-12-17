@@ -96,7 +96,7 @@ mode), or the render fails. That way a new mode can't ship without one.
 | `303-pattern-page` | hold PATT: P1 plays, P3 queued | [303.md](../modes/303.md#the-pattern-page-hold-patt) |
 | `303-pattern-edit` | PATT + SHIFT + S4: edit P4 while P1 plays | [303.md](../modes/303.md#the-pattern-page-hold-patt) |
 | `303-pattern-latch` | PATT + F1 LATCH held, T3 + S2 | [303.md](../modes/303.md#the-pattern-page-hold-patt) |
-| `303-step-edit` | hold S5: the piano roll | [303.md](../modes/303.md#editing-steps) |
+| `303-step-edit` | hold S5: the step framed, its settings | [303.md](../modes/303.md#editing-steps) |
 | `303-step-accent` | hold S2 + F2: accent | [303.md](../modes/303.md#editing-steps) |
 | `303-step-slide` | hold S4 + F3: slide | [303.md](../modes/303.md#editing-steps) |
 | `303-xmod` | hold F1 + turn: TRANSP from CH3's LFO | [303.md](../modes/303.md#cross-modulation) |
