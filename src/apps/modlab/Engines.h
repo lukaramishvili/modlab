@@ -48,10 +48,10 @@ struct EngineDesc {
     const ParamInfo *params;                                    // NumParams entries
     uint8_t flags;
     void (*init)(EngineState &, uint32_t seed);                 // after the state is zeroed
-    void (*reset)(EngineState &);                               // RST IN
+    void (*reset)(EngineState &, const int *params);            // RST IN, SHIFT + PLAY, power-up
     void (*tick)(EngineState &, const TickIn &, TickOut &);
     void (*format)(int param, int value, char *buf, int len);
-    int (*currentStep)(const EngineState &);                    // -1 if the engine has no steps
+    int (*currentStep)(const EngineState &);                    // -1 before the first step, or if there are none
     int (*stepCount)(const int *params);                        // loop length; 0 if no steps
     float (*stepClocks)(const int *params);                     // step length in clocks (GLIDE's time base)
     // steps on / off (S1..S16), engines with steps only (else nullptr): whether
@@ -87,7 +87,7 @@ static const EngineDesc engineTable[] = {
     {
         "OFF", offParams, 0,
         [] (EngineState &, uint32_t) {},
-        [] (EngineState &) {},
+        [] (EngineState &, const int *) {},
         [] (EngineState &, const TickIn &, TickOut &out) { out.cv = 0.f; out.gate = false; },
         [] (int, int, char *buf, int len) { stbsp_snprintf(buf, len, "-"); },
         [] (const EngineState &) { return -1; },
@@ -103,7 +103,7 @@ static const EngineDesc engineTable[] = {
     {
         "LFO", lfoParams, NoteGates,
         [] (EngineState &s, uint32_t seed) { lfoInit(s.lfo, seed); },
-        [] (EngineState &s) { lfoReset(s.lfo); },
+        [] (EngineState &s, const int *) { lfoReset(s.lfo); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { lfoTick(s.lfo, in, out); },
         lfoFormat,
         [] (const EngineState &) { return -1; },
@@ -119,7 +119,7 @@ static const EngineDesc engineTable[] = {
     {
         "TURING", turingParams, HasSteps | UsesClock | MidiNotes | NoteGates,
         [] (EngineState &s, uint32_t seed) { turingInit(s.turing, seed); },
-        [] (EngineState &s) { turingReset(s.turing); },
+        [] (EngineState &s, const int *p) { turingReset(s.turing, p); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { turingTick(s.turing, in, out); },
         turingFormat,
         [] (const EngineState &s) { return s.turing.step; },
@@ -140,7 +140,7 @@ static const EngineDesc engineTable[] = {
     {
         "SLEW", slewParams, UsesClock,
         [] (EngineState &s, uint32_t seed) { slewInit(s.slew, seed); },
-        [] (EngineState &s) { slewReset(s.slew); },
+        [] (EngineState &s, const int *) { slewReset(s.slew); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { slewTick(s.slew, in, out); },
         slewFormat,
         [] (const EngineState &) { return -1; },
@@ -156,7 +156,7 @@ static const EngineDesc engineTable[] = {
     {
         "RANDOM", randomParams, UsesClock | NoteGates,
         [] (EngineState &s, uint32_t seed) { randomInit(s.random, seed); },
-        [] (EngineState &s) { randomReset(s.random); },
+        [] (EngineState &s, const int *) { randomReset(s.random); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { randomTick(s.random, in, out); },
         randomFormat,
         [] (const EngineState &) { return -1; },
@@ -172,7 +172,7 @@ static const EngineDesc engineTable[] = {
     {
         "303", acidParams, HasSteps | UsesClock | MidiNotes | NoteGates | UsesPatterns | MidiGateNotes,
         [] (EngineState &s, uint32_t seed) { acidInit(s.acid, seed); },
-        [] (EngineState &s) { acidReset(s.acid); },
+        [] (EngineState &s, const int *) { acidReset(s.acid); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { acidTick(s.acid, in, out); },
         acidFormat,
         [] (const EngineState &s) { return s.acid.step; },
@@ -188,7 +188,7 @@ static const EngineDesc engineTable[] = {
     {
         "303 VEL", acidVelParams, 0,
         [] (EngineState &s, uint32_t seed) { acidVelInit(s.acidVel, seed); },
-        [] (EngineState &s) { acidVelReset(s.acidVel); },
+        [] (EngineState &s, const int *) { acidVelReset(s.acidVel); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { acidVelTick(s.acidVel, in, out); },
         acidVelFormat,
         [] (const EngineState &) { return -1; },
@@ -327,7 +327,7 @@ struct Channel {
         params[index] = clampi(params[index] + delta, info.min, info.max);
     }
 
-    void reset() { desc().reset(state); }
+    void reset() { desc().reset(state, runParams()); }
 
     // Whether this channel runs an engine that links to the channel before it.
     bool linksPrev() const { return desc().linkPrev != EngineType::Last; }
@@ -483,7 +483,8 @@ struct Channel {
         }
     }
 
-    int currentStep() const { return desc().currentStep(state); }
+    // the step playing; before the first clock (reset, power-up) step 1, where it waits; -1 = no steps
+    int currentStep() const { return (desc().flags & HasSteps) ? std::max(0, desc().currentStep(state)) : -1; }
     int stepCount() const { return desc().stepCount(runParams()); }
     // the params the engine runs with: modulated, the last tick's; else the base
     const int *runParams() const {

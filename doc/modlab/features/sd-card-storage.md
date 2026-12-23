@@ -6,7 +6,8 @@ ModLab keeps the whole patch on the SD card and loads it at power-on:
 every channel's mode, parameters, step levels, GLIDE, MIDI page settings,
 **cross-modulation routing** (sources and amounts), and the **TURING
 registers** (with the steps you turned on / off), so a loop you liked comes back after a power
-cycle. The selected channel and parameter come back too.
+cycle. The selected channel and parameter come back too. The module comes up
+stopped, on step 1 ([play-pause.md](play-pause.md)).
 
 ## Using it
 

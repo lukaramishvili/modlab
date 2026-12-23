@@ -89,7 +89,7 @@ static os::PeriodicTask<2048> engineTask("engine", 2, os::time::ms(1), [] () {
     engineRuns = engineRuns + 1;
 });
 
-// 6 KB: the scope forecast of a 303 VEL channel copies two channels (~0.75 KB each)
+// 6 KB: the scope forecast copies the channel (~0.75 KB), and the one it links to if any
 static os::PeriodicTask<6144> uiTask("ui", 1, os::time::ms(UiIntervalMs), [] () {
     ui.update();
     uiRuns = uiRuns + 1;

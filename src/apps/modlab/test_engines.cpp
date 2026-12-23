@@ -28,7 +28,7 @@ static constexpr int KeyTrack0Test = 16;    // T1 (ModLabCore.h needs drivers, s
 // parameter edits and a reset along the way. Every cv and gate goes into a
 // checksum. Refactors must keep it identical. If a change is *meant* to alter
 // outputs, update GoldenChecksum in the same commit and say why.
-static constexpr uint64_t GoldenChecksum = 0xe24cc024524e2b8bull;
+static constexpr uint64_t GoldenChecksum = 0x6f03de2429db9451ull;
 
 static void tickChannel(Channel &ch, int clocks, Rng &rng) {
     ch.tick(0.001f, clocks, &rng);
@@ -382,6 +382,76 @@ static void test303() {
             r.tick();
             assert(std::fabs(f0[k] - r.ch[0].cv) < 1e-5f && std::fabs(f1[k] - r.ch[1].cv) < 1e-5f);
         }
+    }
+    {   // reset (RST IN, SHIFT + PLAY, power-up): shown on step 1, the next clock plays
+        // step 1 at any RATE, once, and a locked TURING loop starts over
+        for (int len : { 2, 5, 8, 16 }) for (int rate = 0; rate < TuringRateCount; ++rate) for (int at : { 0, 1, 3, 130, 1000, 1377 }) {
+            Rng rng;
+            Channel t, a;
+            t.setType(EngineType::Turing, rng);
+            t.params[TmProb] = 0; t.params[TmLength] = len; t.params[TmRate] = rate;
+            a.setType(EngineType::Acid, rng);
+            a.params[AcRate] = rate; a.params[AcLength] = len;
+            auto run = [&] (int ms, std::vector<float> *out) {
+                for (int i = 0; i < ms; ++i) {
+                    int clocks = i % 125 == 0;
+                    t.tick(0.001f, clocks, &rng, nullptr, 0.125f);
+                    a.tick(0.001f, clocks, &rng, nullptr, 0.125f);
+                    if (i == 0 && out) assert(t.state.turing.step == 0 && a.state.acid.step == 0);
+                    if (out) { out->push_back(t.rawCv); out->push_back(t.gate); out->push_back(a.gate); }
+                }
+            };
+            run(4000, nullptr);
+            t.reset(); a.reset();
+            std::vector<float> first, again;
+            run(1500, &first);
+            t.reset(); a.reset();
+            run(at, nullptr);
+            t.reset(); a.reset();
+            assert(t.currentStep() == 0 && a.currentStep() == 0);
+            uint16_t reg = t.state.turing.reg;
+            t.reset();                                      // twice = once
+            assert(t.state.turing.reg == reg);
+            run(1500, &again);
+            assert(first == again);
+        }
+        printf("reset: step 1 next, loops start over\n");
+    }
+    {   // which note a step belongs to (303 VEL's S buttons), and its accent
+        StepPattern p = acidPattern("TNTTRTN", "C> D");
+        int want[7] = { -1, 1, 1, 1, -1, -1, 6 };
+        for (int s = 0; s < 7; ++s) {
+            assert(acidNoteStep(p, s) == want[s]);
+            assert(acidAccented(p, s) == (want[s] == 1));
+        }
+        acidEdit(p, acidNoteStep(p, 3), AcidEditAccent, 0);     // a tie: its note's
+        assert(!acidAccented(p, 1) && !acidAccented(p, 6));
+        StepPattern before = p;
+        acidEdit(p, acidNoteStep(p, 4), AcidEditAccent, 0);     // a rest: nothing
+        assert(std::memcmp(&before, &p, sizeof(p)) == 0);
+    }
+    {   // the screen's velocities (acidVelPattern) = what a looping 303 VEL really puts out
+        float worst = 0.f;
+        for (int period : { 60, 125, 500 }) for (int mode : { AcidVelStep, AcidVelEnv }) for (int decay = 0; decay < 3; ++decay)
+        for (int len : { 1, 7, 16 }) {
+            AcidRig r("NNTNNRNNNTNNRNNN", "C> C> D#/ C> G- C C+> A#/ G> C> D# F/ C> C C C", period);
+            r.ch[0].params[AcLength] = len;
+            r.ch[1].params[AvMode] = mode;
+            r.ch[1].params[AvDecay] = decay;
+            int loop = len * period, loops = 6000 / loop + 2;
+            r.run(loops * loop);                        // settled; the next tick starts step 1
+            std::vector<float> real;
+            for (int i = 0; i < loop; ++i) { r.tick(); real.push_back(r.ch[1].cv); }
+            int calls = 0;
+            acidVelPattern(r.ch[0].patterns[0], len, period * 0.001f, r.ch[1].params, [] (int) { return 15; },
+                           [&] (int s, int k, float v) {
+                ++calls;
+                worst = std::max(worst, std::fabs(v - real[s * period + k * period / 15]));
+            });
+            assert(calls == len * 15);
+        }
+        printf("303 VEL screen velocities: max error %.3f V\n", worst);
+        assert(worst < 0.09f);                          // half a pixel (28 px = 5 V)
     }
     {   // snapshot JSON: patterns, slots, 7 params, a page-2 mod tag round trip
         std::unique_ptr<ModuleSnapshot> snap(new ModuleSnapshot()), back(new ModuleSnapshot());

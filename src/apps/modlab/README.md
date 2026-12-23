@@ -24,7 +24,7 @@ simulator. It has **not been run on real hardware yet**.
 | Hold S + F5 | hold the key + F5 | Turing: clear the step's edits (gate and note) |
 | PAGE + T1 | Left Alt + Q | save to the SD card now (it also saves by itself 5 s after an edit; loads at power-on) |
 | PLAY | 1 | pause / continue every channel (CVs hold, gates low, MIDI notes end); PLAY LED green = running, red = paused |
-| SHIFT + PLAY | Left Shift + 1 | restart: every channel back to its start (like RST IN) |
+| SHIFT + PLAY | Left Shift + 1 | playback back to step 1, every channel; after power-on the module is stopped there |
 | SHIFT + F1..F5 | Left Shift + F1..F5 | cross-mod: choose that parameter's source (NONE, CH1-8, CV IN 1-4; click a channel for its CV, GATE, taps, parameters). T1..T8 jump to a channel |
 | PAGE + T3 | Left Alt + E | cross-mod: send the selected channel's CV to a parameter of another channel (T1..T8 choose it) |
 | Hold F1..F5 + turn | hold F1..F5 + wheel | a modulated parameter's amount, -100..+100 % (CCW subtracts, CW adds; the ends = the source alone) |

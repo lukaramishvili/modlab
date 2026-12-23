@@ -69,9 +69,24 @@ inline void turingInit(TuringState &s, uint32_t seed) {
     s.reg = uint16_t(seed);
 }
 
-inline void turingReset(TuringState &s) {
-    s.step = 0;
-    s.subCount = 0;
+// RST IN, SHIFT + PLAY, power-up: the next clock plays step 1, and the loop is
+// back at its start: the register is turned to where it stands before step 1
+// (each step keeps its bit, see turingStepBit), so a locked loop repeats
+// exactly. Bits above LENGTH repeat the loop, as they do once it has run.
+inline void turingReset(TuringState &s, const int *p) {
+    int len = clampi(p[TmLength], 2, MaxSteps);
+    uint32_t reg = 0;
+    for (int i = 0; i < 16; ++i) {
+        int t = len - 1 - i % len;                      // the step this bit belongs to
+        int bit = ((s.step - t) % len + len) % len;     // where it is now
+        reg |= uint32_t((s.reg >> bit) & 1) << i;
+    }
+    s.reg = uint16_t(reg);
+    s.step = -1;
+    s.subCount = turingRates[clampi(p[TmRate], 0, TuringRateCount - 1)].num - 1;    // no waiting for a slow RATE's step
+    s.subInClock = 0;
+    s.clocked = false;                                  // no catching up on the first clock
+    s.gateTimer = 0;
 }
 
 // Cross-modulation taps: RAW (the register's value before step level, range

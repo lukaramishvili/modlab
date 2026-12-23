@@ -30,6 +30,8 @@ struct Command {
         PatternUndo,        // the channel's last fill, back as it was
         EditStep,           // value = op << 12 | step << 8 | uint8_t(arg): a step of the edit
                             // pattern (engines/Acid.h AcidEditOp)
+        ToggleAccent,       // value = step 0..15, on a 303 VEL channel: the accent of the note
+                            // there, in the playing pattern of the 303 it is linked to
     };
     static constexpr int PatternNow = 0x100;
     Kind kind;

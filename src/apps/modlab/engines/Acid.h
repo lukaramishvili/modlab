@@ -130,6 +130,9 @@ inline void acidInit(AcidState &s, uint32_t) {
 inline void acidReset(AcidState &s) {
     s.step = -1;
     s.subCount = 0;
+    s.subInClock = 0;
+    s.clocked = false;          // no catching up on sub-clocks at the first clock
+    s.sinceStep = 0.f;
     s.gate = false;
     s.riseNext = false;
 }
@@ -160,6 +163,19 @@ inline int acidPitchIndex(const StepPattern &pat, int step) {
     int n = 0;
     for (int i = 0; i < step && i < MaxSteps; ++i) if (pat.time[i] == AcidNote) ++n;
     return n < MaxSteps ? n : MaxSteps - 1;
+}
+
+// The NOTE step that sounds at `step`: itself, or the note a tie extends; -1 at
+// a rest (and at a tie with no note before it).
+inline int acidNoteStep(const StepPattern &pat, int step) {
+    if (step < 0 || step >= MaxSteps) return -1;
+    while (step >= 0 && pat.time[step] == AcidTie) --step;
+    return step >= 0 && pat.time[step] == AcidNote ? step : -1;
+}
+
+inline bool acidAccented(const StepPattern &pat, int step) {
+    int note = acidNoteStep(pat, step);
+    return note >= 0 && (pat.pitch[acidPitchIndex(pat, note)] & AcidAccent);
 }
 
 inline float acidVolts(uint8_t pitch, const int *p) {

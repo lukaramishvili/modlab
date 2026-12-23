@@ -26,6 +26,9 @@
 // gate low, and keeps its settings until that channel is a 303 again.
 
 #include "../EngineCommon.h"
+#include "Acid.h"           // the pattern, for the screen (acidVelPattern)
+
+#include <algorithm>
 
 namespace modlab {
 
@@ -132,6 +135,61 @@ inline void acidVelTick(AcidVelState &s, const TickIn &in, TickOut &out) {
     out.cv = p[AvMode] == AcidVelEnv ? acidVelVolts(p, acidVelSweep(s.meg, s.cap, accent, r)) : s.vel;
     out.gate = accent;
     out.taps[AcidVelTapVel] = out.cv / AcidVelFullScale;
+}
+
+// What a looping pattern comes out as, for the screen: the velocity (MODE
+// STEP) or the sweep (ENV) at fixed places in the pattern, once the build-up
+// has settled over repeated loops. So it depends on the pattern and the
+// settings alone, not on when it is drawn. Calls out(step, k, volts) for
+// k = 0 .. points(step) - 1, evenly spaced over each step.
+// The same model as acidVelTick, in coarser time steps; no arrays, so it is
+// safe on the UI task's stack.
+template<typename Points, typename Out>
+inline void acidVelPattern(const StepPattern &pat, int len, float stepSec, const int *p, Points points, Out out) {
+    static constexpr float FineDt = 0.002f;     // while the envelope moves,
+    static constexpr float FineFor = 0.35f;     // this long (5 of its time constants);
+                                                // then only the capacitor discharges: one step a point
+    static constexpr float SettleSec = 4.f;     // 4 of the slowest DECAY's time constants
+    len = clampi(len, 1, MaxSteps);
+    if (!(stepSec > 0.f)) stepSec = AcidDefaultClockPeriod;
+    float meg = 0.f, cap = 0.f, vel = acidVelVolts(p, 0.f);
+    bool accent = false, slide = false, sounding = false;
+    float settled = 0.f;
+    for (bool draw = false; ; ) {
+        float capBefore = cap;
+        int n = 0;                              // notes so far: the pitch list's index
+        for (int s = 0; s < len; ++s) {
+            bool note = pat.time[s] == AcidNote;
+            if (note) {
+                uint8_t pitch = pat.pitch[n++];
+                if (!(sounding && slide)) meg = 1.f;    // slid into: no new envelope
+                accent = pitch & AcidAccent;
+                slide = pitch & AcidSlideBit;
+                sounding = true;
+            } else if (pat.time[s] != AcidTie) {
+                slide = sounding = false;
+            }
+            int count = std::max(1, points(s));
+            float dt = stepSec / count;
+            int fine = std::max(1, int(std::ceil(dt / FineDt)));
+            AcidVelRates fineRates(dt / fine, p), rates(dt, p);
+            float peak = acidVelSweep(meg, cap, accent, rates);
+            for (int k = 0; k < count; ++k) {
+                if (draw && p[AvMode] == AcidVelEnv) out(s, k, acidVelVolts(p, acidVelSweep(meg, cap, accent, rates)));
+                bool moving = k * dt < FineFor;
+                for (int i = moving ? fine : 1; i > 0; --i) {
+                    const AcidVelRates &r = moving ? fineRates : rates;
+                    acidVelModel(meg, cap, accent, r);
+                    peak = std::max(peak, acidVelSweep(meg, cap, accent, r));
+                }
+            }
+            if (note) vel = acidVelVolts(p, accent ? peak : 0.f);
+            if (draw && p[AvMode] != AcidVelEnv) for (int k = 0; k < count; ++k) out(s, k, vel);
+        }
+        if (draw) return;
+        settled += len * stepSec;
+        draw = settled >= SettleSec || (settled > len * stepSec * 1.5f && std::fabs(cap - capBefore) < 0.001f);
+    }
 }
 
 inline void acidVelFormat(int index, int v, char *buf, int len) {

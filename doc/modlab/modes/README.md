@@ -30,6 +30,7 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 | SHIFT + turn | Left Shift + wheel | change it in steps of 10 |
 | hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING → SLEW → RANDOM → 303 → 303 VEL (303 VEL only right after a 303 channel) |
 | tap S1–S16 | A–K / Z–M, comma | TURING: that step's gate on / off, only that step changes (green LED = on; [steps-on-off.md](../features/steps-on-off.md)); 303: note ↔ rest |
+| tap S1–S16 on 303 VEL | A–K / Z–M, comma | that step's accent on / off, in the 303's playing pattern ([303-vel.md](303-vel.md#placing-accents)) |
 | SHIFT + tap S1–S16 | Left Shift + the key | TURING: write the gate into the machine (the next 7 notes move too) |
 | hold S1–S16 + F4 + turn | hold the key + F4 + wheel | TURING: the step's own note (first detent: the previous step's note) |
 | hold S1–S16 + F2 + turn | hold the key + F2 + wheel | TURING: the step's level |
@@ -42,7 +43,7 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 | hold T1–T8 + turn | hold Q–I + wheel | edit it: GLIDE CCW slows rises, CW slows falls ([glide.md](../features/glide.md)); POLAR BI/UNI; LEVEL 5 % a detent (SHIFT: 1 %) |
 | hold TEMPO + turn | hold 2 + wheel | the internal clock's tempo, 1 BPM a detent; also push the encoder (hold Space): 0.1 BPM; SHIFT: ×10 ([tempo.md](../features/tempo.md)) |
 | PLAY | 1 | pause / continue the whole module ([play-pause.md](../features/play-pause.md)) |
-| SHIFT + PLAY | Left Shift + 1 | restart every channel |
+| SHIFT + PLAY | Left Shift + 1 | playback back to step 1, every channel |
 | SHIFT + F1–F5 | Left Shift + F1–F5 | choose that parameter's cross-mod source ([cross-modulation](#cross-modulation)) |
 | hold F1–F5 + turn | hold F1–F5 + wheel | a modulated parameter's amount |
 | PAGE + T3 (ROUTING) | Left Alt + E | send the selected channel's CV to another channel's parameter |
@@ -75,7 +76,9 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 - **Screen:** the header shows the channel, mode and current output voltage,
   and for a moment GLIDE, PAUSED or a save notice. The middle shows a scope of
   the selected channel: the past solid on the left, a dotted forecast on the
-  right; or step levels while a step button is held. The bottom row shows
+  right; or step levels while a step button is held. 303 and 303 VEL show
+  the pattern's steps in fixed places instead, with a moving playhead
+  ([303.md](303.md#the-screen)). The bottom row shows
   the 5 parameters, the selected one inverted with its cross-mod source tag;
   a line under a modulated parameter shows its value now.
 - **LEDs:** a track LED (T1–T8) is green when its channel is selected and red
@@ -100,8 +103,9 @@ it is, every gate goes low and held MIDI notes end. Clock pulses that arrive
 while paused are ignored, so nothing jumps ahead on resume. The header shows
 **PAUSED**, the scopes stand still, and the PLAY LED turns red (green while
 running). PLAY again continues from where each channel stopped.
-**SHIFT + PLAY** restarts every channel from the start, like a pulse on RST
-IN, without changing play / pause. The module always starts up running.
+**SHIFT + PLAY** puts every channel back to its start (step 1), without
+changing play / pause. After power-on the module is always stopped, on step 1:
+press PLAY.
 More: [features/play-pause.md](../features/play-pause.md).
 
 ![Paused](../screens/paused-screen.png)

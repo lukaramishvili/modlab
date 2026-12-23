@@ -57,7 +57,7 @@ struct SharedState {
     int8_t undoSlot[NumChannels];           // the slot the undo belongs to; -1 = nothing to undo
     volatile uint32_t clockPulses = 0;
     volatile uint32_t resetPulses = 0;
-    std::atomic<bool> running{true};        // PLAY: false = paused (UI writes, engine reads)
+    std::atomic<bool> running{false};       // PLAY: false = paused, as after power-up (UI writes, engine reads)
     std::atomic<uint32_t> restartRequests{0};   // SHIFT + PLAY presses (UI -> engine)
     volatile uint32_t lastExternalClock = 0;
     volatile bool externalClockSeen = false;
@@ -114,6 +114,7 @@ struct SharedState {
         // default patch: CH1 LFO, CH2 Turing machine
         channels[0].setType(EngineType::Lfo, rng);
         channels[1].setType(EngineType::Turing, rng);
+        for (auto &ch : channels) ch.reset();       // stopped, on step 1
     }
 
     // When the next clocks are expected, as of now (for forecasts and snapshots).
@@ -145,6 +146,7 @@ public:
         uint32_t now = os::ticks();
         _prevTick = now;
         _internalMs = float(now - _s.lastClockTick) * tickMs();
+        _fromStart = false;
     }
 
     void update() {
@@ -187,6 +189,9 @@ public:
         uint32_t restarts = _s.restartRequests.load(std::memory_order_acquire);
         if (resets != _seenResets || restarts != _seenRestarts) {
             // RST IN, or SHIFT + PLAY: every channel back to its start
+            // (SHIFT + PLAY, and any reset while stopped: step 1 plays as soon as the
+            // module runs; RST IN while running waits for the clock it goes with)
+            if (restarts != _seenRestarts || !_s.running.load(std::memory_order_relaxed)) _fromStart = true;
             _seenResets = resets;
             _seenRestarts = restarts;
             for (auto &ch : _s.channels) ch.reset();
@@ -206,13 +211,26 @@ public:
                 ch.gate = false;
                 ch.fired = false;
                 _gateOutput.setGate(i, false);
+                // written while stopped too: at power-up nothing else sets the outputs
+                _dac.setValue(i, _settings.calibration().cvOutput(i).voltsToValue(ch.cv));
             }
+            _dac.write();
             _gateOutput.update();
             _s.clockPeriod = 0;                  // the forecast stands still too
             sendMidi();
             return;
         }
         _wasRunning = true;
+        if (_fromStart) {
+            // playing from step 1: the internal clock starts with a pulse now
+            // (an external clock's next pulse starts it)
+            _fromStart = false;
+            if (!external) {
+                clocks = 1;
+                _internalMs = 0.f;
+                _s.lastClockTick = now;
+            }
+        }
 
         // sources: the CV inputs (as the sequencer reads them: +5 V at 0, -5 V at
         // full scale), then every channel's output of the previous tick
@@ -283,6 +301,9 @@ private:
             if (_s.loadFrom) {
                 for (int i = 0; i < NumChannels; ++i) _s.channels[i] = _s.loadFrom[i];
                 _s.tempo = _s.loadTempo;
+                // a loaded patch starts from step 1, wherever it was when saved
+                for (auto &ch : _s.channels) ch.reset();
+                _fromStart = true;
             }
             _s.loadDone.store(load, std::memory_order_release);
         }
@@ -369,6 +390,13 @@ private:
                          int8_t(cmd.value & 0xff));
             }
             break;
+        case Command::ToggleAccent: {
+            if (c == 0 || ch.type != EngineType::AcidVel || !ch.linkedTo(&_s.channels[c - 1])) break;
+            Channel &acid = _s.channels[c - 1];
+            StepPattern &pat = acid.patterns[acid.pattern % NumPatterns];
+            if (cmd.value < acid.stepCount()) acidEdit(pat, acidNoteStep(pat, cmd.value), AcidEditAccent, 0);
+            break;
+        }
         default:
             break;
         }
@@ -387,6 +415,7 @@ private:
     uint32_t _seenResets = 0;
     uint32_t _seenRestarts = 0;
     bool _wasRunning = true;
+    bool _fromStart = true;         // stopped or restarted on step 1: play it at once
     float _internalMs = 0.f;        // ms since the last internal clock pulse
     uint32_t _prevTick = 0;
 
@@ -538,6 +567,8 @@ private:
                 const auto &ch = _s.channels[_selected];
                 if (!_stepTurned && (ch.desc().flags & UsesPatterns)) {
                     editStep(AcidEditTap, 0);
+                } else if (!_stepTurned && ch.type == EngineType::AcidVel) {
+                    toggleAccent();
                 } else if (!_stepTurned && (ch.desc().flags & HasSteps) && _heldStep < ch.stepCount()) {
                     Command cmd;
                     cmd.kind = _held[KeyShift] ? Command::ToggleStep : Command::TapStep;
@@ -562,6 +593,12 @@ private:
             // a held step of a pattern: F1 NOTE/TIE/REST, F2 accent, F3 slide, F4 octave
             static const int ops[4] = { AcidEditTime, AcidEditAccent, AcidEditSlide, AcidEditOct };
             editStep(ops[key - KeyF0], 0);
+            _stepTurned = true;
+            return;
+        }
+        if (_heldStep >= 0 && sel.type == EngineType::AcidVel && key >= KeyF0 && key < KeyF0 + NumParams && !_midiPage) {
+            // 303 VEL: a held step + F2 is its accent, as on the 303; the other F buttons do nothing
+            if (key == KeyF0 + 1) toggleAccent();
             _stepTurned = true;
             return;
         }
@@ -660,6 +697,9 @@ private:
         cmd.value = int16_t((op << 12) | ((_heldStep & 0x0f) << 8) | uint8_t(int8_t(arg)));
         _s.commands.push(cmd);
     }
+
+    // The held step's accent, on a 303 VEL channel (in its 303's playing pattern).
+    void toggleAccent() { patternCommand(Command::ToggleAccent, _selected, _heldStep); }
 
     void patternCommand(Command::Kind kind, int channel, int value) {
         Command cmd;

@@ -45,7 +45,8 @@ struct PanelLeds {
 // T1..T8: red = that channel's gate, green = selected. S1..S16, for an engine
 // with steps: red = current step, green = steps in the loop with a level above 0
 // (a pattern engine: steps that play, of the edit pattern; the playhead only
-// while it edits the playing pattern).
+// while it edits the playing pattern). A linked 303 VEL: green = accented
+// steps of the playing pattern, ties included.
 // running: PLAY lit green while running, red while paused.
 // patternPage (PATT held): S1..S16 are the selected channel's pattern slots:
 // green = playing, red = queued (or picked with LATCH: latched), else red =
@@ -67,6 +68,15 @@ inline void panelLeds(const Channel *channels, int selected, PanelLeds &leds, bo
         for (int s = 0; s < MaxSteps; ++s) {
             leds.green[stepToKey(s)] = s == ch.pattern;
             leds.red[stepToKey(s)] = s == red;
+        }
+        return;
+    }
+    if (ch.type == EngineType::AcidVel && selected > 0 && ch.linkedTo(&channels[selected - 1])) {
+        const Channel &acid = channels[selected - 1];
+        const StepPattern &pat = acid.patterns[acid.pattern % NumPatterns];
+        for (int s = 0; s < MaxSteps; ++s) {
+            leds.red[stepToKey(s)] = s == acid.currentStep();
+            leds.green[stepToKey(s)] = s < acid.stepCount() && acidAccented(pat, s);
         }
         return;
     }
@@ -175,7 +185,7 @@ public:
         // scope / step view
         bool stepView = ui.heldStep >= 0 && (ch.desc().flags & HasSteps);
         if (patterns) {
-            drawPatternGrid(c, ch, ui.heldStep);
+            drawPatternGrid(c, ch, ch.editPattern, ui.heldStep, nullptr);
         } else if (stepView) {
             // a step's level as a bar: filled if the step is on, an outline if off
             for (int s = 0; s < ch.stepCount(); ++s) {
@@ -197,6 +207,10 @@ public:
             FixedStringBuilder<40> why("CH%d IS %s: THIS CHANNEL OUTPUTS 0V", ui.channel, prev ? prev->desc().name : "-");
             c.setColor(Color::Medium);
             c.drawTextCentered(0, 32, ScreenW, 8, why);
+        } else if (ch.type == EngineType::AcidVel) {
+            // the 303's steps, as on its own screen, with this channel's velocities
+            // and accents: always the pattern that plays; S1..S16 toggle its accents
+            drawPatternGrid(c, *prev, prev->pattern, ui.heldStep, &ch);
         } else {
             drawScope(c, ch, history, historyStart, clock, sources, ui.paused, prev);
         }
@@ -267,17 +281,21 @@ public:
 private:
     // ---- patterns (engines with UsesPatterns: the 303) ----
 
-    // The edit pattern as a step sequencer shows it: LENGTH columns fixed across
+    // A 303 channel's pattern as a step sequencer shows it: LENGTH columns fixed across
     // the screen (fewer steps, wider columns), time running left to right. A
     // note is a bar at its pitch, as long as its gate is up: half the column
     // (3/4 time: 62.5 %), on through ties, and into a slid note with a line to
     // its pitch. A dot over an accent, a dot on the floor for a rest. Pitches
     // fit the pattern's own range. The playhead moves through the playing
-    // column (only while the edit pattern is the playing one); the held step
+    // column (only while the pattern shown is the playing one); the held step
     // is framed. Beat ticks under every 4th step.
-    void drawPatternGrid(Canvas &c, const Channel &ch, int held) {
+    // vel: the 303 VEL channel linked to it, or nullptr. Then a dotted
+    // background rises from the floor to each note's velocity (0..5 V; MODE
+    // ENV: the sweep as it moves), and an accented note has a 2 px bar along
+    // the top instead of the dot.
+    void drawPatternGrid(Canvas &c, const Channel &ch, int pattern, int held, const Channel *vel) {
         static constexpr int X0 = 2, W = ScreenW - 4, Top = 17, Bottom = 40, Floor = 43;
-        const StepPattern &pat = ch.patterns[ch.editPattern % NumPatterns];
+        const StepPattern &pat = ch.patterns[pattern % NumPatterns];
         const int *p = ch.runParams();
         int len = clampi(ch.stepCount(), 1, MaxSteps);
         auto colX = [len] (int s) { return X0 + s * W / len; };
@@ -317,15 +335,18 @@ private:
             c.drawRect(colX(held), 10, colX(held + 1) - colX(held), Floor - 10 + 1);
         }
         // the playhead: under the notes, moving through the step
-        int cur = ch.editPattern == ch.pattern ? ch.currentStep() : -1;
+        int cur = pattern == ch.pattern ? ch.currentStep() : -1;
         if (cur >= 0 && cur < len) {
             const AcidState &st = ch.state.acid;
-            float f = st.stepSec > 0.f ? clampf(st.sinceStep / st.stepSec, 0.f, 1.f) : 0.f;
+            float f = st.step >= 0 && st.stepSec > 0.f ? clampf(st.sinceStep / st.stepSec, 0.f, 1.f) : 0.f;
             int x0 = colX(cur), x1 = colX(cur + 1);
             c.setColor(Color::Low);
             c.fillRect(x0, Top - 2, x1 - x0, Floor - Top + 2);
+            if (vel) drawVelocities(c, *vel, pat, len, ch.state.acid.stepSec, sounds, colX, Top - 2, Floor);
             c.setColor(Color::Bright);
             c.vline(x0 + int(f * (x1 - x0)), Top - 2, Floor - Top + 2);
+        } else if (vel) {
+            drawVelocities(c, *vel, pat, len, ch.state.acid.stepSec, sounds, colX, Top - 2, Floor);
         }
         // notes
         for (int s = 0; s < len; ++s) {
@@ -343,9 +364,33 @@ private:
             int end = holds ? x1 : x0 + std::max(2, int(w * gateFrac));
             c.setColor(bright ? Color::Bright : Color::MediumBright);
             c.fillRect(x0 + (pat.time[s] == AcidNote ? 1 : 0), y - 1, end - x0 - (pat.time[s] == AcidNote ? 1 : 0), 3);
-            if (pat.time[s] == AcidNote && (pitchOf[s] & AcidAccent)) c.fillRect(x0 + 1, y - 5, 2, 2);
+            if (pitchOf[s] & AcidAccent) {
+                // over the whole note, ties included; a gap between notes
+                if (vel) c.fillRect(x0 + (pat.time[s] == AcidNote ? 1 : 0), 11, w - (pat.time[s] == AcidNote ? 1 : 0), 2);
+                else if (pat.time[s] == AcidNote) c.fillRect(x0 + 1, y - 5, 2, 2);
+            }
             if (holds && pat.time[s + 1] == AcidNote) c.line(x1 - 1, y, x1 + 1, yOf(semis[s + 1]));   // the slide
         }
+    }
+
+    // The dotted velocity background of a 303 VEL channel, under the notes:
+    // 0 V at `floor`, 5 V at `top`, LEVEL included. MODE STEP: under sounding
+    // steps only (a rest has no velocity); ENV: everywhere, the sweep goes on.
+    template<typename ColX>
+    void drawVelocities(Canvas &c, const Channel &vel, const StepPattern &pat, int len, float stepSec,
+                        const bool *sounds, ColX colX, int top, int floor) {
+        const int *p = vel.runParams();
+        bool env = p[AvMode] == AcidVelEnv;
+        float px = (floor - top) / AcidVelFullScale * std::abs(clampi(vel.level, -100, 100)) * 0.01f;
+        c.setColor(Color::Medium);
+        acidVelPattern(pat, len, stepSec, p, [&] (int s) { return colX(s + 1) - colX(s); }, [&] (int s, int k, float volts) {
+            if (!env && !sounds[s]) return;
+            int x = colX(s) + k;
+            if (k == 0 || x % 2) return;                // a gap between steps
+            int h = int(std::lround(volts * px));
+            for (int y = floor - 1; y >= floor - h; y -= 2) c.point(x, y);
+            if (h > 0) c.point(x, floor - h);           // the exact height
+        });
     }
 
     // While a step is held, F1..F4 edit it: the row shows what they set.
