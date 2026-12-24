@@ -110,7 +110,8 @@ bootloader checks the **version tag** placed at offset 0x400 of the app
 EngineCommon.h    shared by engines: sizes, Rng, ParamInfo, TickIn/TickOut, scales, quantizer
 engines/Lfo.h     one header per engine: params, state struct, init/reset/tick/format
 engines/Turing.h
-engines/Acid.h    the 303: pattern playback, random fill, step editing (patterns are Channel data)
+engines/Acid.h    the 303: pattern playback, step editing (patterns are Channel data)
+engines/AcidGen.h GEN: writes a 303 pattern from settings (pure: settings + seed -> steps)
 engines/AcidVel.h 303 VEL: the 303's accent circuit, linked to the channel before (EngineDesc::linkPrev)
 engines/Chain.h   CHAIN: clocked waveforms in a row, after the Acid Rain Maestro (chains are pattern slots)
 Engines.h         engine table (EngineDesc per EngineType), EngineState union, Channel (with its 16
@@ -198,6 +199,11 @@ Engines are **data passed in, not class hierarchies**:
   mode change (6 KB; a second set in every `Channel` would cost 24 KB, as there
   are 32 copies). A third pattern mode needs a second parked set. The UI hands a
   finished chain over in `SharedState::chainDraft` (`Command::ChainApply`).
+- **GEN** (303): the engine task writes the pattern (`Command::GenEdit`,
+  `GenRoll` -> `Channel::generate`). Each layer (rhythm, notes, octaves,
+  accents, slides, gaps) has a random stream of its own from one seed, so a
+  setting moves only its layer. The first change after GEN opens carries
+  `GenKeep`, which stores the pattern for undo.
 - **Channel strip** (`Channel::polar`, `level`, `glide`): after the engine,
   POLAR (UNI moves the swing from `EngineDesc::swing` above its centre),
   LEVEL (scaling), then GLIDE. Hold T + F1–F3 + turn.

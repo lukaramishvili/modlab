@@ -14,6 +14,7 @@
 #include <cstring>
 #include <cstdio>
 #include <set>
+#include <string>
 #include <vector>
 #include <initializer_list>
 #include <cstdlib>
@@ -80,6 +81,40 @@ static uint64_t goldenRun() {
 // 303 and 303 VEL
 // ---------------------------------------------------------------------------
 
+// The random fill a new 303 once got: kept as the golden run's patterns.
+static void acidFill(StepPattern &pat, Rng &rng, const int *p) {
+    uint16_t mask = acidScales[clampi(p[AcScale], 0, AcidScaleCount - 1)].mask;
+    int degrees[12], count = 0;
+    for (int n = 0; n < 12; ++n) if (mask & (1 << n)) degrees[count++] = n;
+    if (count == 0) degrees[count++] = 0;
+
+    bool any = false;
+    for (int i = 0; i < MaxSteps; ++i) {
+        bool sounding = i > 0 && pat.time[i - 1] != AcidRest;
+        if (rng.unit() < 0.6f) pat.time[i] = AcidNote;
+        else pat.time[i] = (sounding && rng.unit() < 0.35f) ? AcidTie : AcidRest;
+        if (pat.time[i] == AcidNote) any = true;
+    }
+    if (!any || pat.time[0] != AcidNote) pat.time[0] = AcidNote;   // start on a note
+
+    bool accent = false, slide = false;
+    for (int i = 0; i < MaxSteps; ++i) {
+        int note, oct;
+        if (i > 0 && rng.unit() < 0.3f) {
+            note = acidNote(pat.pitch[i - 1]);
+            oct = acidOct(pat.pitch[i - 1]);
+        } else {
+            note = degrees[rng.next() % uint32_t(count)];
+            if (note == 0 && rng.unit() < 0.3f) note = 12;
+            float o = rng.unit();
+            oct = o < 0.2f ? 1 : (o < 0.4f ? -1 : 0);
+        }
+        accent = rng.unit() < (accent ? 0.07f : 0.16f);
+        slide = rng.unit() < (slide ? 0.10f : 0.18f);
+        pat.pitch[i] = acidMakePitch(note, oct, accent, slide);
+    }
+}
+
 // A pattern from text, as in the snapshot JSON: time "NTR..", pitch "C C+> D#/ ..".
 static StepPattern acidPattern(const char *time, const char *pitch) {
     StepPattern pat;
@@ -133,10 +168,12 @@ static constexpr uint64_t AcidGoldenChecksum = 0x47e14284aed9a28bull;
 static uint64_t acidGoldenRun() {
     Rng rng;
     Channel chs[3];
-    chs[0].setType(EngineType::Acid, rng);          // a random fill
+    chs[0].setType(EngineType::Acid, rng);
+    acidFill(chs[0].patterns[0], rng, chs[0].params);
     chs[0].params[AcSlide] = 8;
     chs[1].setType(EngineType::AcidVel, rng);
     chs[2].setType(EngineType::Acid, rng);
+    acidFill(chs[2].patterns[0], rng, chs[2].params);
     chs[2].params[AcTime] = 1;                       // triplets, transposed
     chs[2].params[AcRoot] = 5;
     chs[2].params[AcOct] = -1;
@@ -391,6 +428,7 @@ static void test303() {
             t.setType(EngineType::Turing, rng);
             t.params[TmProb] = 0; t.params[TmLength] = len; t.params[TmRate] = rate;
             a.setType(EngineType::Acid, rng);
+            acidFill(a.patterns[0], rng, a.params);
             a.params[AcRate] = rate; a.params[AcLength] = len;
             auto run = [&] (int ms, std::vector<float> *out) {
                 for (int i = 0; i < ms; ++i) {
@@ -486,10 +524,10 @@ static void test303() {
         char tag[8];
         sourceTag(channelSource(0, SrcParam0 + AcScale), snap->channels, tag, sizeof(tag));
         assert(std::strcmp(tag, "1.7") == 0);
-        // a hand-written 303 without "patterns" gets a (seeded) fill; with them, exactly those
+        // a hand-written 303 without "patterns" is empty
         const char *json = "{ \"format\": \"modlab-state\", \"version\": 1, \"channels\": [ { \"type\": \"303\" } ] }";
         ok = readSnapshotJson(json, *back, &err);
-        assert(ok && !patternEmpty(back->channels[0].patterns[0]));
+        assert(ok && patternEmpty(back->channels[0].patterns[0]));
         // the save key notices a pattern edit
         uint32_t k1 = patchKey(snap->channels, NumChannels);
         acidEdit(snap->channels[0].patterns[9], 0, AcidEditTap, 0);
@@ -664,6 +702,142 @@ static void testRoots() {
         assert(len < SaveJsonSize);
     }
     printf("303 roots: order, reset, slides, switches, removing, editing, JSON\n");
+}
+
+// GEN (AcidGen.h): a pattern from settings.
+static void testGen() {
+    int params[MaxParams] = {};
+    for (int i = 0; i < AcidParamCount; ++i) params[i] = acidParams[i].def;
+    auto make = [&params] (std::initializer_list<int> v, uint32_t seed = 5) {
+        GenSettings g;
+        int k = 0;
+        for (int x : v) g.v[k++] = uint8_t(x);
+        g.seed = seed;
+        StepPattern p = {};
+        acidGenerate(p, g, params);
+        return p;
+    };
+    auto time = [] (const StepPattern &p, int len = MaxSteps) {
+        std::string s;
+        for (int k = 0; k < len; ++k) s += p.time[k] == AcidNote ? 'N' : (p.time[k] == AcidTie ? 'T' : 'R');
+        return s;
+    };
+    const int R = GenNotesRoot, All = GenShareCount - 1;
+    // the defaults: the root on every step, plain
+    assert(time(make({})) == "NNNNNNNNNNNNNNNN");
+    for (auto b : make({}).pitch) assert(b == 0);
+    // rhythms
+    assert(time(make({ R, 0, 4 })) == "NRRRNRRRNRRRNRRR");
+    assert(time(make({ R, 0, 5 })) == "NRRRNRRNRRNRRNRR");
+    assert(time(make({ R, 0, 4, 0, 0, GenOffbeat })) == "RRNRRRNRRRNRRRNR");
+    assert(time(make({ R, 0, 8, 0, 0, GenOffbeat })) == "RNRNRNRNRNRNRNRN");
+    assert(time(make({ R, 0, 1, 0, 0, GenThird })) == "NRRNRRNRRNRRNRRN");
+    assert(time(make({ R, 0, 1, 0, 0, GenGallop })) == "NRNNNRNNNRNNNRNN");
+    assert(time(make({ R, 0, 4, 0, 0, GenEven, GenGapTie })) == "NTTTNTTTNTTTNTTT");
+    params[AcLength] = 6;       // past LENGTH the loop repeats
+    assert(time(make({ R, 0, 2 })) == "NRRNRRNRRNRRNRRN");
+    params[AcLength] = MaxSteps;
+
+    Rng rng;
+    for (int run = 0; run < 20000; ++run) {
+        GenSettings g;
+        for (int k = 0; k < GenStoredCount; ++k) {
+            g.v[k] = uint8_t(genFields[k].min + int(rng.next() % uint32_t(genFields[k].max - genFields[k].min + 1)));
+        }
+        g.seed = rng.next() >> 1;
+        params[AcLength] = 1 + int(rng.next() % MaxSteps);
+        params[AcScale] = int(rng.next() % uint32_t(AcidScaleCount));
+        int len = params[AcLength];
+        StepPattern p = {}, q = {};
+        p.extraRoots = 1;
+        p.roots[0] = -5;
+        acidGenerate(p, g, params);
+        assert(p.extraRoots == 1 && p.roots[0] == -5);                  // the roots stay
+        acidGenerate(q, g, params);
+        assert(std::memcmp(p.time, q.time, MaxSteps) == 0 && std::memcmp(p.pitch, q.pitch, MaxSteps) == 0);
+        int n = 0, accents = 0, slides = 0, jumps = 0;
+        for (int k = 0; k < len; ++k) {
+            if (p.time[k] != AcidNote) continue;
+            uint8_t b = p.pitch[n++];
+            accents += (b & AcidAccent) != 0;
+            slides += (b & AcidSlideBit) != 0;
+            jumps += acidOct(b) != 0;
+            int note = acidNote(b);
+            if (g.v[GenNotes] == GenNotesRoot) assert(note == 0);
+            if (g.v[GenNotes] == GenNotesFifth) assert(note == 0 || note == 7);
+            if (g.v[GenNotes] == GenNotesChord) assert(note == 0 || note == 3 || note == 4 || note == 7);
+            if (g.v[GenNotes] == GenNotesRandom) assert(acidScales[params[AcScale]].mask & (1 << note));
+            if (b & AcidSlideBit) {                                     // a slide reaches the next note
+                int next = (k + 1) % len;
+                while (p.time[next] == AcidTie && next != k) next = (next + 1) % len;
+                assert(p.time[next] == AcidNote);
+            }
+        }
+        if (genUsesDens(g)) assert(n == std::min<int>(g.v[GenDens], len));
+        auto share = [n] (int s) {
+            if (genShares[s].num == 0) return 0;
+            return std::max(1, int(std::floor(float(n) * genShares[s].num / genShares[s].den + 0.5f + 1e-4f)));
+        };
+        assert(accents == share(g.v[GenAccent]) && slides == share(g.v[GenSlide]));
+        assert(jumps == (g.v[GenOct] == GenOctOff ? 0 : share(g.v[GenJumps])));
+        // layers: accents and slides don't move the notes
+        g.v[GenAccent] = uint8_t(All - g.v[GenAccent]);
+        acidGenerate(q, g, params);
+        for (int k = 0; k < MaxSteps; ++k) assert(p.time[k] == q.time[k] && (p.pitch[k] | AcidAccent) == (q.pitch[k] | AcidAccent));
+    }
+    {   // a new 303 is empty; TRIPLT switches TIME and LENGTH, and back; DENS stops at LENGTH
+        Channel ch;
+        Rng r;
+        ch.setType(EngineType::Acid, r);
+        assert(patternEmpty(ch.patterns[0]));
+        ch.params[AcLength] = 14;
+        ch.editGen(GenRhythm, 4);
+        assert(ch.params[AcTime] == 0 && ch.params[AcLength] == 14);
+        ch.editGen(GenRhythm, 1);
+        assert(ch.params[AcTime] == 1 && ch.params[AcLength] == GenTripletLength);
+        ch.editGen(GenRhythm, 1);
+        ch.generate();
+        assert(time(ch.patterns[0], 12) == "NNNNNNNNNNNN");
+        ch.editGen(GenDens, -1);
+        assert(ch.gen.v[GenDens] == 11);
+        ch.editGen(GenRhythm, -1);
+        assert(ch.params[AcTime] == 0 && ch.params[AcLength] == 14);
+        ch.editGen(GenScale, 1);
+        assert(ch.params[AcScale] == AcidScaleMinor + 1);
+        char text[16];
+        genFormat(GenDens, ch.gen, ch.params, text, sizeof(text));
+        assert(std::strcmp(text, "11/14") == 0);
+        // without effect: "-", and a turn changes nothing
+        genFormat(GenJumps, ch.gen, ch.params, text, sizeof(text));
+        assert(std::strcmp(text, "-") == 0);
+        ch.editGen(GenJumps, 1);
+        assert(ch.gen.v[GenJumps] == genFields[GenJumps].def);
+        ch.editGen(GenOct, 1);
+        ch.editGen(GenJumps, 1);
+        assert(ch.gen.v[GenJumps] == genFields[GenJumps].def + 1);
+    }
+    {   // JSON
+        std::unique_ptr<ModuleSnapshot> a(new ModuleSnapshot()), b(new ModuleSnapshot());
+        Rng r;
+        Channel &ch = a->channels[2];
+        ch.setType(EngineType::Acid, r);
+        ch.editGen(GenRhythm, 9);
+        ch.editGen(GenAccent, 3);
+        ch.gen.seed = 0x7fffffff;
+        ch.generate();
+        a->ui.genPage = true;
+        a->ui.genField = GenJumps;
+        uint32_t before = patchKey(a->channels, NumChannels);
+        ch.gen.seed--;
+        assert(patchKey(a->channels, NumChannels) != before);
+        static char json[64 * 1024];
+        writeSnapshotJson(*a, json, sizeof(json));
+        assert(readSnapshotJson(json, *b));
+        const GenSettings &g = b->channels[2].gen;
+        assert(std::memcmp(g.v, ch.gen.v, sizeof(g.v)) == 0 && g.seed == ch.gen.seed && g.oldTime == 0 && g.oldLength == MaxSteps);
+        assert(b->ui.genPage && b->ui.genField == GenJumps && genIsDefault(b->channels[0].gen));
+    }
+    printf("303 GEN: rhythms, shares, slides that arrive, layers, TRIPLT, JSON\n");
 }
 
 static void testChain() {
@@ -1903,6 +2077,7 @@ int main() {
     }
     test303();
     testRoots();
+    testGen();
     testChain();
 
     printf("all engine tests passed\n");

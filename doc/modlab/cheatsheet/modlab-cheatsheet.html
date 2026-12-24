@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
-  ModLab cheatsheet: 8 A4 landscape pages, the module and one per mode. ?page=<id> shows
-  (and prints) only that page: module lfo chain turing slew random acid acidvel. This file is the source; the PDF is made from it:
+  ModLab cheatsheet: 9 A4 landscape pages, the module and one per mode (two for the 303). ?page=<id> shows
+  (and prints) only that page: module lfo chain turing slew random acid acidgen acidvel. This file is the source; the PDF is made from it:
     ./doc/modlab/cheatsheet/make-pdf.sh
   which also checks that everything fits its A4 page.
   Text markup used below (turned into drawings by the script at the end):
@@ -67,6 +67,7 @@
   ol li::before { content: counter(n); position: absolute; left: 0; top: -.4mm; font-size: 16pt; font-weight: 300; color: var(--e); line-height: 1; }
   .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3mm; }
   .cards.seven { grid-template-columns: repeat(7, 1fr); }
+  .cards.nine { grid-template-columns: repeat(9, 1fr); gap: 2mm; } .cards.nine .pad { padding: 1.3mm .5mm 1.2mm; } .cards.nine .pad span { font-size: 7.3pt; }
   .pad.par { border-color: var(--f); height: auto; padding: 1.6mm 1mm 1.5mm; } .pad.par i { color: var(--f); }
   .pad.par b { font-size: 11.5pt; line-height: 6.4mm; } .pad.par svg { margin: .8mm auto 1.4mm; } .pad.par span { color: var(--soft); }
   .pad.two { border-style: dashed; }
@@ -166,7 +167,7 @@
           <tr><td>+ [T1] + [S1-S16]</td><td>only that channel</td></tr>
           <tr><td>+ [F2] + [S1-S16]</td><td>switch at once</td></tr>
           <tr><td>+ [F3] / [F4]</td><td>copy / paste</td></tr>
-          <tr><td>+ click [ENC]</td><td>random fill; + [SHIFT] undo</td></tr>
+          <tr><td>+ click [ENC]</td><td>a new one; + [SHIFT] undo</td></tr>
         </table>
       </div>
       <div>
@@ -175,13 +176,14 @@
           <tr><td>[PAGE] + [T4]</td><td>MIDI page <span class="soft">(notes, CC, channel)</span></td></tr>
           <tr><td>[PAGE] + [S1]</td><td>back to the main view</td></tr>
           <tr><td>[PAGE] + [T1]</td><td>save now</td></tr>
+          <tr><td>[NEXT], [PERF]</td><td>303: transpose, generate <span class="soft">(page 8)</span></td></tr>
           <tr><td class="soft">SD card</td><td>saves itself 5 s after an edit</td></tr>
         </table>
       </div>
     </div>
   </div>
   <div style="margin-top:4.5mm">
-    <h2 style="--c:var(--f)">Modes <small>in the order the encoder shows them, after OFF; pages 2 to 8, one each</small></h2>
+    <h2 style="--c:var(--f)">Modes <small>in the order the encoder shows them, after OFF; pages 2 to 9</small></h2>
     <table class="modes">
       <tr><th>mode</th><th>what it does</th><th>[F1]</th><th>[F2]</th><th>[F3]</th><th>[F4]</th><th>[F5]</th><th>[S1-S16]</th></tr>
       <tr><td><b>LFO</b></td><td>free-running wave</td><td>shape</td><td>rate</td><td>depth</td><td>offset</td><td>width</td><td class="soft">–</td></tr>
@@ -189,7 +191,7 @@
       <tr><td><b>TURING</b></td><td>looping random melody</td><td>flip: 0 = locked</td><td>length</td><td>range</td><td>scale</td><td>rate</td><td>gate on / off; hold + [F4] + turn: note</td></tr>
       <tr><td><b>SLEW</b></td><td>glides after a source</td><td>source</td><td>glide</td><td>curve</td><td>step / track</td><td>divide</td><td class="soft">–</td></tr>
       <tr><td><b>RANDOM</b></td><td>random, lands on the step</td><td>gate threshold</td><td>glide</td><td>curve</td><td>range</td><td>retrigger / tie</td><td class="soft">–</td></tr>
-      <tr><td><b>303</b></td><td>acid bass line</td><td>transpose</td><td>length</td><td>4/4 or 3/4</td><td>octave</td><td>slide time</td><td>note / rest; hold + turn: pitch; hold + [F1-F4]: tie, accent, slide, octave</td></tr>
+      <tr><td><b>303</b></td><td>acid bass line</td><td>root note</td><td>length</td><td>4/4 or 3/4</td><td>octave</td><td>slide time</td><td>note / rest; hold + turn: pitch; hold + [F1-F4]: tie, accent, slide, octave</td></tr>
       <tr><td><b>303 VEL</b></td><td>accents of the 303 before it</td><td>accent</td><td>normal</td><td>sweep</td><td>decay</td><td>step / envelope</td><td>accent on / off</td></tr>
     </table>
   </div>
@@ -480,13 +482,13 @@
 <section class="page mode" id="acid">
   <header><h1>303</h1><p>An acid bass line of 1 to 16 steps. CV is the pitch, GATE the notes.</p><span class="legend">hold [ENC] + turn: choose the mode</span></header>
   <div class="cards seven">
-    <div class="pad par"><i>F1</i><b>TRANSP</b><span>C…C', semitones up</span></div>
+    <div class="pad par"><i>F1</i><b>ROOT</b><span>C…C', transposes</span></div>
     <div class="pad par"><i>F2</i><b>LENGTH</b><span>1–16 steps</span></div>
     <div class="pad par"><i>F3</i><b>TIME</b><span>4/4, or 3/4 triplets</span></div>
     <div class="pad par"><i>F4</i><b>OCT</b><span>−2…+2 octaves</span></div>
     <div class="pad par"><i>F5</i><b>SLIDE</b><span>OFF, 10–500 ms</span></div>
     <div class="pad par two"><i>PAGE twice, F1</i><b>RATE</b><span>1/4–16/1 clocks a step</span></div>
-    <div class="pad par two"><i>PAGE twice, F2</i><b>SCALE</b><span>for random fill</span></div>
+    <div class="pad par two"><i>PAGE twice, F2</i><b>SCALE</b><span>notes for GEN</span></div>
   </div>
   <div class="grid" style="grid-template-columns: 1fr 112mm; margin-top:8mm">
     <div>
@@ -509,7 +511,7 @@
     <div>
       <h2 style="--c:var(--g)">16 patterns <small>all while you hold PATT</small></h2>
       <table class="keys">
-        <tr><td>+ click [ENC]</td><td>a new random pattern; + [SHIFT]: undo</td></tr>
+        <tr><td>+ click [ENC]</td><td>a new pattern from GEN's settings; + [SHIFT]: undo</td></tr>
         <tr><td>+ [S1-S16]</td><td>every 303 and CHAIN channel switches, at its loop's end</td></tr>
         <tr><td>+ [T1] + [S1-S16]</td><td>only channel 1 switches</td></tr>
         <tr><td>+ [F2] + [S1-S16]</td><td>switch at once</td></tr>
@@ -523,17 +525,77 @@
       <h2 style="--c:var(--t)">First line in a minute</h2>
       <table class="keys">
         <tr><td><b>1</b></td><td>CV to a VCO, GATE to its envelope, [PLAY]</td></tr>
-        <tr><td><b>2</b></td><td>hold [PATT], click [ENC] until you like it</td></tr>
+        <tr><td><b>2</b></td><td>[PERF], turn to RANDOM, click [ENC] until you like it, [PERF]</td></tr>
         <tr><td><b>3</b></td><td>hold a step: [F2] accent, [F3] slide</td></tr>
-        <tr><td><b>4</b></td><td>next channel to 303 VEL for the accents (next page)</td></tr>
+        <tr><td><b>4</b></td><td>next channel to 303 VEL for the accents (page 9)</td></tr>
       </table>
       <h2 style="--c:var(--g); margin-top:4.5mm">Good to know</h2>
       <table class="keys">
         <tr><td>[S1-S16]</td><td>green = note or tie, red = playing now</td></tr>
         <tr><td class="soft">in tune</td><td>only with LEVEL 100 % and GLIDE OFF (hold [T1])</td></tr>
-        <tr><td class="soft">silence</td><td>an empty pattern: fill it, or tap steps</td></tr>
+        <tr><td class="soft">silence</td><td>an empty pattern: [PERF] and turn, or tap steps</td></tr>
+        <tr><td>[SHIFT] + [NEXT]</td><td>transpose the line: next page</td></tr>
       </table>
     </div>
+  </div>
+</section>
+
+<section class="page mode" id="acidgen">
+  <header><h1>303 roots and GEN</h1><p>Transpose a line through a list of roots. Let GEN write the line.</p><span class="legend">simulator: [PREV] [NEXT] arrow keys, [PERF] 4</span></header>
+  <div class="grid" style="grid-template-columns: 1fr 128mm;">
+    <div>
+      <h2 style="--c:var(--g)">Transpose <small>one pattern, played once per root, then from the first again</small></h2>
+      <table class="keys">
+        <tr><td>[SHIFT] + [NEXT]</td><td>add a root, a fifth above the last; up to 16</td></tr>
+        <tr><td>turn [ENC]</td><td>its note, a semitone a click; + [SHIFT]: octave</td></tr>
+        <tr><td>[NEXT] / [PREV]</td><td>look at the next / previous root; [F1] + turn sets it</td></tr>
+        <tr><td>[SHIFT] + [PREV]</td><td>remove the last root</td></tr>
+        <tr><td class="soft">the first root</td><td>is ROOT, [F1]. Turning it moves all of them</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2 style="--c:var(--s)">C, G, A#, F <small>LENGTH 8: each root lasts 8 steps</small></h2>
+      <svg data-draw="roots"></svg>
+      <p class="note">ROOT at C, then [SHIFT] + [NEXT] · [SHIFT] + [NEXT], turn to A# · [SHIFT] + [NEXT], turn to F.</p>
+    </div>
+  </div>
+  <h2 style="--c:var(--f); margin-top:6mm">GEN <small>PERF opens and closes it; every turn writes the pattern anew</small></h2>
+  <div class="cards nine">
+    <div class="pad par"><i>F1</i><b>NOTES</b><span>root, +5th, chord, random</span></div>
+    <div class="pad par"><i>F2</i><b>OCT</b><span>jumps: up, down, both</span></div>
+    <div class="pad par"><i>F3</i><b>DENS</b><span>notes in the loop, 5/16</span></div>
+    <div class="pad par"><i>F4</i><b>ACCENT</b><span>share of the notes</span></div>
+    <div class="pad par"><i>F5</i><b>SLIDE</b><span>share of the notes</span></div>
+    <div class="pad par two"><i>PAGE twice, F1</i><b>RHYTHM</b><span>where notes go, below</span></div>
+    <div class="pad par two"><i>PAGE twice, F2</i><b>GAPS</b><span>rest, tie, or a mix</span></div>
+    <div class="pad par two"><i>PAGE twice, F3</i><b>JUMPS</b><span>share that takes OCT</span></div>
+    <div class="pad par two"><i>PAGE twice, F4</i><b>SCALE</b><span>for NOTES RANDOM</span></div>
+  </div>
+  <div class="grid" style="grid-template-columns: 1fr 128mm; margin-top:6mm">
+    <div>
+      <h2 style="--c:var(--e)">While GEN is open</h2>
+      <table class="keys">
+        <tr><td>click [ENC]</td><td>same settings, another variation</td></tr>
+        <tr><td>[SHIFT] + click [ENC]</td><td>back to the pattern from before; again: redo</td></tr>
+        <tr><td>[S1-S16]</td><td>do nothing: close GEN to edit steps</td></tr>
+        <tr><td class="soft">roots</td><td>stay as they are</td></tr>
+        <tr><td class="soft">–</td><td>this setting has no effect now</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2 style="--c:var(--s)">RHYTHM</h2>
+      <svg data-draw="genRhythms"></svg>
+    </div>
+  </div>
+  <div style="margin-top:5mm">
+    <h2 style="--c:var(--t)">Try <small>LENGTH 16</small></h2>
+    <table class="modes">
+      <tr><th></th><th>NOTES</th><th>OCT</th><th>DENS</th><th>ACCENT</th><th>SLIDE</th><th>RHYTHM</th><th>GAPS</th></tr>
+      <tr><td><b>Acid line</b></td><td>RANDOM</td><td>±1</td><td>11/16</td><td>1/3</td><td>1/4</td><td>EVEN</td><td>MIX</td></tr>
+      <tr><td><b>Octave bass</b></td><td>ROOT</td><td>+1</td><td>16/16</td><td>1/4</td><td>OFF</td><td>EVEN</td><td class="soft">any</td></tr>
+      <tr><td><b>Off-beat bass</b></td><td>ROOT</td><td>OFF</td><td>4/16</td><td>OFF</td><td>OFF</td><td>OFFBT</td><td>REST</td></tr>
+      <tr><td><b>Triplet arpeggio</b></td><td>CHORD</td><td>+1</td><td>12/12</td><td>1/4</td><td>OFF</td><td>TRIPLT</td><td class="soft">any</td></tr>
+    </table>
   </div>
 </section>
 
@@ -746,6 +808,31 @@ const DRAW = {
     ['note', 'accent', 'rest', 'slide', 'slid into', 'note…', '…and tie', 'accent'].forEach((t, i) => cap(i, t));
     g.text(1, 40.4, 'A bar is as long as its gate: half a step, longer with a tie or a slide.', { a: 'start', size: 2.6 });
   }],
+  roots: [128, 27, g => {
+    // eight steps in semitones (null = rest), once per root
+    const line = [0, 0, 12, null, 3, 0, 7, null], roots = [['C', 0], ['G', 7], ['A#', 10], ['F', 5]], w = 32, y = s => 22 - s * .72;
+    roots.forEach(([name, up], r) => {
+      const x = r * w;
+      g.line(x, 1, x, 26, C.line, .2);
+      g.text(x + 1.2, 4, name, { a: 'start', size: 4, fill: C.G, w: 600 });
+      g.text(x + (name.length > 1 ? 8 : 5.4), 4, up ? '+' + up : 'ROOT', { a: 'start', size: 2.5 });
+      line.forEach((s, i) => { const a = x + 1.2 + i * 3.85; if (s === null) g.dot(a + .5, 24.5, .35, C.soft); else g.line(a, y(s + up), a + 2.6, y(s + up), C.S, .9); });
+    });
+    g.line(128, 1, 128, 26, C.line, .2);
+  }],
+  genRhythms: [128, 38.5, g => {
+    // as genRhythm() in engines/AcidGen.h; RANDOM is one example
+    const even = (k, n, shift = 0) => [...Array(n).keys()].map(i => (i + n - shift) % n * k % n < k);
+    const rows = [['EVEN', 'DENS 16/16', even(16, 16)], ['', '8/16', even(8, 16)], ['', '5/16', even(5, 16)], ['OFFBT', '4/16', even(4, 16, 2)],
+      ['3RD', '', even(16, 16).map((_, i) => i % 3 === 0)], ['GALLOP', '', even(16, 16).map((_, i) => i % 4 !== 1)],
+      ['RANDOM', '7/16', [1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0].map(Boolean)], ['TRIPLT', '12/12, TIME 3/4', even(12, 12)]];
+    rows.forEach(([name, dens, hits], r) => {
+      const y = r * 4.8, w = 88 / hits.length;
+      g.text(0, y + 2.9, name, { a: 'start', size: 2.8, fill: '#2c3038', w: 600 });
+      g.text(38, y + 2.9, dens, { a: 'end', size: 2.4 });
+      hits.forEach((on, i) => g.rect(40 + i * w + .3, y + .3, w - .6, 3.2, on ? C.S : '#d5d9df', on));
+    });
+  }],
   velStep: [132, 32, g => {
     // plain 2.5 V; four accents in a row at the defaults, 120 BPM (doc/modlab/modes/303-vel.md)
     const v = [2.5, 3.25, 3.61, 3.77, 3.83, 2.5, 2.5, 2.5], w = 118 / 8, x = 13, y = q => 27 - q * 5;
@@ -872,7 +959,7 @@ for (const svg of document.querySelectorAll('[data-draw]')) {
     T(x, y + 1.6, n, { size: n.length > 4 ? 3.1 : n.length > 3 ? 3.8 : 4.8, fill: c, w: 600 });
     if (sub) T(x, y + 10.4, sub, { size: 3.6, fill: n === 'S16' ? C.E : C.soft });
   };
-  [['PLAY', 'TEMPO'], ['PATT', 'PERF'], ['PREV', 'NEXT'], ['SHIFT', 'PAGE']].forEach((r, j) => r.forEach((n, i) => button(13 + i * 17, 84 + j * 18, n, j === 2 ? '#c3c8d0' : C.G)));
+  [['PLAY', 'TEMPO'], ['PATT', 'PERF'], ['PREV', 'NEXT'], ['SHIFT', 'PAGE']].forEach((r, j) => r.forEach((n, i) => button(13 + i * 17, 84 + j * 18, n, C.G)));
   for (let i = 0; i < 8; i++) {
     button(58 + i * 18, 98, 'T' + (i + 1), C.T, ['save', '', 'route', 'MIDI'][i]);
     button(58 + i * 18, 117, 'S' + (i + 1), C.S, i === 0 ? 'main view' : '');

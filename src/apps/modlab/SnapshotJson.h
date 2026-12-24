@@ -368,10 +368,10 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
     const UiSnapshot &ui = snap.ui;
     w.put("  \"ui\": { \"channel\": %d, \"param\": %d, \"heldStep\": %d, \"heldTrack\": %d, \"encoderHeld\": %s, \"shiftHeld\": %s, \"midiPage\": %s, \"midiField\": %d, "
           "\"picker\": %d, \"pickerChannel\": %d, \"pickerHover\": %d, \"heldParam\": %d, \"paused\": %s, \"tempoHeld\": %s, \"stripField\": %d, \"stepField\": %d, "
-          "\"patternPage\": %s, \"latchHeld\": %s",
+          "\"patternPage\": %s, \"latchHeld\": %s, \"genPage\": %s, \"genField\": %d",
           ui.channel, ui.param, ui.heldStep, ui.heldTrack, ui.encoderHeld ? "true" : "false", ui.shiftHeld ? "true" : "false",
           ui.midiPage ? "true" : "false", ui.midiField, ui.picker, ui.pickerChannel, ui.pickerHover, ui.heldParam, ui.paused ? "true" : "false",
-          ui.tempoHeld ? "true" : "false", ui.stripField, ui.stepField, ui.patternPage ? "true" : "false", ui.latchHeld ? "true" : "false");
+          ui.tempoHeld ? "true" : "false", ui.stripField, ui.stepField, ui.patternPage ? "true" : "false", ui.latchHeld ? "true" : "false", ui.genPage ? "true" : "false", ui.genField);
     bool known = false;
     for (int i = 0; i < NumChannels; ++i) known = known || ui.channelParams[i] >= 0;
     if (known) {
@@ -430,6 +430,12 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
             w.put(k ? ", [\"%s\", %d]" : "[\"%s\", %d]", tag, int(ch.mod[k].amount));
         }
         w.put("],\n");
+        if ((desc.flags & EditsNotes) && !genIsDefault(ch.gen)) {
+            // GEN: its settings (GenField order), TIME and LENGTH from before TRIPLT, the seed
+            w.put("      \"gen\": [");
+            for (int k = 0; k < GenStoredCount; ++k) w.put("%d, ", ch.gen.v[k]);
+            w.put("%d, %d, %d],\n", ch.gen.oldTime, ch.gen.oldLength, int(ch.gen.seed & 0x7fffffff));
+        }
         snapshotjson::writePatterns(w, ch);
         w.put("      \"cv\": ");
         w.putFloat(ch.cv);
@@ -660,6 +666,22 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history, Pendi
             if (!r.integer(v, 0, NumPatterns - 1)) return false;
             if (name[0] == 'p') ch.pattern = uint8_t(v);
             else ch.editPattern = uint8_t(v);
+        } else if (std::strcmp(name, "gen") == 0) {
+            int k = 0;
+            if (!r.beginArray()) return false;
+            while (r.item(f1)) {
+                int v;
+                if (k >= GenStoredCount + 3) return r.fail("gen: 11 numbers");
+                bool ok = k < GenStoredCount ? r.integer(v, genFields[k].min, genFields[k].max)
+                        : k == GenStoredCount ? r.integer(v, 0, 1)
+                        : k == GenStoredCount + 1 ? r.integer(v, 1, MaxSteps) : r.integer(v, 0, 0x7fffffff);
+                if (!ok) return false;
+                if (k < GenStoredCount) ch.gen.v[k] = uint8_t(v);
+                else if (k == GenStoredCount) ch.gen.oldTime = uint8_t(v);
+                else if (k == GenStoredCount + 1) ch.gen.oldLength = uint8_t(v);
+                else ch.gen.seed = uint32_t(v);
+                ++k;
+            }
         } else if (std::strcmp(name, "editRoot") == 0) {
             int v;
             if (!r.integer(v, 0, MaxRoots - 1)) return false;
@@ -669,7 +691,7 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history, Pendi
             if (!r.integer(v, -1, NumPatterns - 1)) return false;
             ch.queuedPattern = int8_t(v);
         } else if (std::strcmp(name, "patterns") == 0) {
-            // listed: exactly these (the random fill a new 303 gets is dropped)
+            // listed: exactly these
             std::memset(ch.patterns, 0, sizeof(ch.patterns));
             if (!r.beginArray()) return false;
             while (r.item(f1)) {
@@ -836,6 +858,8 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         else if (std::strcmp(name, "heldParam") == 0) r.integer(ui.heldParam, -1, MaxParams - 1);
                         else if (std::strcmp(name, "patternPage") == 0) r.boolean(ui.patternPage);
                         else if (std::strcmp(name, "latchHeld") == 0) r.boolean(ui.latchHeld);
+                        else if (std::strcmp(name, "genPage") == 0) r.boolean(ui.genPage);
+                        else if (std::strcmp(name, "genField") == 0) r.integer(ui.genField, 0, GenFieldCount - 1);
                         else if (std::strcmp(name, "tempoHeld") == 0) r.boolean(ui.tempoHeld);
                         else if (std::strcmp(name, "stripField") == 0) r.integer(ui.stripField, 0, StripFieldCount - 1);
                         else if (std::strcmp(name, "stepField") == 0) r.integer(ui.stepField, 0, StepFieldCount - 1);

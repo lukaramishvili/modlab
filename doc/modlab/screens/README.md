@@ -104,6 +104,9 @@ mode), or the render fails. That way a new mode can't ship without one.
 | `303-step-slide` | hold S4 + F3: slide | [303](../modes/303.md#editing-steps) |
 | `303-roots` | NEXT: root 2 of 3 | [303](../modes/303.md#roots-transposing-a-pattern) |
 | `303-root-add` | SHIFT + NEXT, turn: a 4th root | [303](../modes/303.md#roots-transposing-a-pattern) |
+| `303-empty` | a new 303: empty, with a hint | [303](../modes/303.md#quick-start) |
+| `303-gen` | PERF: GEN, page 1 | [303](../modes/303.md#gen-generating-a-pattern) |
+| `303-gen-page2` | GEN, page 2: RHYTHM OFFBT | [303](../modes/303.md#gen-generating-a-pattern) |
 | `303-xmod` | hold F1 + turn: ROOT from CH3's LFO | [303](../modes/303.md#cross-modulation) |
 | `303-midi` | the 303's MIDI page: NOTE, THRESH GATE | [303](../modes/303.md#midi) |
 | `303-vel` | 303 VEL, MODE STEP | [303 VEL](../modes/303-vel.md) |

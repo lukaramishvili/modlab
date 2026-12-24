@@ -29,7 +29,7 @@ static constexpr int KeyTempo = 25;                 // hold TEMPO + turn: the in
 static constexpr int KeyShift = 30;
 static constexpr int KeyPage = 31;                  // tap: the engine's next page of parameters; PAGE + S / T: printed pages
 static constexpr int KeyPatt = 26;                  // PATT held: the pattern page
-static constexpr int KeyPerf = 27;                  // PERF: CHAIN's TRIPLET
+static constexpr int KeyPerf = 27;                  // PERF: CHAIN's TRIPLET, the 303's GEN
 static constexpr int KeyPrev = 28;                  // PREV / NEXT: the 303's roots (SHIFT: one less / more)
 static constexpr int KeyNext = 29;
 static constexpr int KeyMidiPage = KeyTrack0 + 3;   // PAGE + T4, "MIDI OUTPUT" on the panel
@@ -50,6 +50,7 @@ struct PanelLeds {
 // (a pattern engine: steps that play, of the edit pattern; the playhead only
 // while it edits the playing pattern). A linked 303 VEL: green = accented
 // steps of the playing pattern, ties included.
+// PERF on a 303: green while GEN is open.
 // PREV / NEXT on a 303: green while the edit pattern has another root that way.
 // running: PLAY lit green while running, red while paused.
 // patternPage (PATT held): S1..S16 are the selected channel's pattern slots:
@@ -117,6 +118,7 @@ inline void panelLeds(const Channel *channels, int selected, PanelLeds &leds, bo
     if (ch.desc().flags & EditsNotes) {
         if (ch.editPattern != ch.pattern) current = -1;
         if (!ui || !ui->midiPage) {
+            leds.green[KeyPerf] = ui && ui->genPage;
             leds.green[KeyPrev] = ch.editRoot > 0;
             leds.green[KeyNext] = ch.editRoot + 1 < patternRootCount(ch.patterns[ch.editPattern % NumPatterns]);
         }
@@ -162,12 +164,14 @@ public:
         const StepPattern &chainPat = ui.chainBuild ? ui.chainDraft : ch.patterns[ch.editPattern % NumPatterns];
         int pages = ch.pageCount();
         int pageBase = (clampi(ui.param, 0, MaxParams - 1) / NumParams) * NumParams;
+        bool gen = ui.genPage && patterns;
+        if (gen) { pages = 2; pageBase = ui.genField / NumParams * NumParams; }
 
         // header
         c.setColor(Color::Bright);
         c.fillRect(0, 0, ScreenW, 10);
         c.setBlendMode(BlendMode::Sub);
-        FixedStringBuilder<32> title("CH%d  %s", ui.channel + 1, ch.desc().name);
+        FixedStringBuilder<32> title("CH%d  %s", ui.channel + 1, gen ? "GEN" : ch.desc().name);
         if (patterns || chain) {
             // the playing pattern, and the one queued to follow it
             if (ch.queuedPattern >= 0) title("  P%d>%d", ch.pattern + 1, ch.queuedPattern + 1);
@@ -217,8 +221,8 @@ public:
             c.drawText(rightX, 7, page);
         }
         // what MIDI out sends now ("NOTE C4", "CC1 64"), left of the volts,
-        // unless the tempo text needs the room
-        if (!ui.tempoHeld && !chain) {
+        // unless the tempo or a notice needs the room
+        if (!ui.tempoHeld && !ui.notice && !chain) {
             char out[24];
             midiOutReading(ch, out, sizeof(out));
             if (out[0]) c.drawText(rightX - 8 - c.textWidth(out), 7, out);
@@ -230,7 +234,7 @@ public:
         if (chain) {
             drawChain(c, ch, chainPat, ui);
         } else if (patterns) {
-            drawPatternGrid(c, ch, ch.editPattern, ch.editRoot, ui.heldStep, nullptr);
+            drawPatternGrid(c, ch, ch.editPattern, ch.editRoot, ui.heldStep, nullptr, gen);
         } else if (stepView) {
             // a step's level as a bar: filled if the step is on, an outline if off
             for (int s = 0; s < ch.stepCount(); ++s) {
@@ -280,6 +284,10 @@ public:
         }
         if (stepEditView) {
             drawStepRow(c, ch, ui);
+            return;
+        }
+        if (gen) {
+            drawGenRow(c, ch, ui.genField, pageBase);
             return;
         }
         for (int col = 0; col < NumParams; ++col) {
@@ -469,11 +477,19 @@ private:
     // background rises from the floor to each note's velocity (0..5 V; MODE
     // ENV: the sweep as it moves), and an accented note has a 2 px bar along
     // the top instead of the dot.
-    void drawPatternGrid(Canvas &c, const Channel &ch, int pattern, int root, int held, const Channel *vel) {
+    void drawPatternGrid(Canvas &c, const Channel &ch, int pattern, int root, int held, const Channel *vel,
+                         bool gen = false) {
         static constexpr int X0 = RootTileW + 2, W = 208, Top = 17, Bottom = 40, Floor = 43;
         const StepPattern &pat = ch.patterns[pattern % NumPatterns];
         const int *p = ch.runParams();
         drawRootTile(c, ch, pattern, root);
+        if (patternEmpty(pat) && held < 0) {
+            c.setColor(Color::MediumBright);
+            c.drawTextCentered(X0, 18, W, 8, "EMPTY PATTERN");
+            c.setColor(Color::Medium);
+            c.drawTextCentered(X0, 29, W, 8, gen ? "TURN OR PRESS THE ENCODER" : (vel ? "" : "TAP S1-S16, OR PERF TO GENERATE"));
+            return;
+        }
         int len = clampi(ch.stepCount(), 1, MaxSteps);
         auto colX = [len] (int s) { return X0 + s * W / len; };
         // each step's pitch (semitones from C) and whether it sounds
@@ -547,6 +563,27 @@ private:
                 else if (pat.time[s] == AcidNote) c.fillRect(x0 + 1, y - 5, 2, 2);
             }
             if (holds && pat.time[s + 1] == AcidNote) c.line(x1 - 1, y, x1 + 1, yOf(semis[s + 1]));   // the slide
+        }
+    }
+
+    // GEN's settings, in place of the parameters.
+    void drawGenRow(Canvas &c, const Channel &ch, int field, int base) {
+        static constexpr int colW = 51;
+        for (int col = 0; col < NumParams && base + col < GenFieldCount; ++col) {
+            int i = base + col, x = col * colW;
+            char value[12];
+            genFormat(i, ch.gen, ch.params, value, sizeof(value));
+            if (i == field) {
+                c.setColor(Color::Bright);
+                c.fillRect(x, 46, colW - 1, 18);
+                c.setBlendMode(BlendMode::Sub);
+            } else {
+                c.setColor(Color::MediumBright);
+            }
+            c.drawTextCentered(x, 47, colW - 1, 8, genFields[i].name);
+            c.setColor(Color::Bright);
+            c.drawTextCentered(x, 55, colW - 1, 8, value);
+            c.setBlendMode(BlendMode::Set);
         }
     }
 
@@ -657,7 +694,7 @@ private:
         c.setColor(Color::MediumBright);
         c.drawText(2, 40, all[0] ? (const char *)all : "NO 303 CHANNEL");
         c.setColor(Color::Medium);
-        const char *hint = "PRESS: RANDOM";
+        const char *hint = (ch.desc().flags & EditsNotes) ? "PRESS: GENERATE" : "PRESS: RANDOM";
         c.drawText(ScreenW - 2 - c.textWidth(hint), 40, hint);
 
         bool queued = false;

@@ -38,6 +38,7 @@ in the simulator so far.
 | CV1-CV4 IN | the CV IN knobs below the panel (drag) | -5..+5 V for SLEW's SOURCE and cross-mod / velocity sources (doc/modlab/features/cv-inputs.md) |
 | NEXT / PREV | Right / Left arrow | 303: show the next / previous root the pattern is transposed to |
 | SHIFT + NEXT / PREV | Left Shift + Right / Left | 303: add a root at the end (turn to set its note) / remove the last |
+| PERF | 4 | 303: GEN writes the pattern from settings (F1-F5 and turn; press = another variation, SHIFT + press = undo); PERF again closes it |
 | Tap PAGE | Left Alt | the next page of parameters (303) |
 | SHIFT + PAGE | Left Shift + Left Alt | simulator only: save the whole state to `modlab-state-<n>.json` ([snapshots](../../../doc/modlab/features/state-snapshot.md)) |
 

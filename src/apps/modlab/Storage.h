@@ -63,6 +63,8 @@ inline uint32_t patchKey(const Channel *channels, int count, int tempo = Default
         if (ch.desc().flags & UsesPatterns) {
             h = fnv1a(h, ch.patterns, int(sizeof(ch.patterns)));
             h = fnv1a(h, &ch.pattern, 1);
+            h = fnv1a(h, ch.gen.v, int(sizeof(ch.gen.v)));
+            h = fnv1a(h, &ch.gen.seed, int(sizeof(ch.gen.seed)));
         }
         for (const auto &slot : ch.mod) {
             uint8_t m[2] = { slot.source, uint8_t(slot.amount) };

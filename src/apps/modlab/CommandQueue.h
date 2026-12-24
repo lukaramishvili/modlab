@@ -26,7 +26,7 @@ struct Command {
         PatternCopy,        // value = slot: to the clipboard
         PatternPaste,       // value = slot: from the clipboard
         PatternInit,        // value = slot: empty it (all rests)
-        PatternFill,        // value = slot: random fill (the last fill can be undone)
+        PatternFill,        // value = slot: CHAIN: random fill; 303: GEN with its settings and a new seed (can be undone)
         PatternUndo,        // the channel's last fill, back as it was
         EditStep,           // value = op << 12 | step << 8 | uint8_t(arg): a step of the edit
                             // pattern (engines/Acid.h AcidEditOp)
@@ -36,10 +36,14 @@ struct Command {
         RootAdd,            // one more root at the end, shown (SHIFT + NEXT)
         RootRemove,         // the last root goes (SHIFT + PREV)
         RootMove,           // value = semitones: the shown root (2 and up), F1 + turn
+        GenEdit,            // value = field << 8 | uint8_t(delta) (| GenKeep): a setting of GEN, and
+                            // the edit pattern written anew
+        GenRoll,            // value = 0 or GenKeep: the same with a new seed
         ChainApply,         // CHAIN: SharedState::chainDraft becomes the edit pattern
         ChainSingle,        // value = waveform: the channel loops just that one, its chain goes
     };
     static constexpr int PatternNow = 0x100;
+    static constexpr int GenKeep = 0x1000;      // keep the pattern as it is now for PatternUndo
     Kind kind;
     uint8_t channel;
     int16_t value;

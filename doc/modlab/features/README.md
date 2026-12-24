@@ -13,6 +13,7 @@ What works the same in every mode. The modes have
 | Tempo (internal clock) | hold TEMPO + turn (pushed: 0.1 BPM) | implemented | [tempo](tempo.md) |
 | Step edits: gates on / off, notes | tap S1–S16, hold S + F4 + turn | implemented (TURING) | [step edits](steps-on-off.md) |
 | Roots: transposing a pattern (303) | NEXT / PREV, SHIFT + NEXT / PREV, F1 | implemented (untested on the module) | [303](../modes/303.md#roots-transposing-a-pattern) |
+| GEN: generating a pattern (303) | PERF, F1–F5, encoder | implemented (untested on the module) | [303](../modes/303.md#gen-generating-a-pattern) |
 | Patterns (303, CHAIN) | hold PATT: S1–S16, F1–F5, encoder | implemented | [303](../modes/303.md#patterns) |
 | Parameter pages | PAGE | implemented (303) | [303](../modes/303.md#parameters) |
 | Channel strip (GLIDE, POLAR, LEVEL) | hold T1–T8, F1–F3, turn | implemented | [channel strip](channel-strip.md) |
@@ -30,6 +31,7 @@ What works the same in every mode. The modes have
 | Destination picker | PAGE + T3 (printed ROUTING) | encoder click, a SHIFT tap, PAGE + S1, or PAGE + T3 again |
 | Pattern page | hold PATT | release PATT |
 | Parameter page 2 (303) | PAGE twice quickly | PAGE once |
+| GEN (303) | PERF | PERF, PAGE + S1, or another channel |
 
 PAGE + a T or S button opens the page printed on the panel, as on the stock
 firmware: ROUTING (PAGE + T3) routes, MIDI OUTPUT (PAGE + T4) opens the MIDI

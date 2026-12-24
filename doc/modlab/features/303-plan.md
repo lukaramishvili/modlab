@@ -350,7 +350,7 @@ Playback (one step per RATE):
 ### 3.2 Pitch output
 
 `volts = (note + TRANSP + 12·(oct + OCT)) / 12`, chromatic, never quantized
-(the 303 has no scale; SCALE only steers random fill). 0 V = C, like the rest
+(the 303 has no scale; SCALE only steers random fill, now GEN). 0 V = C, like the rest
 of ModLab. With TRANSP = 0 and OCT = 0 the pattern spans −1..+2 V (DOWN C to
 UP C''). Users set the VCO's base pitch.
 

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "caption": "GEN (PERF): chord notes, octave jumps up, 10 notes in 16 steps, a third accented, a quarter slid",
+  "run": 1.1,
+  "panel": { "press": ["PERF"], "turn": "cw" },
+  "ui": { "channel": 0, "param": 0, "genPage": true, "genField": 2 },
+  "channels": [
+    { "type": "303", "gen": [2, 1, 10, 3, 2, 0, 0, 4, 0, 16, 5], "patterns": [
+      { "slot": 0, "time": "NRNTNNRNNTNRNNTN", "pitch": "C+> C/ G+ C> C+ G/ C+> C G+/ D# C+> C/ G+ C> C+ G/" } ] },
+    { "type": "303 VEL" }
+  ]
+}

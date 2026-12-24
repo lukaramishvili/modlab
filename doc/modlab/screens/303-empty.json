@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "caption": "A new 303: an empty pattern, and what to do about it",
+  "run": 1.1,
+  "ui": { "channel": 0, "param": 0 },
+  "channels": [ { "type": "303" }, { "type": "303 VEL" } ]
+}

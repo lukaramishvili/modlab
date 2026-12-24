@@ -59,7 +59,13 @@ struct SharedState {
     // changed under it). parkedVersion counts the swaps.
     PatternBank parked[NumChannels];
     std::atomic<uint32_t> parkedVersion{0};
-    StepPattern undo[NumChannels];
+    // what PatternUndo brings back: the pattern, and the GEN settings it was made with
+    struct Undo {
+        StepPattern pattern;
+        GenSettings gen;
+        int time, length;                   // TIME and LENGTH, which RHYTHM TRIPLT changes
+    };
+    Undo undo[NumChannels];
     // a finished chain on its way to the engine task (Command::ChainApply): the UI
     // fills it while chainPending is false, the engine copies it and clears that
     StepPattern chainDraft;
@@ -105,7 +111,7 @@ struct SharedState {
     SharedState() {
         for (int i = 0; i < NumChannels; ++i) channels[i].midiChannel = uint8_t(i);   // CH n -> MIDI channel n
         std::memset(&clipboard, 0, sizeof(clipboard));
-        std::memset(undo, 0, sizeof(undo));
+        for (auto &u : undo) { std::memset(&u.pattern, 0, sizeof(u.pattern)); u.time = 0; u.length = MaxSteps; }
         std::memset(&chainDraft, 0, sizeof(chainDraft));
         for (auto &u : undoSlot) u = -1;
     }
@@ -415,15 +421,29 @@ private:
             ch.showRoot(ch.editRoot);
             break;
         case Command::PatternFill:
+            if (ch.desc().flags & EditsNotes) {
+                keepForUndo(c, ch.editPattern % NumPatterns);
+                ch.gen.seed = _s.rng.next() >> 1;
+                ch.generate();
+                break;
+            }
             if (!ch.desc().fillPattern) break;
             keepForUndo(c, slot);
             ch.desc().fillPattern(ch.patterns[slot], _s.rng, ch.params);
             break;
         case Command::PatternUndo:
             if (_s.undoSlot[c] >= 0) {
-                StepPattern now = ch.patterns[_s.undoSlot[c]];
-                ch.patterns[_s.undoSlot[c]] = _s.undo[c];
-                _s.undo[c] = now;                   // undo again = redo
+                // swapped, so undo again = redo
+                SharedState::Undo &u = _s.undo[c];
+                std::swap(ch.patterns[_s.undoSlot[c]], u.pattern);
+                if (ch.desc().flags & EditsNotes) {
+                    std::swap(ch.gen, u.gen);
+                    // TIME and LENGTH only if TRIPLT comes or goes: they may have been set by hand since
+                    if ((ch.gen.v[GenRhythm] == GenTriplet) != (u.gen.v[GenRhythm] == GenTriplet)) {
+                        std::swap(ch.params[AcTime], u.time);
+                        std::swap(ch.params[AcLength], u.length);
+                    }
+                }
                 ch.showRoot(ch.editRoot);
             }
             break;
@@ -442,6 +462,14 @@ private:
             else if (cmd.kind == Command::RootAdd) ch.addRoot();
             else if (cmd.kind == Command::RootRemove) ch.removeRoot();
             else ch.moveRoot(cmd.value);
+            break;
+        case Command::GenEdit:
+        case Command::GenRoll:
+            if (!(ch.desc().flags & EditsNotes)) break;
+            if (cmd.value & Command::GenKeep) keepForUndo(c, ch.editPattern % NumPatterns);
+            if (cmd.kind == Command::GenRoll) ch.gen.seed = _s.rng.next() >> 1;
+            else ch.editGen((cmd.value >> 8) & 0x0f, int8_t(cmd.value & 0xff));
+            ch.generate();
             break;
         case Command::ChainApply:
             if (ch.type == EngineType::Chain) {
@@ -474,7 +502,12 @@ private:
 
     // PATT + SHIFT + encoder press brings this slot back.
     void keepForUndo(int channel, int slot) {
-        _s.undo[channel] = _s.channels[channel].patterns[slot];
+        const Channel &ch = _s.channels[channel];
+        SharedState::Undo &u = _s.undo[channel];
+        u.pattern = ch.patterns[slot];
+        u.gen = ch.gen;
+        u.time = ch.params[AcTime];
+        u.length = ch.params[AcLength];
         _s.undoSlot[channel] = int8_t(slot);
     }
 
@@ -584,6 +617,10 @@ public:
         restoreSelection(ui);
         _patternPage = ui.patternPage;
         _pattPending = false;
+        _genPage = ui.genPage;
+        _genField = clampi(ui.genField, 0, GenFieldCount - 1);
+        _genWrote = false;
+        _genOriginal = true;
         _building = ui.chainBuild;
         _draft = ui.chainDraft;
         _chainLength = ui.chainLength;
@@ -684,6 +721,15 @@ private:
             return;
         }
         if (_held[KeyPage] && key < KeyTrack0 + NumChannels) { pageShortcut(key); return; }
+        if (key == KeyPerf) { genButton(); return; }
+        if (genOpen()) {
+            if (key < 16) return;                       // a step edit would be lost at the next turn
+            if (key >= KeyF0 && key < KeyF0 + NumParams && heldTrack() < 0) {
+                int field = _genField / NumParams * NumParams + key - KeyF0;
+                if (field < GenFieldCount) _genField = field;
+                return;
+            }
+        }
         if (_picker != PickNone && pickerButton(key)) return;
         const Channel &sel = _s.channels[_selected];
         if (key == KeyPrev || key == KeyNext) { rootButton(key == KeyNext); return; }
@@ -725,7 +771,7 @@ private:
             openPicker(PickSourceChannels, 0);
             hoverSource(sel.midiVelocityMod.source);
         } else if (key >= KeyTrack0 && key < KeyTrack0 + NumChannels) {
-            if (key - KeyTrack0 != _selected) _building = false;    // another channel: the draft goes
+            if (key - KeyTrack0 != _selected) _building = _genPage = false;     // another channel: the draft goes, GEN closes
             _selected = key - KeyTrack0;
         } else if (key >= KeyF0 && key < KeyF0 + NumParams && heldTrack() >= 0 && !_midiPage) {
             // hold T1..T8 + F1..F3: choose a setting of the channel strip
@@ -741,6 +787,50 @@ private:
             _stepTurned = false;
             _stepField = StepFieldNone;
         }
+    }
+
+    // ---- GEN (engines/AcidGen.h): PERF on a 303 ----
+    // Opening it changes nothing; the first turn or press writes the edit
+    // pattern, and SHIFT + press brings back what was there before that.
+
+    bool genOpen() const {
+        return _genPage && (_s.channels[_selected].desc().flags & EditsNotes) && !_midiPage && _picker == PickNone && !_patternPage;
+    }
+
+    // PERF: open GEN, always on its first setting; again: close it.
+    void genButton() {
+        if (!(_s.channels[_selected].desc().flags & EditsNotes) || _midiPage || _picker != PickNone) return;
+        _genPage = !_genPage;
+        _genField = 0;
+        _genWrote = false;
+        _genOriginal = true;
+        _genSlot = _s.channels[_selected].editPattern;
+        _heldStep = -1;
+        _pageClicks = 0;
+    }
+
+    // Before GEN writes or undoes: another edit pattern has its own original.
+    void genCheckSlot() {
+        int slot = _s.channels[_selected].editPattern;
+        if (slot == _genSlot) return;
+        _genSlot = slot;
+        _genWrote = false;
+        _genOriginal = true;
+    }
+
+    void genEncoder(Encoder::Event event) {
+        genCheckSlot();
+        if (event == Encoder::Down && _held[KeyShift]) {
+            if (!_genWrote) return;
+            patternCommand(Command::PatternUndo, _selected, 0);
+            _genOriginal = !_genOriginal;               // back to the original, or to what GEN made
+            return;
+        }
+        int keep = _genOriginal ? int(Command::GenKeep) : 0;
+        _genOriginal = false;
+        _genWrote = true;
+        if (event == Encoder::Down) patternCommand(Command::GenRoll, _selected, keep);
+        else patternCommand(Command::GenEdit, _selected, keep | (_genField << 8) | (event == Encoder::Right ? 0x01 : 0xff));
     }
 
     // PREV / NEXT on a 303: show another root of the edited pattern (playback
@@ -832,6 +922,11 @@ private:
         _pageClicks = quick ? _pageClicks + 1 : 1;
         _pageClickChannel = _selected;
         _lastPageClick = now;
+        if (genOpen()) {
+            // GEN's own two pages; the column stays
+            _genField = std::min((_pageClicks > 1 ? NumParams : 0) + _genField % NumParams, GenFieldCount - 1);
+            return;
+        }
         _page[_selected] = std::min(_pageClicks, _s.channels[_selected].pageCount()) - 1;
     }
 
@@ -845,17 +940,20 @@ private:
             _midiPage = false;
             _picker = PickNone;
             _heldStep = -1;
+            _genPage = false;
             break;
         case KeyRouting:
             // PAGE + T3 (printed ROUTING): send the selected channel to another
             // channel's parameter; again closes
             if (_picker == PickDestination) { _picker = PickNone; break; }
             _midiPage = false;
+            _genPage = false;
             openPicker(PickDestination, (_selected + 1) % NumChannels);
             break;
         case KeyMidiPage:
             // PAGE + T4 (printed MIDI OUTPUT): open the MIDI page (PAGE + S1 goes back)
             _midiPage = true;
+            _genPage = false;
             _picker = PickNone;
             break;
         case KeySave:
@@ -907,7 +1005,7 @@ private:
     //   SHIFT + S        the pattern the S buttons edit (selected channel), not played
     //   F3 COPY, F4 PASTE (the selected channel's edit pattern), SHIFT + F3 INIT
     //   F5 CANCEL        drop queued and latched switches
-    //   encoder          turn: the edit pattern; press: random fill; SHIFT + press: undo
+    //   encoder          turn: the edit pattern; press: random fill (303: GEN); SHIFT + press: undo
     void patternPageButton(int key, bool down) {
         if (key == KeyF0 && !down) { commitLatched(); return; }   // LATCH released
         if (!down) return;
@@ -1097,7 +1195,12 @@ private:
             // pattern page: turn = the edit pattern; press = random fill; SHIFT + press = undo it
             if (event == Encoder::Down && (ch.desc().flags & UsesPatterns)) {
                 if (_held[KeyShift]) { patternCommand(Command::PatternUndo, _selected, 0); notice(NoticeUndone); }
-                else { patternCommand(Command::PatternFill, _selected, ch.editPattern); notice(NoticeFilled); }
+                else {
+                    patternCommand(Command::PatternFill, _selected, ch.editPattern);
+                    notice((ch.desc().flags & EditsNotes) ? NoticeGenerated : NoticeFilled);
+                }
+                _genWrote = false;                      // GEN open underneath: this undo is no longer its own
+                _genOriginal = true;
             } else if (event == Encoder::Left || event == Encoder::Right) {
                 int slot = clampi(ch.editPattern + (event == Encoder::Right ? 1 : -1), 0, NumPatterns - 1);
                 patternCommand(Command::PatternSetEdit, _selected, slot);
@@ -1110,6 +1213,7 @@ private:
             else if (event == Encoder::Left) chainRemoveLast(_draft);
             return;
         }
+        if (genOpen() && heldTrack() < 0) { genEncoder(event); return; }
         if (event == Encoder::Down) { _encoderHeld = true; return; }
         if (event == Encoder::Up)   { _encoderHeld = false; return; }
 
@@ -1187,6 +1291,8 @@ private:
         ui.latchHeld = _patternPage && _held[KeyF0];
         ui.tempoHeld = _held[KeyTempo];
         ui.stripField = _stripField;
+        ui.genPage = genOpen();
+        ui.genField = _genField;
         ui.chainBuild = _building;
         ui.chainDraft = _draft;
         ui.chainLength = _chainLength;
@@ -1273,7 +1379,15 @@ private:
         }
         _pageClicks = 0;
         _building = false;
+        _genPage = false;
     }
+    // 303: GEN (genButton). _genWrote: it changed the pattern since it was opened;
+    // _genOriginal: the pattern is as it was before that (so the next change keeps it for undo)
+    bool _genPage = false;
+    int _genField = 0;
+    bool _genWrote = false;
+    bool _genOriginal = true;
+    int _genSlot = 0;
     // CHAIN: the chain being built (chainButton), and PATT pressed but not yet a tap or a hold
     static constexpr int PattTapMs = 250;
     bool _building = false;

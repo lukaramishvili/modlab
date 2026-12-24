@@ -50,7 +50,7 @@ inline uint8_t acidMakePitch(int note, int oct, bool accent, bool slide) {
                    (accent ? AcidAccent : 0) | (slide ? AcidSlideBit : 0));
 }
 
-// SCALE: the notes random fill picks from (playback is never quantized: the 303 is chromatic).
+// SCALE: the notes GEN picks from (AcidGen.h; playback is never quantized: the 303 is chromatic).
 struct AcidScale { const char *name; uint16_t mask; };     // bit n = semitone n above C
 static const AcidScale acidScales[] = {
     { "CHROM", 0xfff },
@@ -72,7 +72,7 @@ static const ParamInfo acidParams[AcidParamCount] = {
     { "OCT",    -2, 2, 0 },
     { "SLIDE",  0, 50, 6 },                                 // x 10 ms: time of a slide; 60 ms = the 303's
     { "RATE",   0, TuringRateCount - 1, TuringRateOne },    // step length in clocks (TURING's list)
-    { "SCALE",  0, AcidScaleCount - 1, AcidScaleMinor },    // notes for random fill
+    { "SCALE",  0, AcidScaleCount - 1, AcidScaleMinor },    // notes for GEN
 };
 
 static constexpr float AcidGateOffLatency = 0.002f;     // the 303 drops its gate ~2 ms late
@@ -317,45 +317,6 @@ inline void acidTick(AcidState &s, const TickIn &in, TickOut &out) {
     if (s.slide) out.events |= EvSlide;
     out.taps[AcidTapAccent] = s.accent ? 1.f : 0.f;
     out.taps[AcidTapSlide] = s.slide ? 1.f : 0.f;
-}
-
-// ---------------------------------------------------------------------------
-// Random fill (PATT + encoder press): a new 303-style pattern. The rules
-// come from TB-3PO (the O&C acid generator), tuned by ear. Time and pitch
-// lists are drawn independently, as on the 303.
-// ---------------------------------------------------------------------------
-
-inline void acidFill(StepPattern &pat, Rng &rng, const int *p) {
-    uint16_t mask = acidScales[clampi(p[AcScale], 0, AcidScaleCount - 1)].mask;
-    int degrees[12], count = 0;
-    for (int n = 0; n < 12; ++n) if (mask & (1 << n)) degrees[count++] = n;
-    if (count == 0) degrees[count++] = 0;
-
-    bool any = false;
-    for (int i = 0; i < MaxSteps; ++i) {
-        bool sounding = i > 0 && pat.time[i - 1] != AcidRest;
-        if (rng.unit() < 0.6f) pat.time[i] = AcidNote;
-        else pat.time[i] = (sounding && rng.unit() < 0.35f) ? AcidTie : AcidRest;
-        if (pat.time[i] == AcidNote) any = true;
-    }
-    if (!any || pat.time[0] != AcidNote) pat.time[0] = AcidNote;   // start on a note
-
-    bool accent = false, slide = false;
-    for (int i = 0; i < MaxSteps; ++i) {
-        int note, oct;
-        if (i > 0 && rng.unit() < 0.3f) {
-            note = acidNote(pat.pitch[i - 1]);
-            oct = acidOct(pat.pitch[i - 1]);
-        } else {
-            note = degrees[rng.next() % uint32_t(count)];
-            if (note == 0 && rng.unit() < 0.3f) note = 12;
-            float o = rng.unit();
-            oct = o < 0.2f ? 1 : (o < 0.4f ? -1 : 0);
-        }
-        accent = rng.unit() < (accent ? 0.07f : 0.16f);
-        slide = rng.unit() < (slide ? 0.10f : 0.18f);
-        pat.pitch[i] = acidMakePitch(note, oct, accent, slide);
-    }
 }
 
 // ---------------------------------------------------------------------------

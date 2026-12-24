@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "caption": "GEN page 2: the off-beats, tied, half of them an octave up",
+  "run": 1.1,
+  "panel": { "press": ["PAGE"] },
+  "ui": { "channel": 0, "param": 0, "genPage": true, "genField": 5 },
+  "channels": [
+    { "type": "303", "gen": [0, 1, 4, 2, 0, 1, 1, 4, 0, 16, 9], "patterns": [
+      { "slot": 0, "time": "TTNTTTNTTTNTTTNT", "pitch": "C+> C C+ C C+> C C+ C C+> C C+ C C+> C C+ C" } ] },
+    { "type": "303 VEL" }
+  ]
+}

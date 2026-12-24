@@ -1,6 +1,6 @@
 # Cheatsheet
 
-Eight A4 pages: one for the whole module, then one for each mode. White
+Nine A4 pages: one for the whole module, then one for each mode (two for the 303). White
 background and thin lines, so it takes little ink.
 
 <a class="md-button md-button--primary" href="modlab-cheatsheet.html">Open the printable pages</a>
@@ -53,6 +53,13 @@ GLIDE, THRESH, RETRIG and TIE. In full: [RANDOM](../modes/random.md).
 Reading the screen, editing steps, patterns. In full: [303](../modes/303.md).
 
 <a href="modlab-cheatsheet.html?page=acid"><img src="acid.png" alt="303: reading the screen, editing steps, patterns"></a>
+
+## 303: roots and GEN
+
+Transposing a line, generating one. In full: [roots](../modes/303.md#roots-transposing-a-pattern),
+[GEN](../modes/303.md#gen-generating-a-pattern).
+
+<a href="modlab-cheatsheet.html?page=acidgen"><img src="acidgen.png" alt="303: transposing a line through roots, generating a line with GEN"></a>
 
 ## 303 VEL
 

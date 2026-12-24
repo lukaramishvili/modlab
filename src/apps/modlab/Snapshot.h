@@ -69,6 +69,8 @@ struct UiSnapshot {
     bool tempoHeld = false;     // TEMPO held: the header shows the tempo, turning changes it
     int stripField = 0;         // the channel strip's selected setting, 0..2 (hold T + F1..F3)
     int stepField = 0;          // what a held step's encoder edits: StepField (hold S + F1 / F2)
+    bool genPage = false;       // 303: GEN is open (PERF)
+    int genField = 0;           // its selected setting, GenField (page 1 F1..F5, page 2 F1..F4)
     // building a chain (CHAIN, S16): the draft, and what the next waveform gets
     bool chainBuild = false;
     StepPattern chainDraft = {};
@@ -86,7 +88,7 @@ struct UiSnapshot {
 enum StorageEvent : uint8_t {
     StorageNone, StorageSaved, StorageFailed, StorageLoaded, StorageNoCard,
     NoticeCopied, NoticePasted, NoticeInit, NoticeFilled, NoticeUndone, NoticeNothingToPaste,
-    NoticeChainFull, NoticeRootsFull,
+    NoticeChainFull, NoticeRootsFull, NoticeGenerated,
 };
 
 inline const char *storageEventText(int event) {
@@ -99,10 +101,11 @@ inline const char *storageEventText(int event) {
     case NoticePasted:  return "PATTERN PASTED";
     case NoticeInit:    return "PATTERN INITIALIZED";
     case NoticeFilled:  return "RANDOM PATTERN";
-    case NoticeUndone:  return "FILL UNDONE";
+    case NoticeUndone:  return "UNDONE";
     case NoticeNothingToPaste: return "NOTHING COPIED";
     case NoticeChainFull: return "CHAIN FULL";
     case NoticeRootsFull: return "ROOTS FULL";
+    case NoticeGenerated: return "GENERATED";
     default:            return "";
     }
 }

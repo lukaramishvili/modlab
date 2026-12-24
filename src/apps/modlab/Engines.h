@@ -13,6 +13,7 @@
 #include "engines/Slew.h"
 #include "engines/Random.h"
 #include "engines/Acid.h"
+#include "engines/AcidGen.h"
 #include "engines/AcidVel.h"
 #include "engines/Chain.h"
 
@@ -43,7 +44,7 @@ enum EngineFlags : uint8_t {
     NoteGates = 1 << 3,     // its own gate can play the notes (stepped/fired): THRESH offers GATE
     UsesPatterns = 1 << 4,  // plays Channel::patterns (PATT + S1..S16)
     MidiGateNotes = 1 << 5, // with THRESH GATE, a note also ends when the gate falls (else at the next step)
-    EditsNotes = 1 << 6,    // the S buttons edit the pattern's steps as 303 notes; never starts empty (random fill)
+    EditsNotes = 1 << 6,    // the S buttons edit the pattern's steps as 303 notes; roots (PREV / NEXT) and GEN (PERF)
 };
 
 // Everything about one engine type.
@@ -75,7 +76,7 @@ struct EngineDesc {
     void (*swing)(const int *params, float &centre, float &amplitude);
     int paramCount;                                             // NumParams (one page) .. MaxParams (two)
     EngineType linkPrev;    // the type the previous channel must run (TickIn::link); Last = none
-    void (*fillPattern)(StepPattern &, Rng &, const int *params);   // random fill (UsesPatterns), else nullptr
+    void (*fillPattern)(StepPattern &, Rng &, const int *params);   // random fill (CHAIN), else nullptr (303: GEN)
     // the note the machine plays at a step on the coming loop (engines with
     // steps; for a new note edit, Channel::editStepNote), else nullptr
     float (*stepNote)(const EngineState &, const int *params, const uint8_t *stepLevel, int step);
@@ -187,7 +188,7 @@ static const EngineDesc engineTable[] = {
         [] (const EngineState &, const int *) -> uint32_t { return 0; },   // patterns are patch data
         MODLAB_FIELDS(acidTaps),
         nullptr,                                                // a pitch: POLAR does nothing
-        AcidParamCount, EngineType::Last, acidFill,
+        AcidParamCount, EngineType::Last, nullptr,              // GEN writes its patterns (Channel::generate)
     },
     {
         "303 VEL", acidVelParams, 0,
@@ -289,6 +290,7 @@ struct Channel {
     int8_t queuedPattern = -1;       // -1 = none (written by the engine task only)
     uint8_t editRoot = 0;            // the root of the edit pattern the screen shows (PREV / NEXT), 0 = ROOT
     uint8_t editPattern = 0;         // edited by the S buttons (SHIFT + PATT + S); normally the playing one
+    GenSettings gen;                 // GEN's settings (303)
     EngineType patternsOf = EngineType::Last;   // the mode the slots belong to; Last = none yet
 
     // engine-owned state (written by the engine task only)
@@ -345,8 +347,7 @@ struct Channel {
         noteStart = noteEnd = noteOn = noteAbove = false;
         std::memset(&state, 0, sizeof(state));
         desc().init(state, rng.next());
-        // a 303 with an empty pattern would be silent, so it gets a random one
-        if ((desc().flags & EditsNotes) && patternEmpty(patterns[pattern])) desc().fillPattern(patterns[pattern], rng, params);
+        gen = GenSettings();
     }
 
     void editParam(int index, int delta) {
@@ -461,6 +462,30 @@ struct Channel {
         if (editRoot < 1 || editRoot >= patternRootCount(pat)) return;
         int8_t &r = pat.roots[editRoot - 1];
         r = int8_t(clampi(r + delta, -MaxRootOffset, MaxRootOffset));
+    }
+
+    // GEN: writes the edit pattern's steps from the settings.
+    void generate() { acidGenerate(patterns[editPattern % NumPatterns], gen, params); }
+
+    // One setting of GEN. RHYTHM TRIPLT is the 303's triplet time: TIME 3/4 and
+    // LENGTH 12 while it is chosen, then back to what they were.
+    void editGen(int field, int delta) {
+        if (field < 0 || field >= GenFieldCount || genIdle(field, gen)) return;
+        if (field == GenScale) { editParam(AcScale, delta); return; }
+        const ParamInfo &info = genFields[field];
+        int max = field == GenDens ? acidLength(params) : info.max;
+        int old = clampi(gen.v[field], info.min, max), now = clampi(old + delta, info.min, max);
+        gen.v[field] = uint8_t(now);
+        if (field != GenRhythm || (old == GenTriplet) == (now == GenTriplet)) return;
+        if (now == GenTriplet) {
+            gen.oldTime = uint8_t(params[AcTime]);
+            gen.oldLength = uint8_t(params[AcLength]);
+            params[AcTime] = 1;
+            params[AcLength] = GenTripletLength;
+        } else {
+            params[AcTime] = gen.oldTime ? 1 : 0;
+            params[AcLength] = clampi(gen.oldLength, 1, MaxSteps);
+        }
     }
 
     // Pattern switch (PATT + S): at the end of the loop, or now.
