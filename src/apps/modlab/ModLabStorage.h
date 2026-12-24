@@ -3,8 +3,10 @@
 // Saving the module to the SD card and loading it at start-up. Runs in its
 // own low-priority task (FatFs is not thread-safe: only this task touches
 // the card). When to save: Storage.h. What: the whole module as JSON
-// (SnapshotJson.h) without the scope history, about 3 KB (up to ~17 KB with
-// every 303 pattern slot filled), in MODLAB.JSN.
+// (SnapshotJson.h) without the scope history, about 3 KB (up to ~24 KB with
+// every pattern slot filled), in MODLAB.JSN. The slots parked for the other
+// pattern mode (SharedState::parked) follow as a second JSON document in the
+// same file, so one rename replaces both.
 // See doc/modlab/features/sd-card-storage.md.
 
 #include "ModLabCore.h"
@@ -30,13 +32,13 @@ public:
         if (!_started) {
             _started = true;
             if (!_skipLoad && load()) return;
-            _policy.baseline(nowMs, patchKey(_s.channels, NumChannels, _s.tempo), stateKey(_s.channels, NumChannels));
+            _policy.baseline(nowMs, liveKey(), stateKey(_s.channels, NumChannels));
             return;
         }
         if (_loading) {
             if (_s.loadDone.load(std::memory_order_acquire) != _s.loadRequest.load(std::memory_order_relaxed)) return;
             _loading = false;
-            _policy.baseline(nowMs, patchKey(_s.channels, NumChannels, _s.tempo), stateKey(_s.channels, NumChannels));
+            _policy.baseline(nowMs, liveKey(), stateKey(_s.channels, NumChannels));
             return;
         }
         if (_capturing) {
@@ -49,7 +51,7 @@ public:
         bool manual = requests != _seenRequests;
         _seenRequests = requests;
         // the live channels are read without the engine's copy: only to notice changes
-        if (_policy.due(nowMs, patchKey(_s.channels, NumChannels, _s.tempo), stateKey(_s.channels, NumChannels), manual)) {
+        if (_policy.due(nowMs, liveKey(), stateKey(_s.channels, NumChannels), manual)) {
             _manual = manual;
             _capturing = true;
             _s.captureRequest.fetch_add(1, std::memory_order_release);
@@ -57,6 +59,12 @@ public:
     }
 
 private:
+    static uint32_t keyOf(const Channel *channels, int tempo, uint32_t parked) {
+        uint32_t h = patchKey(channels, NumChannels, tempo);
+        return fnv1a(h, &parked, int(sizeof(parked)));
+    }
+    uint32_t liveKey() const { return keyOf(_s.channels, _s.tempo, _s.parkedVersion.load(std::memory_order_acquire)); }
+
     bool mount() {
         if (_mounted) return true;
         if (!_volume.available()) return false;
@@ -65,13 +73,34 @@ private:
         return _mounted;
     }
 
+    // Text from `offset` on into _json: a document, up to its closing brace (the
+    // only one at the start of a line). Returns its length; 0 = none.
+    size_t readDocument(fs::File &file, size_t offset) {
+        size_t len = 0;
+        if (file.seek(offset) != fs::OK || file.read(_json, sizeof(_json) - 1, &len) != fs::OK) return 0;
+        _json[len] = '\0';
+        if (char *end = std::strstr(_json, "\n}")) len = size_t(end - _json) + 2;
+        else if (len >= sizeof(_json) - 1) return 0;
+        _json[len] = '\0';
+        return len;
+    }
+
     bool readFile(const char *path) {
         if (!fs::exists(path)) return false;
         fs::File file(path, fs::File::Read);
         if (file.error() != fs::OK) return false;
-        size_t len = 0;
-        if (file.read(_json, sizeof(_json) - 1, &len) != fs::OK || len == 0 || len >= sizeof(_json) - 1) return false;
-        _json[len] = '\0';
+        size_t len = readDocument(file, 0);
+        if (len == 0) return false;
+        // the parked slots first, by way of saveCopy (no save runs while loading)
+        _parkedRead = false;
+        if (len < file.size() && readDocument(file, len) > 0) {
+            resetSnapshot(_snap);
+            if (readSnapshotJson(_json, _snap)) {
+                for (int i = 0; i < NumChannels; ++i) _s.saveCopy[i] = _snap.channels[i];
+                _parkedRead = true;
+            }
+        }
+        if (readDocument(file, 0) == 0) return false;
         resetSnapshot(_snap);
         return readSnapshotJson(_json, _snap);
     }
@@ -84,6 +113,7 @@ private:
         }
         if (!readFile(SaveFile) && !readFile(SaveTempFile)) return false;
         _s.loadFrom = _snap.channels;
+        _s.loadParked = _parkedRead;
         _s.loadTempo = _snap.tempo;
         _s.loadedUi = _snap.ui;
         _s.uiLoads.fetch_add(1, std::memory_order_release);
@@ -101,9 +131,14 @@ private:
         _snap.ui.param = _s.uiParam;
         for (int i = 0; i < NumChannels; ++i) _snap.ui.channelParams[i] = _s.uiChannelParams[i];
         int len = writeSnapshotJson(_snap, _json, sizeof(_json), false);
-        bool ok = len < int(sizeof(_json)) && mount() && writeFile(len);
-        if (ok) {
-            _policy.saved(nowMs, patchKey(_s.saveCopy, NumChannels, _s.saveTempo), stateKey(_s.saveCopy, NumChannels));
+        bool changed = false;
+        bool ok = len < int(sizeof(_json)) && mount() && writeFile(len, changed);
+        if (changed) {
+            // a mode change swapped slots since the copy was made: start over
+            _capturing = true;
+            _s.captureRequest.fetch_add(1, std::memory_order_release);
+        } else if (ok) {
+            _policy.saved(nowMs, keyOf(_s.saveCopy, _s.saveTempo, _s.saveParked), stateKey(_s.saveCopy, NumChannels));
             if (_manual) notify(StorageSaved);
         } else {
             _mounted = false;                   // card pulled? mount again next time
@@ -112,12 +147,32 @@ private:
         }
     }
 
+    // The parked slots as a document in _json (channels that are OFF, with only
+    // patterns). 0 = nothing parked. `changed`: they no longer go with saveCopy.
+    int parkedJson(bool &changed) {
+        resetSnapshot(_snap);
+        bool any = false;
+        for (int i = 0; i < NumChannels; ++i) {
+            const PatternBank &bank = _s.parked[i];
+            Channel &to = _snap.channels[i];
+            std::memcpy(to.patterns, bank.patterns, sizeof(to.patterns));
+            to.pattern = bank.pattern;
+            to.editPattern = bank.editPattern;
+            for (const auto &pat : to.patterns) any = any || !patternEmpty(pat);
+        }
+        changed = _s.parkedVersion.load(std::memory_order_acquire) != _s.saveParked;
+        return any && !changed ? writeSnapshotJson(_snap, _json, sizeof(_json), false) : 0;
+    }
+
     // Write the temp file in full, then replace the saved file with it.
-    bool writeFile(int len) {
+    bool writeFile(int len, bool &changed) {
         {
             fs::File file(SaveTempFile, fs::File::Write);
             if (file.error() != fs::OK) return false;
             if (file.writeAll(_json, size_t(len)) != fs::OK) return false;
+            int parked = parkedJson(changed);
+            if (changed || parked >= int(sizeof(_json))) return false;
+            if (parked > 0 && file.writeAll(_json, size_t(parked)) != fs::OK) return false;
             if (file.close() != fs::OK) return false;
         }
         if (fs::exists(SaveFile) && fs::remove(SaveFile) != fs::OK) return false;
@@ -138,10 +193,11 @@ private:
     bool _loading = false;
     bool _capturing = false;
     bool _manual = false;
+    bool _parkedRead = false;
     uint32_t _seenRequests = 0;
     SavePolicy _policy;
     ModuleSnapshot _snap;
-    char _json[20 * 1024];          // 8 channels x 16 full 303 patterns fit (~17 KB)
+    char _json[SaveJsonSize];
 };
 
 } // namespace modlab

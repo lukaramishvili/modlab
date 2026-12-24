@@ -108,6 +108,7 @@ struct TickIn {
     // outOffset, for engines that compare their output with a threshold
     float outScale;
     float outOffset;
+    uint8_t gates;              // the channels' gates of the previous tick, bit n = CH n+1 (CHAIN's TRIG)
 };
 
 // One parameter's cross-modulation: a source (Modulation.h's SourceId, 0 =

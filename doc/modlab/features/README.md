@@ -14,7 +14,8 @@ where it lives in the code. The modes (engines) have their own pages in
 | Play / pause | PLAY, SHIFT + PLAY | implemented | [play-pause.md](play-pause.md) |
 | Tempo (internal clock) | hold TEMPO + turn (pushed: 0.1 BPM) | implemented | [tempo.md](tempo.md) |
 | Step edits: gates on / off, notes | tap S1–S16, hold S + F4 + turn | implemented (TURING) | [steps-on-off.md](steps-on-off.md) |
-| Patterns (303) | hold PATT: S1–S16, F1–F5, encoder | implemented | [../modes/303.md](../modes/303.md#patterns) |
+| Cheatsheet to print | [PDF](../cheatsheet/modlab-cheatsheet.pdf), source [HTML](../cheatsheet/modlab-cheatsheet.html), `cheatsheet/make-pdf.sh` | implemented | |
+| Patterns (303, CHAIN) | hold PATT: S1–S16, F1–F5, encoder | implemented | [../modes/303.md](../modes/303.md#patterns) |
 | Parameter pages | PAGE | implemented (303) | [../modes/303.md](../modes/303.md#parameters) |
 | 303 sequencer: research and design | | implemented | [303-plan.md](303-plan.md) |
 | Channel strip (GLIDE, POLAR, LEVEL) | hold T1–T8, F1–F3, turn | implemented | [channel-strip.md](channel-strip.md) |

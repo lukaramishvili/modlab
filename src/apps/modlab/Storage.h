@@ -29,6 +29,10 @@ namespace modlab {
 static const char *const SaveFile = "MODLAB.JSN";
 static const char *const SaveTempFile = "MODLAB.TMP";
 
+// One document of the save file as text: 8 channels x 16 full CHAIN slots need ~24.4 KB (303
+// patterns ~17 KB); test_engines.cpp checks that it fits.
+static constexpr int SaveJsonSize = 25 * 1024;
+
 inline uint32_t fnv1a(uint32_t h, const void *data, int len) {
     const uint8_t *p = static_cast<const uint8_t *>(data);
     for (int i = 0; i < len; ++i) { h ^= p[i]; h *= 16777619u; }

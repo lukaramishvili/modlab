@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "caption": "A chain of 4+3+1 steps: RAMP+, smooth TRI, SQUARE",
+  "run": 2.7,
+  "panel": {"patch": ["CV1", "GATE1"]},
+  "ui": { "channel": 0 },
+  "channels": [ { "type": "CHAIN", "patterns": [ { "slot": 0, "chain": "UbTc.~Sd" } ] } ]
+}

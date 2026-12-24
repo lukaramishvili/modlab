@@ -170,6 +170,62 @@ namespace snapshotjson {
 // "pitch" one token per pitch list entry: a note C..B or C' (the high C),
 // then + (UP) or - (DOWN), then > (accent) and / (slide). Example:
 //   { "slot": 0, "time": "NNTRNNRN...", "pitch": "C C+> D#/ A- ..." }
+// A CHAIN slot instead has "chain", one item per run without spaces: how often
+// it repeats (2..8, left out for 1), the waveform (H L S R, U D ramps, T V
+// triangles), the length (a..e = 1/2..1/32, A..E the same with SLOW, - the channel's
+// LENGTH), then t (triplet) or . (dotted), ~ (smooth), ! (bipolar): "2UbDc.".
+static const char chainWaveLetters[] = "HLSRUDTV";
+
+inline void writeChain(Writer &w, const StepPattern &pat) {
+    for (int k = 0; k < MaxSteps && (pat.time[k] & ChainMark); ++k) {
+        uint8_t b = pat.pitch[k];
+        int code = pat.time[k] & 0x1f;
+        if (b >> 5) w.put("%d", (b >> 5) + 1);
+        w.put("%c", chainWaveLetters[b & ChainWaveMask]);
+        if (code >= ChainLengthCount) {
+            w.put("-");
+        } else {
+            w.put("%c", (chainLengthSlow(code) ? 'A' : 'a') + chainLengthButton(code));
+            if (chainLengthMod(code) == ModTriplet) w.put("t");
+            if (chainLengthMod(code) == ModDot) w.put(".");
+        }
+        if (b & ChainSmoothBit) w.put("~");
+        if (b & ChainBipolarBit) w.put("!");
+    }
+}
+
+inline bool readChain(Reader &r, StepPattern &pat) {
+    char s[MaxSteps * 6 + 1];
+    if (!r.string(s, sizeof(s))) return false;
+    std::memset(&pat, 0, sizeof(pat));
+    int k = 0, segments = 0;
+    for (const char *q = s; *q; ++k) {
+        if (k >= MaxSteps) return r.fail("chain: at most 16 runs");
+        int repeats = 1;
+        if (*q >= '2' && *q <= '8') repeats = *q++ - '0';
+        const char *wave = *q ? std::strchr(chainWaveLetters, *q) : nullptr;
+        if (!wave) return r.fail("chain: a waveform is one of H L S R U D T V");
+        ++q;
+        int code;
+        if (*q == '-') code = ChainLengthChannel;
+        else if (*q >= 'a' && *q <= 'e') code = chainLengthCode(4 - (*q - 'a'), ModPlain);
+        else if (*q >= 'A' && *q <= 'E') code = chainLengthCode(5 + (*q - 'A'), ModPlain);
+        else return r.fail("chain: a length is a..e, A..E or -");
+        ++q;
+        if (code < ChainLengthCount && *q == 't') { code = chainToggleMod(code, ModTriplet); ++q; }
+        else if (code < ChainLengthCount && *q == '.') { code = chainToggleMod(code, ModDot); ++q; }
+        bool smooth = *q == '~';
+        if (smooth) ++q;
+        bool bipolar = *q == '!';
+        if (bipolar) ++q;
+        segments += repeats;
+        if (segments > ChainMaxSegments) return r.fail("chain: at most 32 waveforms");
+        pat.time[k] = uint8_t(ChainMark | code);
+        pat.pitch[k] = uint8_t(chainWaveByte(int(wave - chainWaveLetters), smooth, bipolar) | ((repeats - 1) << 5));
+    }
+    return true;
+}
+
 inline void writePatterns(Writer &w, const Channel &ch) {
     bool any = ch.pattern != 0 || ch.queuedPattern >= 0 || ch.editPattern != 0;
     for (const auto &pat : ch.patterns) if (!patternEmpty(pat)) any = true;
@@ -180,8 +236,15 @@ inline void writePatterns(Writer &w, const Channel &ch) {
     for (int s = 0; s < NumPatterns; ++s) {
         const StepPattern &pat = ch.patterns[s];
         if (patternEmpty(pat)) continue;
-        w.put(first ? "\n        { \"slot\": %d, \"time\": \"" : ",\n        { \"slot\": %d, \"time\": \"", s);
+        w.put(first ? "\n        { \"slot\": %d, " : ",\n        { \"slot\": %d, ", s);
         first = false;
+        if (patternIsChain(pat)) {
+            w.put("\"chain\": \"");
+            writeChain(w, pat);
+            w.put("\" }");
+            continue;
+        }
+        w.put("\"time\": \"");
         for (int k = 0; k < MaxSteps; ++k) w.put("%c", pat.time[k] == AcidNote ? 'N' : (pat.time[k] == AcidTie ? 'T' : 'R'));
         w.put("\", \"pitch\": \"");
         for (int k = 0; k < MaxSteps; ++k) {
@@ -232,6 +295,8 @@ inline bool readPattern(Reader &r, Channel &ch) {
                 else if (s[k] == 'R') pat.time[k] = AcidRest;
                 else return r.fail("pattern time: N, T or R per step");
             }
+        } else if (std::strcmp(name, "chain") == 0) {
+            if (!readChain(r, pat)) return false;
         } else if (std::strcmp(name, "pitch") == 0) {
             char s[MaxSteps * 8];
             if (!r.string(s, sizeof(s))) return false;
@@ -288,6 +353,16 @@ inline int writeSnapshotJson(const ModuleSnapshot &snap, char *buf, int len, boo
         w.put(", \"channelParams\": [");
         for (int i = 0; i < NumChannels; ++i) w.put(i ? ", %d" : "%d", ui.channelParams[i] < 0 ? 0 : ui.channelParams[i]);
         w.put("]");
+    }
+    if (ui.chainBuild) {
+        // a chain being built: the draft, and the next waveform's length as a one-item chain
+        StepPattern next = {};
+        chainAppend(next, chainWaveByte(WaveHigh, ui.chainSmooth, ui.chainBipolar), ui.chainLength);
+        w.put(", \"chainDraft\": \"");
+        snapshotjson::writeChain(w, ui.chainDraft);
+        w.put("\", \"chainNext\": \"");
+        snapshotjson::writeChain(w, next);
+        w.put("\"");
     }
     w.put(" },\n");
     w.put("  \"channels\": [\n");
@@ -733,6 +808,15 @@ inline bool readSnapshotJson(const char *json, ModuleSnapshot &snap, const char 
                         else if (std::strcmp(name, "tempoHeld") == 0) r.boolean(ui.tempoHeld);
                         else if (std::strcmp(name, "stripField") == 0) r.integer(ui.stripField, 0, StripFieldCount - 1);
                         else if (std::strcmp(name, "stepField") == 0) r.integer(ui.stepField, 0, StepFieldCount - 1);
+                        else if (std::strcmp(name, "chainDraft") == 0) { ui.chainBuild = readChain(r, ui.chainDraft); }
+                        else if (std::strcmp(name, "chainNext") == 0) {
+                            StepPattern next;
+                            if (readChain(r, next) && patternIsChain(next)) {
+                                ui.chainLength = next.time[0] & 0x1f;
+                                ui.chainSmooth = next.pitch[0] & ChainSmoothBit;
+                                ui.chainBipolar = next.pitch[0] & ChainBipolarBit;
+                            }
+                        }
                         else if (std::strcmp(name, "channelParams") == 0) {
                             if (!r.beginArray()) return false;
                             int k = 0;

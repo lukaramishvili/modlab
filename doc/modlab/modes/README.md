@@ -7,6 +7,7 @@ Each of ModLab's 8 channels runs one **mode** (engine). A channel drives
 |---|---|---|---|
 | OFF | implemented | output 0 V, gate low | (below) |
 | LFO | implemented | free-running low-frequency oscillator, 6 shapes | [lfo.md](lfo.md) |
+| CHAIN | implemented (untested on the module) | clocked waveforms of different lengths in a row, tapped in like on the Acid Rain Maestro; one-shot | [chain.md](chain.md) |
 | TURING | implemented | clocked looping/random shift-register melody, quantized | [turing.md](turing.md) |
 | SLEW | implemented | clock-synced glide towards a CV input or another channel's output | [slew.md](slew.md) |
 | RANDOM | implemented | clocked random voltages whose glides land exactly on the step | [random.md](random.md) |
@@ -28,7 +29,7 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 | tap PAGE | Left Alt | parameter pages (on release), for modes with more than 5 (303): once = page 1, twice quickly = page 2; each channel keeps its page ([303.md](303.md#parameters)) |
 | turn encoder | mouse wheel | change the selected parameter |
 | SHIFT + turn | Left Shift + wheel | change it in steps of 10 |
-| hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → TURING → SLEW → RANDOM → 303 → 303 VEL (303 VEL only right after a 303 channel) |
+| hold encoder + turn | hold Space + wheel | change the channel's mode: OFF → LFO → CHAIN → TURING → SLEW → RANDOM → 303 → 303 VEL (303 VEL only right after a 303 channel) |
 | tap S1–S16 | A–K / Z–M, comma | TURING: that step's gate on / off, only that step changes (green LED = on; [steps-on-off.md](../features/steps-on-off.md)); 303: note ↔ rest |
 | tap S1–S16 on 303 VEL | A–K / Z–M, comma | that step's accent on / off, in the 303's playing pattern ([303-vel.md](303-vel.md#placing-accents)) |
 | SHIFT + tap S1–S16 | Left Shift + the key | TURING: write the gate into the machine (the next 7 notes move too) |
@@ -37,6 +38,7 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 | hold S1–S16 + F5 | hold the key + F5 | TURING: clear the step's edits |
 | hold S1–S16 + turn | hold the key + wheel | 303: the note's pitch |
 | hold S1–S16 + F1–F4 | hold A–K … + F1–F4 | 303: NOTE/TIE/REST, accent, slide, octave ([303.md](303.md#editing-steps)); TURING: see above |
+| S1–S16, tap PATT, PERF on a CHAIN channel | A–K / Z–M, comma, 3, 4 | waveforms, lengths and modifiers; S16 builds a chain ([chain.md](chain.md#controls)) |
 | hold PATT | hold 3 | the pattern page: S1–S16 switch patterns, F1–F5 LATCH, NOW, COPY, PASTE, CANCEL, encoder press = random fill ([303.md](303.md#the-pattern-page-hold-patt)) |
 | hold T1–T8 | hold Q–I | the parameter row shows that channel's strip: GLIDE, POLAR, LEVEL ([channel-strip.md](../features/channel-strip.md)) |
 | hold T1–T8 + F1–F3 | hold Q–I + F1–F3 | choose GLIDE, POLAR or LEVEL |
@@ -58,7 +60,7 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
 **Behaviour**
 
 - **Changing mode resets that channel's parameters to the mode's defaults.**
-  Per-step levels and 303 patterns are kept.
+  Per-step levels, 303 patterns and chains are kept.
 - **Saved automatically** to the SD card (5 s after the last edit) and loaded
   at power-on. Without a card, or the first time, the default patch: CH1
   LFO, CH2 TURING, the rest OFF.
@@ -93,6 +95,8 @@ Random voltages come from RANDOM (clocked, with on-time glides), the LFO's
   TURING plays notes, the LFO sends CC 1 (it can play notes too: NOTE on its MIDI page). At start-up ModLab sends All Notes
   Off on all 16 MIDI channels; changing a channel's mode, MIDI channel or
   MIDI settings, or RST IN, ends its held note.
+
+A printable summary of all controls: [cheatsheet/modlab-cheatsheet.pdf](../cheatsheet/modlab-cheatsheet.pdf).
 
 Every feature's page: [features/README.md](../features/README.md).
 

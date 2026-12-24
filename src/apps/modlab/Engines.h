@@ -14,14 +14,16 @@
 #include "engines/Random.h"
 #include "engines/Acid.h"
 #include "engines/AcidVel.h"
+#include "engines/Chain.h"
 
+#include <utility>
 #include <cstdlib>
 #include <cstring>
 
 namespace modlab {
 
 // New types go at the end: saved patches store the type as this number.
-enum class EngineType : uint8_t { Off, Lfo, Turing, Slew, Random, Acid, AcidVel, Last };
+enum class EngineType : uint8_t { Off, Lfo, Turing, Slew, Random, Acid, AcidVel, Chain, Last };
 
 // Every engine's own state. Exactly one member is in use: the one for Channel::type.
 union EngineState {
@@ -31,6 +33,7 @@ union EngineState {
     RandomState random;
     AcidState acid;
     AcidVelState acidVel;
+    ChainState chain;
 };
 
 enum EngineFlags : uint8_t {
@@ -38,8 +41,9 @@ enum EngineFlags : uint8_t {
     UsesClock = 1 << 1,     // advances on clock pulses
     MidiNotes = 1 << 2,     // MIDI's natural mode is NOTE (else CC); every engine can play notes
     NoteGates = 1 << 3,     // its own gate can play the notes (stepped/fired): THRESH offers GATE
-    UsesPatterns = 1 << 4,  // plays Channel::patterns (PATT + S1..S16); S buttons edit the pattern
+    UsesPatterns = 1 << 4,  // plays Channel::patterns (PATT + S1..S16)
     MidiGateNotes = 1 << 5, // with THRESH GATE, a note also ends when the gate falls (else at the next step)
+    EditsNotes = 1 << 6,    // the S buttons edit the pattern's steps as 303 notes; never starts empty (random fill)
 };
 
 // Everything about one engine type.
@@ -170,7 +174,7 @@ static const EngineDesc engineTable[] = {
         NumParams, EngineType::Last, nullptr,
     },
     {
-        "303", acidParams, HasSteps | UsesClock | MidiNotes | NoteGates | UsesPatterns | MidiGateNotes,
+        "303", acidParams, HasSteps | UsesClock | MidiNotes | NoteGates | UsesPatterns | MidiGateNotes | EditsNotes,
         [] (EngineState &s, uint32_t seed) { acidInit(s.acid, seed); },
         [] (EngineState &s, const int *) { acidReset(s.acid); },
         [] (EngineState &s, const TickIn &in, TickOut &out) { acidTick(s.acid, in, out); },
@@ -200,6 +204,22 @@ static const EngineDesc engineTable[] = {
         MODLAB_FIELDS(acidVelTaps),
         nullptr,                                                // 0..5 V velocity: POLAR does nothing
         NumParams, EngineType::Acid, nullptr,
+    },
+    {
+        "CHAIN", chainParams, UsesClock | NoteGates | UsesPatterns | MidiGateNotes,
+        [] (EngineState &s, uint32_t seed) { chainInit(s.chain, seed); },
+        [] (EngineState &s, const int *) { chainReset(s.chain); },
+        [] (EngineState &s, const TickIn &in, TickOut &out) { chainTick(s.chain, in, out); },
+        chainFormat,
+        [] (const EngineState &) { return -1; },
+        [] (const int *) { return 0; },
+        [] (const int *p) { return float(chainLengthUnits(p[ChLength])) / ChainUnits; },
+        nullptr, nullptr,
+        MODLAB_FIELDS(chainStateFields),
+        [] (const EngineState &, const int *) -> uint32_t { return 0; },   // chains are patch data
+        nullptr, 0,
+        nullptr,                                                // BIPOL instead of POLAR
+        NumParams, EngineType::Last, chainFill,
     },
 };
 
@@ -261,13 +281,14 @@ struct Channel {
     uint8_t midiVelocity = 100;      // 1..127, notes
     ModSlot midiVelocityMod;         // the velocity's source and amount (MidiPage.h noteVelocity)
     int midiThreshold = 0;           // NOTE: THRESH, tenths of a volt, or MidiThresholdGate
-    // patterns (engines with UsesPatterns), kept across type changes like the
-    // stock PER|FORMER's patterns: 16 slots, the playing one, one queued to
+    // patterns (engines with UsesPatterns), the current mode's own (swapPatterns
+    // changes them with the mode): 16 slots, the playing one, one queued to
     // take over at the end of the loop (PATT + S), and the one S1..S16 edit
     StepPattern patterns[NumPatterns];
     uint8_t pattern = 0;             // playing
     int8_t queuedPattern = -1;       // -1 = none (written by the engine task only)
     uint8_t editPattern = 0;         // edited by the S buttons (SHIFT + PATT + S); normally the playing one
+    EngineType patternsOf = EngineType::Last;   // the mode the slots belong to; Last = none yet
 
     // engine-owned state (written by the engine task only)
     EngineState state;
@@ -306,8 +327,14 @@ struct Channel {
     int paramCount() const { return desc().paramCount; }
     int pageCount() const { return (desc().paramCount + NumParams - 1) / NumParams; }
 
+    // The slots belong to one mode: before this, swapPatterns gives the channel
+    // the new mode's own (without it, another mode's are dropped).
     void setType(EngineType t, Rng &rng) {
         type = t;
+        if (desc().flags & UsesPatterns) {
+            if (patternsOf != t && patternsOf != EngineType::Last) std::memset(patterns, 0, sizeof(patterns));
+            patternsOf = t;
+        }
         for (int i = 0; i < MaxParams; ++i) params[i] = i < paramCount() ? desc().params[i].def : 0;
         // MIDI: the engine's natural mode (notes if it plays notes, unless it
         // prefers CC like the LFO), unless MIDI is off
@@ -317,8 +344,8 @@ struct Channel {
         noteStart = noteEnd = noteOn = noteAbove = false;
         std::memset(&state, 0, sizeof(state));
         desc().init(state, rng.next());
-        // a sequencer starts with something to play: an empty playing pattern gets a random fill
-        if (desc().fillPattern && patternEmpty(patterns[pattern])) desc().fillPattern(patterns[pattern], rng, params);
+        // a 303 with an empty pattern would be silent, so it gets a random one
+        if ((desc().flags & EditsNotes) && patternEmpty(patterns[pattern])) desc().fillPattern(patterns[pattern], rng, params);
     }
 
     void editParam(int index, int delta) {
@@ -339,8 +366,9 @@ struct Channel {
     // clockPeriod = seconds between clocks as measured; 0 = unknown.
     // sources = NumSources volts (CV inputs, then last tick's channel outputs); nullptr = 0 V.
     // prev = the channel before, already ticked this tick (for linked engines); nullptr = none.
+    // gates = every channel's gate of the previous tick (channelGates).
     void tick(float dt, int clocks, Rng *rng, const int *effective = nullptr, float clockPeriod = 0.f,
-              const float *sources = nullptr, const Channel *prev = nullptr) {
+              const float *sources = nullptr, const Channel *prev = nullptr, uint8_t gates = 0) {
         TickIn in;
         in.dt = dt;
         in.clocks = clocks;
@@ -350,6 +378,7 @@ struct Channel {
         in.stepGate = stepGate;
         in.stepNote = stepNote;
         in.sources = sources;
+        in.gates = gates;
         in.rng = rng;
         outputLine(in.params, in.outScale, in.outOffset);
         in.pattern = &patterns[pattern < NumPatterns ? pattern : 0];
@@ -494,7 +523,7 @@ struct Channel {
     // steps on / off (S1..S16): only engines with steps; toggleStep from the engine task.
     // A pattern engine's step is on if the edit pattern plays something there (not a rest).
     bool stepOn(int step) const {
-        if (desc().flags & UsesPatterns) {
+        if (desc().flags & EditsNotes) {
             return step >= 0 && step < MaxSteps && patterns[editPattern % NumPatterns].time[step] != 0;
         }
         if (step >= 0 && step < MaxSteps && stepGate[step] != StepGateMachine) return stepGate[step] == StepGateOn;
@@ -570,18 +599,87 @@ inline bool engineAllowed(const Channel *channels, int index, EngineType t) {
     return need == EngineType::Last || (index > 0 && channels[index - 1].type == need);
 }
 
+// Every channel's gate as a bit (TickIn::gates); read before the channels tick.
+inline uint8_t channelGates(const Channel *channels) {
+    uint8_t gates = 0;
+    for (int i = 0; i < NumChannels; ++i) if (channels[i].gate) gates |= uint8_t(1 << i);
+    return gates;
+}
+
+// The pattern slots of the mode a channel is not in (SharedState::parked), so
+// each pattern mode has 16 slots of its own while a channel carries one set.
+// One parked set is enough for the two modes with patterns, 303 and CHAIN.
+struct PatternBank {
+    StepPattern patterns[NumPatterns];
+    uint8_t pattern = 0, editPattern = 0;
+    EngineType of = EngineType::Last;       // whose slots; Last = none
+    PatternBank() { std::memset(patterns, 0, sizeof(patterns)); }
+};
+
+inline void exchangePatterns(Channel &ch, PatternBank &bank) {
+    for (int i = 0; i < NumPatterns; ++i) std::swap(ch.patterns[i], bank.patterns[i]);
+    std::swap(ch.pattern, bank.pattern);
+    std::swap(ch.editPattern, bank.editPattern);
+    std::swap(ch.patternsOf, bank.of);
+    ch.queuedPattern = -1;
+}
+
+// Before the channel's mode becomes `t`: its slots are parked and it gets t's
+// own (empty the first time). Modes without patterns leave them alone.
+// Returns whether the slots changed.
+inline bool swapPatterns(Channel &ch, PatternBank &parked, EngineType t) {
+    if (!(engineDesc(t).flags & UsesPatterns) || ch.patternsOf == t) return false;
+    if (ch.patternsOf == EngineType::Last && parked.of != t) return false;     // nothing to park or fetch
+    exchangePatterns(ch, parked);
+    if (ch.patternsOf != t) {
+        std::memset(ch.patterns, 0, sizeof(ch.patterns));
+        ch.pattern = ch.editPattern = 0;
+        ch.patternsOf = t;
+    }
+    return true;
+}
+
+inline EngineType patternKind(const StepPattern &p) {
+    return patternEmpty(p) ? EngineType::Last : (patternIsChain(p) ? EngineType::Chain : EngineType::Acid);
+}
+
+// After loading: whose slots these are (files don't say; the patterns do). Files
+// from before each mode had its own slots can mix them: the other mode's go to `parked`.
+inline void sortPatterns(Channel &ch, PatternBank &parked) {
+    EngineType owner = (ch.desc().flags & UsesPatterns) ? ch.type : EngineType::Last;
+    for (int i = 0; i < NumPatterns && owner == EngineType::Last; ++i) owner = patternKind(ch.patterns[i]);
+    for (int i = 0; i < NumPatterns; ++i) {
+        EngineType kind = patternKind(ch.patterns[i]);
+        if (kind == EngineType::Last || kind == owner) continue;
+        if (patternEmpty(parked.patterns[i])) parked.patterns[i] = ch.patterns[i];
+        std::memset(&ch.patterns[i], 0, sizeof(StepPattern));
+    }
+    ch.patternsOf = owner;
+    parked.of = EngineType::Last;
+    for (int i = 0; i < NumPatterns && parked.of == EngineType::Last; ++i) parked.of = patternKind(parked.patterns[i]);
+}
+
+// The order of the types when choosing one (EngineType's own order is the saved
+// numbering).
+static const EngineType engineOrder[] = {
+    EngineType::Off, EngineType::Lfo, EngineType::Chain, EngineType::Turing, EngineType::Slew,
+    EngineType::Random, EngineType::Acid, EngineType::AcidVel,
+};
+static_assert(sizeof(engineOrder) / sizeof(engineOrder[0]) == size_t(EngineType::Last), "every type can be chosen");
+
 // The type `steps` places away from channel `index`'s type in the list
 // (encoder held + turn), skipping types it may not run; it stops at the ends.
 inline EngineType stepEngineType(const Channel *channels, int index, int steps) {
-    int t = int(channels[index].type);
+    int t = 0;
+    while (t + 1 < int(EngineType::Last) && engineOrder[t] != channels[index].type) ++t;
     int dir = steps > 0 ? 1 : -1;
     for (int n = std::abs(steps); n > 0; --n) {
         int next = t + dir;
-        while (next >= 0 && next < int(EngineType::Last) && !engineAllowed(channels, index, EngineType(next))) next += dir;
+        while (next >= 0 && next < int(EngineType::Last) && !engineAllowed(channels, index, engineOrder[next])) next += dir;
         if (next < 0 || next >= int(EngineType::Last)) break;
         t = next;
     }
-    return EngineType(t);
+    return engineOrder[t];
 }
 
 // ---------------------------------------------------------------------------

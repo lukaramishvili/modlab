@@ -74,6 +74,9 @@ mode), or the render fails. That way a new mode can't ship without one.
 |---|---|---|
 | `lfo-default` | the power-on LFO, cable in CV1 | [lfo.md](../modes/lfo.md) |
 | `lfo-sample-hold` | S&H shape, cables in CV1 and GATE1 | [lfo.md](../modes/lfo.md) |
+| `chain-default` | CHAIN looping one waveform | [chain.md](../modes/chain.md) |
+| `chain-build` | building 4+3 | [chain.md](../modes/chain.md) |
+| `chain-playing` | a chain of 4+3+1 steps | [chain.md](../modes/chain.md) |
 | `turing-default` | the power-on Turing machine, cables in CV2 and GATE2 | [turing.md](../modes/turing.md) |
 | `turing-step-levels` | hold S5 + F2 + turn: the step view, levels | [turing.md](../modes/turing.md) |
 | `turing-step-edits` | hold S5 + F4: a step's own note, a tapped gate | [steps-on-off.md](../features/steps-on-off.md) |

@@ -29,6 +29,7 @@ static constexpr int KeyTempo = 25;                 // hold TEMPO + turn: the in
 static constexpr int KeyShift = 30;
 static constexpr int KeyPage = 31;                  // tap: the engine's next page of parameters; PAGE + S / T: printed pages
 static constexpr int KeyPatt = 26;                  // PATT held: the pattern page
+static constexpr int KeyPerf = 27;                  // PERF: CHAIN's TRIPLET
 static constexpr int KeyMidiPage = KeyTrack0 + 3;   // PAGE + T4, "MIDI OUTPUT" on the panel
 static constexpr int KeySave = KeyTrack0;           // PAGE + T1, "PROJECT" on the panel: save to SD
 static constexpr int KeyRouting = KeyTrack0 + 2;    // PAGE + T3, "ROUTING" on the panel: send to (cross-mod)
@@ -51,8 +52,11 @@ struct PanelLeds {
 // patternPage (PATT held): S1..S16 are the selected channel's pattern slots:
 // green = playing, red = queued (or picked with LATCH: latched), else red =
 // the pattern the S buttons edit when it isn't the playing one.
+// CHAIN: S1..S8 green = its waveforms, red = the one playing; S9..S13 its
+// LENGTH; S14 DOT, S15 SMOOTH, PATT SLOW, PERF TRIPLET lit while on; S16 green =
+// a chain plays, red = building one (ui): then all show the draft.
 inline void panelLeds(const Channel *channels, int selected, PanelLeds &leds, bool running = true,
-                      bool patternPage = false, int latched = -1) {
+                      bool patternPage = false, int latched = -1, const UiSnapshot *ui = nullptr) {
     for (int i = 0; i < NumLeds; ++i) leds.red[i] = leds.green[i] = false;
     leds.green[KeyPlay] = running;
     leds.red[KeyPlay] = !running;
@@ -71,6 +75,30 @@ inline void panelLeds(const Channel *channels, int selected, PanelLeds &leds, bo
         }
         return;
     }
+    if (ch.type == EngineType::Chain) {
+        bool building = ui && ui->chainBuild;
+        const StepPattern &pat = building ? ui->chainDraft : ch.patterns[ch.editPattern % NumPatterns];
+        const int *p = ch.runParams();
+        ChainRun run = {};
+        if (!building || patternIsChain(pat)) {
+            for (int k = 0; chainRun(&pat, p, k, run); ++k) leds.green[stepToKey(run.wave)] = true;
+        }
+        if (!building && ch.editPattern == ch.pattern) {
+            int start;
+            chainSegment(&pat, p, ch.state.chain.segment, run, start);
+            leds.red[stepToKey(run.wave)] = true;
+        }
+        int length = building && ui->chainLength != ChainLengthChannel ? ui->chainLength : ch.params[ChLength];
+        leds.green[stepToKey(8 + chainLengthButton(length))] = true;
+        leds.green[stepToKey(13)] = chainLengthMod(length) == ModDot;
+        leds.green[stepToKey(14)] = building ? ui->chainSmooth : bool(p[ChSmooth]);
+        leds.red[stepToKey(14)] = building ? ui->chainBipolar : bool(p[ChBipolar]);
+        leds.green[KeyPatt] = chainLengthSlow(length);
+        leds.green[KeyPerf] = chainLengthMod(length) == ModTriplet;
+        leds.red[stepToKey(15)] = building;
+        leds.green[stepToKey(15)] = !building && patternIsChain(pat);
+        return;
+    }
     if (ch.type == EngineType::AcidVel && selected > 0 && ch.linkedTo(&channels[selected - 1])) {
         const Channel &acid = channels[selected - 1];
         const StepPattern &pat = acid.patterns[acid.pattern % NumPatterns];
@@ -83,7 +111,7 @@ inline void panelLeds(const Channel *channels, int selected, PanelLeds &leds, bo
     bool steps = ch.desc().flags & HasSteps;
     int len = steps ? ch.stepCount() : 0;
     int current = steps ? ch.currentStep() : -1;
-    if ((ch.desc().flags & UsesPatterns) && ch.editPattern != ch.pattern) current = -1;
+    if ((ch.desc().flags & EditsNotes) && ch.editPattern != ch.pattern) current = -1;
     for (int s = 0; s < MaxSteps; ++s) {
         // green: the step is on (fires its gate); red: the step playing now
         leds.red[stepToKey(s)] = s == current;
@@ -120,7 +148,9 @@ public:
             return;
         }
         const Channel *prev = channels && ui.channel > 0 ? &channels[ui.channel - 1] : nullptr;
-        bool patterns = ch.desc().flags & UsesPatterns;
+        bool patterns = ch.desc().flags & EditsNotes;
+        bool chain = ch.type == EngineType::Chain;
+        const StepPattern &chainPat = ui.chainBuild ? ui.chainDraft : ch.patterns[ch.editPattern % NumPatterns];
         int pages = ch.pageCount();
         int pageBase = (clampi(ui.param, 0, MaxParams - 1) / NumParams) * NumParams;
 
@@ -129,7 +159,7 @@ public:
         c.fillRect(0, 0, ScreenW, 10);
         c.setBlendMode(BlendMode::Sub);
         FixedStringBuilder<32> title("CH%d  %s", ui.channel + 1, ch.desc().name);
-        if (patterns) {
+        if (patterns || chain) {
             // the playing pattern, and the one queued to follow it
             if (ch.queuedPattern >= 0) title("  P%d>%d", ch.pattern + 1, ch.queuedPattern + 1);
             else title("  P%d", ch.pattern + 1);
@@ -162,6 +192,10 @@ public:
             // edited steps on top of the machine (hold the step, F5 clears)
             FixedStringBuilder<16> edits("%d EDIT%s", ch.stepEditCount(), ch.stepEditCount() > 1 ? "S" : "");
             c.drawText(100, 7, edits);
+        } else if (chain && (!ui.chainBuild || patternIsChain(chainPat))) {
+            char sum[40];
+            chainSumText(&chainPat, ch.runParams(), sum, sizeof(sum));
+            c.drawText(84, 7, sum);
         }
         FixedStringBuilder<16> volts("%+.2fV", double(ch.cv));
         int voltsX = ScreenW - 2 - c.textWidth(volts);
@@ -175,7 +209,7 @@ public:
         }
         // what MIDI out sends now ("NOTE C4", "CC1 64"), left of the volts,
         // unless the tempo text needs the room
-        if (!ui.tempoHeld) {
+        if (!ui.tempoHeld && !chain) {
             char out[24];
             midiOutReading(ch, out, sizeof(out));
             if (out[0]) c.drawText(rightX - 8 - c.textWidth(out), 7, out);
@@ -184,7 +218,9 @@ public:
 
         // scope / step view
         bool stepView = ui.heldStep >= 0 && (ch.desc().flags & HasSteps);
-        if (patterns) {
+        if (chain) {
+            drawChain(c, ch, chainPat, ui);
+        } else if (patterns) {
             drawPatternGrid(c, ch, ch.editPattern, ui.heldStep, nullptr);
         } else if (stepView) {
             // a step's level as a bar: filled if the step is on, an outline if off
@@ -224,6 +260,10 @@ public:
         // is on; while a T button is held, the channel strip instead (GLIDE,
         // POLAR, LEVEL on F1..F3)
         static constexpr int colW = 51;
+        if (chain && ui.chainBuild) {
+            drawChainBuildRow(c, ch, ui);
+            return;
+        }
         if (ui.heldTrack >= 0 && ui.heldStep < 0) {
             drawStrip(c, ch, ui);
             if (ui.picker != PickNone) drawPicker(c, ch, ui, channels, histories, historyStart);
@@ -279,7 +319,92 @@ public:
     }
 
 private:
-    // ---- patterns (engines with UsesPatterns: the 303) ----
+    // ---- CHAIN: one loop of it across the screen, widths to scale ----
+
+    // Each waveform as it plays (RANDOM: this loop's own values), the one
+    // playing bright, with a playhead; a tick per step below, taller on beats
+    // and bars. ui.chainBuild: the draft, without a playhead.
+    void drawChain(Canvas &c, const Channel &ch, const StepPattern &pat, const UiSnapshot &ui) {
+        static constexpr int X0 = 2, W = ScreenW - 4, Top = 13, Bottom = 39, Floor = 42;
+        if (ui.chainBuild && !patternIsChain(pat)) {
+            c.setColor(Color::Bright);
+            c.drawTextCentered(0, 16, ScreenW, 8, "BUILD A CHAIN: S9-S13 LENGTH, THEN S1-S8 WAVEFORM");
+            c.setColor(Color::Medium);
+            c.drawTextCentered(0, 28, ScreenW, 8, "S16 PLAYS IT    PAGE LEAVES");
+            return;
+        }
+        const int *p = ch.runParams();
+        const ChainState &st = ch.state.chain;
+        int count, units;
+        chainMeasure(&pat, p, count, units);
+        bool live = !ui.chainBuild && ch.editPattern == ch.pattern;
+        int playing = live ? clampi(st.segment, 0, count - 1) : -1;
+        int loopStart = live && st.number >= 0 ? st.number - st.segment : 0;     // RANDOM's numbers in this loop
+
+        // steps (up to 64), beats, bars
+        int steps = units / ChainUnits;
+        int every = steps <= 64 ? 1 : (steps <= 256 ? 4 : 16);
+        for (int s = 0; s <= steps; s += every) {
+            bool bar = s % 16 == 0, beat = s % 4 == 0;
+            c.setColor(beat ? Color::Medium : Color::Low);
+            c.vline(X0 + int(int64_t(s) * ChainUnits * (W - 1) / units), Floor, bar ? 3 : (beat ? 2 : 1));
+        }
+        bool bipolar = false;
+        ChainRun run = {};
+        for (int k = 0; chainRun(&pat, p, k, run); ++k) bipolar = bipolar || run.bipolar;
+        float lo = bipolar ? -5.f : 0.f, scale = (Bottom - Top) / (bipolar ? 10.f : 5.f);
+        if (bipolar) {
+            c.setColor(Color::Low);
+            c.hline(X0, (Top + Bottom) / 2, W);
+        }
+
+        int prevY = 0, prevSegment = -1;
+        for (int x = 0; x < W; ++x) {
+            int pos = int(int64_t(x) * units / W);
+            int index, start;
+            chainFind(&pat, p, pos, run, index, start);
+            float phase = clampf((float(x) * units / W - start) / run.units, 0.f, 1.f);
+            int y = Bottom - int(std::lround((chainVolts(run, phase, st.seed, loopStart + index) - lo) * scale));
+            bool edge = index != prevSegment;
+            if (edge && x > 0) {
+                c.setColor(Color::Low);
+                c.vline(X0 + x, Top, Bottom - Top + 1);
+            }
+            c.setColor(index == playing ? Color::Bright : (live ? Color::Medium : Color::MediumBright));
+            if (x == 0) prevY = y;
+            c.vline(X0 + x, std::min(y, prevY), std::abs(y - prevY) + 1);
+            prevY = y;
+            prevSegment = index;
+        }
+        if (live) {
+            c.setColor(Color::Bright);
+            c.vline(X0 + clampi(int(st.pos * (W - 1) / units), 0, W - 1), Top - 2, Floor - Top + 2);
+        }
+    }
+
+    // While building, the row shows what the next waveform gets, and the count.
+    void drawChainBuildRow(Canvas &c, const Channel &ch, const UiSnapshot &ui) {
+        static constexpr int colW = 51;
+        int code = ui.chainLength == ChainLengthChannel ? ch.runParams()[ChLength] : ui.chainLength;
+        char length[12], steps[12], waves[16];
+        chainLengthName(code, length, sizeof(length));
+        chainStepsText(chainLengthUnits(code), steps, sizeof(steps));
+        int count = 0, units = 0;
+        if (patternIsChain(ui.chainDraft)) chainMeasure(&ui.chainDraft, ch.runParams(), count, units);
+        stbsp_snprintf(waves, sizeof(waves), "%d/%d", count, ChainMaxSegments);
+        const char *names[NumParams] = { "NEXT", "STEPS", "SMOOTH", "BIPOL", "WAVES" };
+        const char *values[NumParams] = { length, steps, ui.chainSmooth ? "ON" : "OFF", ui.chainBipolar ? "ON" : "OFF", waves };
+        for (int i = 0; i < NumParams; ++i) {
+            c.setColor(i < 4 ? Color::MediumBright : Color::Medium);
+            c.drawTextCentered(i * colW, 47, colW - 1, 8, names[i]);
+            c.setColor(Color::Bright);
+            c.drawTextCentered(i * colW, 55, colW - 1, 8, values[i]);
+        }
+        c.setColor(Color::Medium);
+        c.hline(0, 45, ScreenW);
+    }
+
+    // ---- patterns (engines with EditsNotes: the 303) ----
 
     // A 303 channel's pattern as a step sequencer shows it: LENGTH columns fixed across
     // the screen (fewer steps, wider columns), time running left to right. A

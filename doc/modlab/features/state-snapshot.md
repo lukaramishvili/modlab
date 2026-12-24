@@ -87,6 +87,7 @@ suspending it first).
 | `ui.heldStep` | a held step button 0–15 shows the **step view** instead of the scope (engines with steps); `-1` = none |
 | `ui.picker`, `ui.pickerChannel`, `ui.pickerHover` | a cross-mod picker: 0 none, 1 source channels (SHIFT + F*x*), 2 one channel's sources, 3 destination (PAGE + T3); its channel (2: the source, 3: the destination) and hovered tile |
 | `ui.paused` | PLAY toggled off: drawn as PAUSED with a red PLAY LED, scopes and forecast stand still |
+| `ui.chainDraft`, `ui.chainNext` | CHAIN: the chain being built, and a one-item chain whose length, `~` and `!` the next waveform gets; written only while building |
 | `ui.patternPage`, `ui.latchHeld` | PATT held: the pattern page; F1 LATCH held on it |
 | `ui.heldParam` | an F button held over a modulated parameter: the column shows its source and amount |
 | `channels[].mods` | cross-modulation, one `[source tag, amount]` per parameter: tags `"1C"` CV, `"1G"` gate, `"1P"`/`"1Q"` LFO taps, `"1R"`/`"1B"` TURING taps, `"1.2"` CH1's F2 parameter, `"I1"`–`"I4"` CV IN; `""` none; amount −100…+100 |
@@ -98,6 +99,7 @@ suspending it first).
 | `channels` | up to 8, CH1 first |
 | `channels[].type` | engine name as in `engineTable`: `"OFF"`, `"LFO"`, `"TURING"`. **Required** |
 | `channels[].params` | the raw integer params, F1–F5 order (a 303 has 7: page 2 follows page 1), each in its `ParamInfo` min…max (see `doc/modlab/modes/`); `ui.param` 0–9 counts across pages |
+| `channels[].patterns[].chain` | a CHAIN slot (instead of `time` and `pitch`), one item per run without spaces: repeats (2–8, left out for 1), waveform (`H L S R`, `U D` ramps, `T V` triangles), length (`a`–`e` = 1/2–1/32, `A`–`E` = the same with SLOW, `-` = the channel's), then `t` triplet or `.` dotted, `~` smooth, `!` bipolar: `UbUc.` = 4+3 |
 | `channels[].pattern`, `.queuedPattern`, `.editPattern` | 303 patterns: the slot playing (0–15), the one queued to follow (−1 none), the one the S buttons edit; written when any pattern is used |
 | `channels[].patterns` | the non-empty slots: `{ "slot": 0, "time": "NNTR…", "pitch": "C C+> D#/ A- …" }`. `time`: N note, T tie, R rest per step. `pitch`: one token per pitch-list entry: C…B or C' (high C), + UP or - DOWN, > accent, / slide. Listed = exactly these; left out, a 303 starts with a seeded random fill |
 | `channels[].steps` | 16 step levels, 0–100 % |

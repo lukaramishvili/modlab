@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<!--
+  ModLab cheatsheet: two A4 landscape pages. This file is the source; the PDF is made from it:
+    ./doc/modlab/cheatsheet/make-pdf.sh
+  Text markup used below (turned into drawings by the script at the end):
+    [T1] [S9-S13] [F2] [ENC] [SHIFT] ...   a button, coloured by its family
+    data-wave="5"                          a waveform icon (0 HIGH .. 7 INV TRI)
+    data-chain="4u 1u"                     a chain drawn to scale: steps + waveform letter
+                                           (h l s r u d t v; 4/3 for a triplet; ~ after it = smooth)
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ModLab cheatsheet</title>
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  :root { --t:#2b7de0; --s:#10a05a; --f:#ee7d11; --e:#d9367f; --g:#7b50df; --ink:#2c3038; --soft:#7d8490; --line:#dfe3e8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 8.4pt/1.42 "Avenir Next", "Helvetica Neue", "Segoe UI", Arial, sans-serif; }
+  .page { width: 297mm; height: 209.5mm; padding: 9mm 11mm 8mm; position: relative; overflow: hidden; break-after: page; }
+  .page:last-of-type { break-after: auto; }
+  header { display: flex; align-items: baseline; gap: 5mm; padding-bottom: 2.2mm; margin-bottom: 4mm; position: relative; }
+  header::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: .35mm;
+    background: linear-gradient(90deg, var(--t) 0 20%, var(--s) 20% 40%, var(--f) 40% 60%, var(--e) 60% 80%, var(--g) 80%); }
+  h1 { font-size: 20pt; font-weight: 300; letter-spacing: .5pt; margin: 0; line-height: 1; }
+  header p { margin: 0; color: var(--soft); font-size: 9pt; }
+  header .legend { margin-left: auto; font-size: 7.6pt; color: var(--soft); }
+  h2 { font-size: 9.6pt; font-weight: 600; margin: 0 0 1.5mm; padding-left: 2.2mm; border-left: .6mm solid var(--c, var(--t)); line-height: 1.15; }
+  h2 small { font-weight: 400; color: var(--soft); font-size: 7.8pt; margin-left: 1mm; }
+  .grid { display: grid; gap: 5mm 8mm; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { padding: .85mm 0; border-bottom: .15mm solid var(--line); text-align: left; vertical-align: middle; font-weight: 400; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--soft); font-size: 7.4pt; }
+  .keys td:first-child { white-space: nowrap; padding-right: 3mm; width: 1%; }
+  .k { display: inline-block; border: .28mm solid var(--kc); color: var(--kc); border-radius: 1mm; padding: 0 1.1mm; font-size: 7.3pt; line-height: 3.7mm; font-weight: 600; white-space: nowrap; }
+  .k.T { --kc: var(--t); } .k.S { --kc: var(--s); } .k.F { --kc: var(--f); } .k.E { --kc: var(--e); border-radius: 3mm; } .k.G { --kc: var(--g); }
+  .soft { color: var(--soft); }
+  .note { color: var(--soft); font-size: 7.8pt; margin: 1.5mm 0 0; }
+  svg { display: block; overflow: visible; }
+  .modes td { padding: 1mm 1.5mm 1mm 0; }
+  .modes b { font-weight: 600; }
+  .pads { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2.6mm; }
+  .pad { border: .3mm solid var(--s); border-radius: 1.6mm; padding: 1.3mm 1mm 1.2mm; text-align: center; height: 17.5mm; }
+  .pad i { font-style: normal; color: var(--s); font-weight: 600; font-size: 7.4pt; display: block; line-height: 1.1; }
+  .pad b { font-weight: 600; font-size: 13pt; line-height: 7.4mm; display: block; font-weight: 400; }
+  .pad svg { margin: 1.2mm auto; }
+  .pad span { font-size: 7.4pt; display: block; line-height: 1.2; }
+  .pad.len { border-color: var(--t); } .pad.len i { color: var(--t); }
+  .pad.mod { border-color: var(--g); } .pad.mod i { color: var(--g); }
+  .pad.go { border-color: var(--e); border-width: .5mm; } .pad.go i { color: var(--e); }
+  .recipes td { padding: .6mm 0; }
+  .recipes td:nth-child(1) { font-size: 9.6pt; white-space: nowrap; padding-right: 4mm; width: 1%; }
+  .recipes td:nth-child(2) { white-space: nowrap; padding-right: 4mm; }
+  .recipes .k + .k { margin-left: .6mm; }
+  .num td, .num th { text-align: center; } .num td:first-child, .num th:first-child { text-align: left; }
+  ol { margin: 0; padding: 0; list-style: none; counter-reset: n; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5mm; }
+  ol li { counter-increment: n; padding-left: 7mm; position: relative; line-height: 1.5; }
+  ol li::before { content: counter(n); position: absolute; left: 0; top: -.4mm; font-size: 16pt; font-weight: 300; color: var(--e); line-height: 1; }
+</style>
+</head>
+<body>
+
+<section class="page">
+  <header>
+    <h1>ModLab</h1><p>8 channels of modulation. Channel n plays CV n and GATE n.</p>
+    <span class="legend">[T1-T8] channels &nbsp; [S1-S16] steps &nbsp; [F1-F5] parameters &nbsp; [ENC] encoder &nbsp; [SHIFT] everything else</span>
+  </header>
+  <div class="grid" style="grid-template-columns: 118mm 1fr;">
+    <div>
+      <div id="panel"></div>
+      <h2 style="--c:var(--g); margin-top:4mm">Lights</h2>
+      <table class="keys">
+        <tr><td>[T1-T8]</td><td>green = selected, red = its gate is high</td></tr>
+        <tr><td>[S1-S16]</td><td>green = step on, red = step playing <span class="soft">(CHAIN: see page 2)</span></td></tr>
+        <tr><td>[PLAY]</td><td>green = running, red = paused</td></tr>
+      </table>
+    </div>
+    <div class="grid" style="grid-template-columns: 1fr 1fr; align-content: start;">
+      <div>
+        <h2 style="--c:var(--e)">Start here</h2>
+        <table class="keys">
+          <tr><td>[PLAY]</td><td>start / pause; stopped at first</td></tr>
+          <tr><td>[T1-T8]</td><td>choose a channel</td></tr>
+          <tr><td>hold [ENC] + turn</td><td>choose its mode</td></tr>
+          <tr><td>[F1-F5], then turn</td><td>change a parameter</td></tr>
+          <tr><td>[SHIFT] + turn</td><td>×10 steps</td></tr>
+          <tr><td>[PAGE] ×1 / ×2</td><td>parameter page 1 / 2 <span class="soft">(303)</span></td></tr>
+        </table>
+      </div>
+      <div>
+        <h2 style="--c:var(--g)">Time</h2>
+        <table class="keys">
+          <tr><td>[SHIFT] + [PLAY]</td><td>all channels to step 1</td></tr>
+          <tr><td>hold [TEMPO] + turn</td><td>tempo, 1 BPM a click</td></tr>
+          <tr><td>… and push [ENC]</td><td>0.1 BPM a click</td></tr>
+          <tr><td class="soft">CLK IN</td><td>one pulse = one step; replaces TEMPO</td></tr>
+          <tr><td class="soft">RST IN</td><td>back to step 1</td></tr>
+        </table>
+      </div>
+      <div>
+        <h2 style="--c:var(--t)">Any channel <small>hold its button</small></h2>
+        <table class="keys">
+          <tr><td>[T1] + turn</td><td>the setting chosen below</td></tr>
+          <tr><td>[T1] + [F1]</td><td>GLIDE: left slows rises, right falls</td></tr>
+          <tr><td>[T1] + [F2]</td><td>POLAR: ± or 0 V and up</td></tr>
+          <tr><td>[T1] + [F3]</td><td>LEVEL: −100…100 %</td></tr>
+        </table>
+      </div>
+      <div>
+        <h2 style="--c:var(--f)">Modulate a parameter</h2>
+        <table class="keys">
+          <tr><td>[SHIFT] + [F1-F5]</td><td>choose its source; turn, click</td></tr>
+          <tr><td>hold [F1] + turn</td><td>how much</td></tr>
+          <tr><td>[PAGE] + [T3]</td><td>send this channel to another one</td></tr>
+          <tr><td>tap [SHIFT]</td><td>leave the picker</td></tr>
+        </table>
+      </div>
+      <div>
+        <h2 style="--c:var(--s)">Patterns <small>303 and CHAIN, hold PATT</small></h2>
+        <table class="keys">
+          <tr><td>+ [S1-S16]</td><td>all channels, at their loop end</td></tr>
+          <tr><td>+ [T1] + [S1-S16]</td><td>only that channel</td></tr>
+          <tr><td>+ [F2] + [S1-S16]</td><td>switch at once</td></tr>
+          <tr><td>+ [F3] / [F4]</td><td>copy / paste</td></tr>
+          <tr><td>+ click [ENC]</td><td>random fill; + [SHIFT] undo</td></tr>
+        </table>
+      </div>
+      <div>
+        <h2 style="--c:var(--g)">Pages and saving</h2>
+        <table class="keys">
+          <tr><td>[PAGE] + [T4]</td><td>MIDI page <span class="soft">(notes, CC, channel)</span></td></tr>
+          <tr><td>[PAGE] + [S1]</td><td>back to the main view</td></tr>
+          <tr><td>[PAGE] + [T1]</td><td>save now</td></tr>
+          <tr><td class="soft">SD card</td><td>saves itself 5 s after an edit</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div style="margin-top:4.5mm">
+    <h2 style="--c:var(--f)">Modes <small>in the order the encoder shows them, after OFF</small></h2>
+    <table class="modes">
+      <tr><th>mode</th><th>what it does</th><th>[F1]</th><th>[F2]</th><th>[F3]</th><th>[F4]</th><th>[F5]</th><th>[S1-S16]</th></tr>
+      <tr><td><b>LFO</b></td><td>free-running wave</td><td>shape</td><td>rate</td><td>depth</td><td>offset</td><td>width</td><td class="soft">–</td></tr>
+      <tr><td><b>CHAIN</b></td><td>clocked waveforms in a row</td><td>wave</td><td>length</td><td>smooth</td><td>bipolar</td><td>trigger</td><td>build it: page 2</td></tr>
+      <tr><td><b>TURING</b></td><td>looping random melody</td><td>flip: 0 = locked</td><td>length</td><td>range</td><td>scale</td><td>rate</td><td>gate on / off; hold + [F4] + turn: note</td></tr>
+      <tr><td><b>SLEW</b></td><td>glides after a source</td><td>source</td><td>glide</td><td>curve</td><td>step / track</td><td>divide</td><td class="soft">–</td></tr>
+      <tr><td><b>RANDOM</b></td><td>random, lands on the step</td><td>gate threshold</td><td>glide</td><td>curve</td><td>range</td><td>retrigger / tie</td><td class="soft">–</td></tr>
+      <tr><td><b>303</b></td><td>acid bass line</td><td>transpose</td><td>length</td><td>4/4 or 3/4</td><td>octave</td><td>slide time</td><td>note / rest; hold + turn: pitch; hold + [F1-F4]: tie, accent, slide, octave</td></tr>
+      <tr><td><b>303 VEL</b></td><td>accents of the 303 before it</td><td>accent</td><td>normal</td><td>sweep</td><td>decay</td><td>step / envelope</td><td>accent on / off</td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="page">
+  <header>
+    <h1>CHAIN</h1><p>Tap waveforms of different lengths into a row. One step = one 16th; 16 steps = one bar.</p>
+  </header>
+  <div class="pads">
+    <div class="pad"><i>S1</i><svg data-wave="0"></svg><span>HIGH</span></div>
+    <div class="pad"><i>S2</i><svg data-wave="1"></svg><span>LOW <span class="soft" style="display:inline">rest</span></span></div>
+    <div class="pad"><i>S3</i><svg data-wave="2"></svg><span>SQUARE</span></div>
+    <div class="pad"><i>S4</i><svg data-wave="3"></svg><span>RANDOM</span></div>
+    <div class="pad"><i>S5</i><svg data-wave="4"></svg><span>RAMP UP</span></div>
+    <div class="pad"><i>S6</i><svg data-wave="5"></svg><span>RAMP DOWN</span></div>
+    <div class="pad"><i>S7</i><svg data-wave="6"></svg><span>TRIANGLE</span></div>
+    <div class="pad"><i>S8</i><svg data-wave="7"></svg><span>INV TRIANGLE</span></div>
+    <div class="pad len"><i>S9</i><b>1/2</b><span>8 steps</span></div>
+    <div class="pad len"><i>S10</i><b>1/4</b><span>4 steps</span></div>
+    <div class="pad len"><i>S11</i><b>1/8</b><span>2 steps</span></div>
+    <div class="pad len"><i>S12</i><b>1/16</b><span>1 step</span></div>
+    <div class="pad len"><i>S13</i><b>1/32</b><span>½ step</span></div>
+    <div class="pad mod"><i>S14</i><b>DOT</b><span>length × 1½</span></div>
+    <div class="pad mod"><i>S15</i><b>SMOOTH</b><span>SHIFT: bipolar ±5 V</span></div>
+    <div class="pad go"><i>S16</i><b>CHAIN</b><span>start / play</span></div>
+  </div>
+
+  <div style="margin:4mm 0 4mm">
+    <ol>
+      <li>Tap <b>CHAIN</b>. The old chain keeps playing.</li>
+      <li>Tap a <b>length</b>. It stays on until you tap another.</li>
+      <li>Tap <b>waveforms</b>. Each tap adds one. Turn [ENC] right to repeat the last, left to remove it.</li>
+      <li>Tap <b>CHAIN</b> to play it, in time. [PAGE] leaves without changing anything.</li>
+    </ol>
+  </div>
+
+  <div class="grid" style="grid-template-columns: 1fr 74mm;">
+    <div>
+      <h2 style="--c:var(--s)">Count it, tap it <small>every recipe starts and ends with CHAIN</small></h2>
+      <table class="recipes">
+        <tr><td>4+1 = <b>5</b></td><td>[1/4] [RAMP] [1/16] [RAMP]</td><td><svg data-chain="4u 1u"></svg></td></tr>
+        <tr><td>4+3 = <b>7</b></td><td>[1/4] [RAMP] [DOT] [1/8] [RAMP]</td><td><svg data-chain="4u 3u"></svg></td></tr>
+        <tr><td>4+4 = <b>8</b></td><td>[1/4] [RAMP] [RAMP]</td><td><svg data-chain="4u 4u"></svg></td></tr>
+        <tr><td>3+3+2 = <b>8</b></td><td>[1/8] [DOT] [DOWN] [DOWN] [DOT] [DOWN]</td><td><svg data-chain="3d 3d 2d"></svg></td></tr>
+        <tr><td>2+2+triplet = <b>8</b></td><td>[1/8] [RAMP] [RAMP] [TRIPLET] [RAMP] [RAMP] [RAMP]</td><td><svg data-chain="2u 2u 4/3u 4/3u 4/3u"></svg></td></tr>
+        <tr><td>8+4+4 = <b>16</b></td><td>[1/2] [TRI] [1/4] [SQUARE] [DOWN]</td><td><svg data-chain="8t 4s 4d"></svg></td></tr>
+        <tr><td>16 × 1 = <b>16</b></td><td>[1/16] [DOWN], turn [ENC] 15 clicks</td><td><svg data-chain="1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d"></svg></td></tr>
+      </table>
+      <p class="note">DOT, SLOW, TRIPLET and SMOOTH stay on until you tap them again. The screen shows the sum as you build. A chain holds up to 32 waveforms, in up to 16 groups of equal neighbours.</p>
+    </div>
+    <div>
+      <h2 style="--c:var(--t)">Lengths in steps</h2>
+      <table class="num">
+        <tr><th></th><th>1/2</th><th>1/4</th><th>1/8</th><th>1/16</th><th>1/32</th></tr>
+        <tr><td>plain</td><td>8</td><td>4</td><td>2</td><td>1</td><td>½</td></tr>
+        <tr><td>[DOT]</td><td>12</td><td>6</td><td>3</td><td>1½</td><td>¾</td></tr>
+        <tr><td>[PERF] triplet</td><td>5⅓</td><td>2⅔</td><td>1⅓</td><td>⅔</td><td>⅓</td></tr>
+        <tr><td>tap [PATT] slow</td><td>8</td><td>16</td><td>32</td><td>64</td><td>128</td></tr>
+      </table>
+      <h2 style="--c:var(--g); margin-top:4.5mm">Without a chain</h2>
+      <table class="keys">
+        <tr><td>[S1-S8]</td><td>loop one waveform <span class="soft">(replaces the chain)</span></td></tr>
+        <tr><td>[S9-S15]</td><td>its length, dot, smooth</td></tr>
+        <tr><td>hold [PATT]</td><td>16 chains to switch between</td></tr>
+        <tr><td>[F5] + turn</td><td>TRIG: one waveform per trigger</td></tr>
+      </table>
+      <p class="note">CV: 0 to 5 V, or ±5 V. Gate: high for the first half of each waveform; LOW stays silent.</p>
+    </div>
+  </div>
+
+  <div class="grid" style="grid-template-columns: 1fr 1fr; margin-top: 5mm;">
+    <div>
+      <h2 style="--c:var(--e)">Lights on a CHAIN channel</h2>
+      <table class="keys">
+        <tr><td>[S1-S8]</td><td>green = in the chain, red = playing now</td></tr>
+        <tr><td>[S9-S15] [PATT] [PERF]</td><td>the length and what is on: dot, smooth, slow, triplet</td></tr>
+        <tr><td>[S16]</td><td>red = building, green = a chain plays</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2 style="--c:var(--soft)">Simulator keys</h2>
+      <table class="keys">
+        <tr><td>[T1-T8]</td><td>Q W E R T Y U I</td></tr>
+        <tr><td>[S1-S8] [S9-S16]</td><td>A S D F G H J K &nbsp;/&nbsp; Z X C V B N M ,</td></tr>
+        <tr><td>[PLAY] [TEMPO] [PATT] [PERF]</td><td>1 2 3 4 &nbsp;·&nbsp; SHIFT, PAGE: left Shift, left Alt &nbsp;·&nbsp; encoder: wheel, Space</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = { T: css('--t'), S: css('--s'), F: css('--f'), E: css('--e'), G: css('--g'), soft: css('--soft'), line: css('--line') };
+
+// [KEY] -> a coloured key cap
+const lengths = ['1/2', '1/4', '1/8', '1/16', '1/32'], waves = ['RAMP', 'DOWN', 'TRI', 'SQUARE'];
+const family = k => k === 'ENC' ? 'E' : lengths.includes(k) ? 'T' : waves.includes(k) ? 'S' : /^[TSF]\d/.test(k) ? k[0] : 'G';
+for (const el of document.querySelectorAll('td, th, li, .legend, small'))
+  if (el.innerHTML.includes('[')) el.innerHTML = el.innerHTML.replace(/\[([A-Z0-9\/-]+)\]/g,
+    (_, k) => `<span class="k ${family(k)}">${k.replace('-', '–')}</span>`);
+
+// A waveform as path points in a w x h box
+const random = [.62, .2, .85, .4];
+function wave(kind, x, w, h, smooth) {
+  const P = [], e = p => smooth ? .5 - .5 * Math.cos(Math.PI * p) : p, N = 40;
+  const f = { h: () => 1, l: () => 0, s: p => p < .5 ? 1 : 0, r: p => random[Math.min(3, Math.floor(p * 4))],
+    u: e, d: p => 1 - e(p), t: p => e(p < .5 ? 2 * p : 2 - 2 * p), v: p => 1 - e(p < .5 ? 2 * p : 2 - 2 * p) }[kind];
+  let last = null;
+  for (let i = 0; i <= N; i++) {
+    const y = h - f(Math.min(i / N, .99999)) * h, px = x + w * i / N;
+    if (last !== null && (kind === 's' || kind === 'r') && y !== last) P.push([px, last]);
+    P.push([px, y]); last = y;
+  }
+  return 'M' + P.map(p => p.map(v => v.toFixed(2)).join(' ')).join('L');
+}
+function add(svg, tag, a, text) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in a) n.setAttribute(k, a[k]);
+  if (text !== undefined) n.textContent = text;
+  svg.appendChild(n); return n;
+}
+for (const svg of document.querySelectorAll('[data-wave]')) {
+  svg.setAttribute('viewBox', '0 0 40 16'); svg.style.width = '15mm'; svg.style.height = '6mm';
+  add(svg, 'line', { x1: 0, y1: 16, x2: 40, y2: 16, stroke: C.line, 'stroke-width': .5 });
+  add(svg, 'path', { d: wave('hlsrudtv'[svg.dataset.wave], 2, 36, 16), fill: 'none', stroke: C.S, 'stroke-width': 1.1, 'stroke-linejoin': 'round' });
+}
+// chains, all at the same scale: 16 steps wide
+for (const svg of document.querySelectorAll('[data-chain]')) {
+  const step = 5.2, H = 6.4, colours = [C.S, C.T, C.F, C.E, C.G];
+  svg.setAttribute('viewBox', `0 0 ${16 * step} 8.4`); svg.style.width = 16 * step + 'mm'; svg.style.height = '7.4mm';
+  const parts = svg.dataset.chain.split(' ').map(s => { const m = s.match(/^([\d\/]+)([a-z])(~?)$/); const [a, b] = m[1].split('/'); return { n: a / (b || 1), w: m[2], smooth: !!m[3] }; });
+  const total = Math.round(parts.reduce((s, p) => s + p.n, 0));
+  for (let i = 0; i <= total; i++) add(svg, 'line', { x1: i * step, x2: i * step, y1: H + .5, y2: H + (i % 4 ? 1.2 : 2), stroke: i % 4 ? '#c3c8d0' : C.soft, 'stroke-width': .15 });
+  let x = 0; const seen = [];
+  for (const p of parts) {
+    const key = p.n.toFixed(2); if (!seen.includes(key)) seen.push(key);
+    add(svg, 'path', { d: wave(p.w, x * step + .15, p.n * step - .3, H, p.smooth), fill: 'none', stroke: colours[seen.indexOf(key)], 'stroke-width': .32, 'stroke-linejoin': 'round' });
+    x += p.n;
+  }
+}
+
+// The front panel, buttons only, in the module's own layout
+(() => {
+  const host = document.getElementById('panel'), svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 236 150'); svg.style.width = '118mm'; svg.style.height = '75mm'; host.appendChild(svg);
+  const F = '"Avenir Next","Helvetica Neue",Arial,sans-serif';
+  const T = (x, y, s, o = {}) => add(svg, 'text', { x, y, 'font-size': o.size || 5, fill: o.fill || C.soft, 'text-anchor': o.a || 'middle', 'font-family': F, 'font-weight': o.w || 400 }, s);
+  add(svg, 'rect', { x: .5, y: .5, width: 235, height: 149, rx: 4, fill: 'none', stroke: '#c9ced6', 'stroke-width': .5 });
+  // jacks
+  ['MIDI IN', 'MIDI OUT', 'CLK IN', 'RST IN', 'CLK OUT', 'RST OUT', 'CV1 IN', 'CV2 IN', 'CV3 IN', 'CV4 IN'].forEach((n, i) => {
+    const x = 16 + i * 18.4, live = !/OUT|MIDI IN/.test(n) || n === 'MIDI OUT';
+    add(svg, 'circle', { cx: x, cy: 12, r: 3.4, fill: 'none', stroke: live ? '#8b929d' : '#d5d9df', 'stroke-width': .5 });
+    T(x, 21.5, n, { size: 3.7, fill: live ? C.soft : '#c3c8d0' });
+  });
+  for (let i = 0; i < 8; i++) for (const [x, n] of [[205, 'G'], [223, 'CV']]) {
+    const y = 12 + i * 18;
+    add(svg, 'circle', { cx: x, cy: y, r: 3.4, fill: 'none', stroke: C.T, 'stroke-width': .5 });
+    T(x, y + 8.4, n + (i + 1), { size: 4 });
+  }
+  // encoder and screen
+  add(svg, 'circle', { cx: 28, cy: 50, r: 9, fill: 'none', stroke: C.E, 'stroke-width': .9 });
+  add(svg, 'line', { x1: 28, y1: 43, x2: 28, y2: 47, stroke: C.E, 'stroke-width': .9 });
+  add(svg, 'path', { d: 'M15 42 A15 15 0 0 1 41 42', fill: 'none', stroke: C.E, 'stroke-width': .5 });
+  add(svg, 'path', { d: 'M38.6 41 L41 42 L41.6 39.4', fill: 'none', stroke: C.E, 'stroke-width': .5 });
+  T(28, 67, 'turn · push', { size: 4.4, fill: C.E });
+  add(svg, 'rect', { x: 52, y: 34, width: 124, height: 34, rx: 1.5, fill: 'none', stroke: '#8b929d', 'stroke-width': .5 });
+  T(55, 41, 'CH1  CHAIN', { size: 4.6, a: 'start' }); T(114, 41, '4+3 = 7', { size: 4.6 }); T(173, 41, '+2.39V', { size: 4.6, a: 'end' });
+  add(svg, 'path', { d: 'M56 58 L122 45 L122 58 L172 45', fill: 'none', stroke: C.S, 'stroke-width': .7, 'stroke-linejoin': 'round' });
+  ['wave', 'length', 'smooth', 'bipolar', 'trigger'].forEach((n, i) => T(64.4 + i * 24.8, 65, n, { size: 4, fill: C.F }));
+  // buttons
+  for (let i = 0; i < 5; i++) {
+    add(svg, 'rect', { x: 57.4 + i * 24.8, y: 74, width: 14, height: 7, rx: 1.4, fill: 'none', stroke: C.F, 'stroke-width': .8 });
+    T(64.4 + i * 24.8, 79.3, 'F' + (i + 1), { size: 5, fill: C.F, w: 600 });
+  }
+  const button = (x, y, n, c, sub) => {
+    add(svg, 'circle', { cx: x, cy: y, r: 6.1, fill: 'none', stroke: c, 'stroke-width': .8 });
+    T(x, y + 1.6, n, { size: n.length > 4 ? 3.1 : n.length > 3 ? 3.8 : 4.8, fill: c, w: 600 });
+    if (sub) T(x, y + 10.4, sub, { size: 3.6 });
+  };
+  [['PLAY', 'TEMPO'], ['PATT', 'PERF'], ['PREV', 'NEXT'], ['SHIFT', 'PAGE']].forEach((r, j) => r.forEach((n, i) => button(13 + i * 17, 84 + j * 18, n, j === 2 ? '#c3c8d0' : C.G)));
+  for (let i = 0; i < 8; i++) {
+    button(58 + i * 18, 98, 'T' + (i + 1), C.T, ['save', '', 'route', 'MIDI'][i]);
+    button(58 + i * 18, 117, 'S' + (i + 1), C.S, i === 0 ? 'main view' : '');
+    button(58 + i * 18, 136, 'S' + (i + 9), C.S);
+  }
+  T(184, 146.6, 'small print: with PAGE held', { size: 3.6, a: 'end' });
+})();
+</script>
+</body>
+</html>

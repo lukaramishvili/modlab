@@ -69,6 +69,12 @@ struct UiSnapshot {
     bool tempoHeld = false;     // TEMPO held: the header shows the tempo, turning changes it
     int stripField = 0;         // the channel strip's selected setting, 0..2 (hold T + F1..F3)
     int stepField = 0;          // what a held step's encoder edits: StepField (hold S + F1 / F2)
+    // building a chain (CHAIN, S16): the draft, and what the next waveform gets
+    bool chainBuild = false;
+    StepPattern chainDraft = {};
+    int chainLength = ChainLengthChannel;       // a length code; ChainLengthChannel = the channel's LENGTH
+    bool chainSmooth = false;
+    bool chainBipolar = false;
     // not part of the UI state, filled in for drawing: the module's TEMPO
     // (tenths of a BPM) and whether a clock on CLK IN overrides it
     int tempo = DefaultTempo;
@@ -80,6 +86,7 @@ struct UiSnapshot {
 enum StorageEvent : uint8_t {
     StorageNone, StorageSaved, StorageFailed, StorageLoaded, StorageNoCard,
     NoticeCopied, NoticePasted, NoticeInit, NoticeFilled, NoticeUndone, NoticeNothingToPaste,
+    NoticeChainFull,
 };
 
 inline const char *storageEventText(int event) {
@@ -94,6 +101,7 @@ inline const char *storageEventText(int event) {
     case NoticeFilled:  return "RANDOM PATTERN";
     case NoticeUndone:  return "FILL UNDONE";
     case NoticeNothingToPaste: return "NOTHING COPIED";
+    case NoticeChainFull: return "CHAIN FULL";
     default:            return "";
     }
 }
@@ -204,10 +212,11 @@ inline void runSnapshot(ModuleSnapshot &snap, int ms) {
         snapshotSources(snap, sources);                     // the CV inputs stay where they are
         ModSources mods;
         collectSources(snap.channels, sources, mods);       // cross-modulation, as the engine task does
+        uint8_t gates = channelGates(snap.channels);
         for (int i = 0; i < NumChannels; ++i) {
             int effective[MaxParams];
             modulatedParams(snap.channels[i], mods, effective);
-            snap.channels[i].tick(0.001f, clocks, &rng, effective, period, sources, i > 0 ? &snap.channels[i - 1] : nullptr);
+            snap.channels[i].tick(0.001f, clocks, &rng, effective, period, sources, i > 0 ? &snap.channels[i - 1] : nullptr, gates);
         }
         if ((t + 1) % UiIntervalMs == 0) {
             for (int i = 0; i < NumChannels; ++i) {

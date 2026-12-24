@@ -32,6 +32,8 @@ struct Command {
                             // pattern (engines/Acid.h AcidEditOp)
         ToggleAccent,       // value = step 0..15, on a 303 VEL channel: the accent of the note
                             // there, in the playing pattern of the 303 it is linked to
+        ChainApply,         // CHAIN: SharedState::chainDraft becomes the edit pattern
+        ChainSingle,        // value = waveform: the channel loops just that one, its chain goes
     };
     static constexpr int PatternNow = 0x100;
     Kind kind;

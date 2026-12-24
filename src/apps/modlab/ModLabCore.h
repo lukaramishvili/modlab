@@ -53,7 +53,17 @@ struct SharedState {
     // random fill, kept for undo
     StepPattern clipboard;
     std::atomic<bool> clipboardFull{false};
+    std::atomic<EngineType> clipboardOf{EngineType::Last};  // the mode it was copied in
+    // each channel's slots of the pattern mode it is not in (engine task only;
+    // the storage task reads them, and checks with parkedVersion that none
+    // changed under it). parkedVersion counts the swaps.
+    PatternBank parked[NumChannels];
+    std::atomic<uint32_t> parkedVersion{0};
     StepPattern undo[NumChannels];
+    // a finished chain on its way to the engine task (Command::ChainApply): the UI
+    // fills it while chainPending is false, the engine copies it and clears that
+    StepPattern chainDraft;
+    std::atomic<bool> chainPending{false};
     int8_t undoSlot[NumChannels];           // the slot the undo belongs to; -1 = nothing to undo
     volatile uint32_t clockPulses = 0;
     volatile uint32_t resetPulses = 0;
@@ -78,9 +88,11 @@ struct SharedState {
     std::atomic<uint32_t> captureRequest{0}, captureDone{0};
     Channel saveCopy[NumChannels];
     int saveTempo = DefaultTempo;           // the tempo with saveCopy
+    uint32_t saveParked = 0;                // parkedVersion with saveCopy
     std::atomic<uint32_t> loadRequest{0}, loadDone{0};
     const Channel *loadFrom = nullptr;
     int loadTempo = DefaultTempo;           // the tempo with loadFrom
+    bool loadParked = false;                // saveCopy holds the parked slots to load
     UiSnapshot loadedUi;                    // the selection to restore with a load
     std::atomic<uint32_t> uiLoads{0};
     std::atomic<uint32_t> saveRequests{0};  // PAGE + T1 presses (UI -> storage)
@@ -94,7 +106,14 @@ struct SharedState {
         for (int i = 0; i < NumChannels; ++i) channels[i].midiChannel = uint8_t(i);   // CH n -> MIDI channel n
         std::memset(&clipboard, 0, sizeof(clipboard));
         std::memset(undo, 0, sizeof(undo));
+        std::memset(&chainDraft, 0, sizeof(chainDraft));
         for (auto &u : undoSlot) u = -1;
+    }
+
+    // Something was copied, in the mode this channel's slots belong to.
+    bool canPaste(const Channel &ch) const {
+        return clipboardFull.load(std::memory_order_acquire)
+            && clipboardOf.load(std::memory_order_relaxed) == ch.patternsOf;
     }
 
     void init(Dio &dio) {
@@ -242,12 +261,13 @@ public:
         // cross-modulation reads every source as of the previous tick
         collectSources(_s.channels, sources, _modSources);
 
+        uint8_t gates = channelGates(_s.channels);      // the previous tick's, for CHAIN's TRIG
         for (int i = 0; i < NumChannels; ++i) {
             auto &ch = _s.channels[i];
             int effective[MaxParams];
             modulatedParams(ch, _modSources, effective);
             // a linked engine (303 VEL) reads the channel before, already ticked: same tick
-            ch.tick(0.001f, clocks, &_s.rng, effective, periodSeconds, sources, i > 0 ? &_s.channels[i - 1] : nullptr);
+            ch.tick(0.001f, clocks, &_s.rng, effective, periodSeconds, sources, i > 0 ? &_s.channels[i - 1] : nullptr, gates);
             _dac.setValue(i, _settings.calibration().cvOutput(i).voltsToValue(ch.cv));
             _gateOutput.setGate(i, ch.gate);
         }
@@ -294,12 +314,27 @@ private:
         if (capture != _s.captureDone.load(std::memory_order_relaxed)) {
             for (int i = 0; i < NumChannels; ++i) _s.saveCopy[i] = _s.channels[i];
             _s.saveTempo = _s.tempo;
+            _s.saveParked = _s.parkedVersion.load(std::memory_order_relaxed);
             _s.captureDone.store(capture, std::memory_order_release);
         }
         uint32_t load = _s.loadRequest.load(std::memory_order_acquire);
         if (load != _s.loadDone.load(std::memory_order_relaxed)) {
             if (_s.loadFrom) {
-                for (int i = 0; i < NumChannels; ++i) _s.channels[i] = _s.loadFrom[i];
+                for (int i = 0; i < NumChannels; ++i) {
+                    _s.channels[i] = _s.loadFrom[i];
+                    PatternBank &bank = _s.parked[i];
+                    if (_s.loadParked) {
+                        const Channel &from = _s.saveCopy[i];
+                        std::memcpy(bank.patterns, from.patterns, sizeof(bank.patterns));
+                        bank.pattern = from.pattern;
+                        bank.editPattern = from.editPattern;
+                    } else {
+                        std::memset(bank.patterns, 0, sizeof(bank.patterns));
+                        bank.pattern = bank.editPattern = 0;
+                    }
+                    sortPatterns(_s.channels[i], bank);
+                }
+                _s.parkedVersion.fetch_add(1, std::memory_order_release);
                 _s.tempo = _s.loadTempo;
                 // a loaded patch starts from step 1, wherever it was when saved
                 for (auto &ch : _s.channels) ch.reset();
@@ -318,7 +353,12 @@ private:
             case Command::StepEngineType: {
                 // types that link to the channel before (303 VEL) only where it runs their partner
                 EngineType t = stepEngineType(_s.channels, cmd.channel, cmd.value);
-                if (t != ch.type) ch.setType(t, _s.rng);
+                if (t == ch.type) break;
+                if (swapPatterns(ch, _s.parked[cmd.channel], t)) {
+                    _s.parkedVersion.fetch_add(1, std::memory_order_release);
+                    _s.undoSlot[cmd.channel] = -1;      // the undo was the other mode's
+                }
+                ch.setType(t, _s.rng);
                 break;
             }
             case Command::SetModSource: {
@@ -363,18 +403,18 @@ private:
             break;
         case Command::PatternCopy:
             _s.clipboard = ch.patterns[slot];
+            _s.clipboardOf.store(ch.patternsOf, std::memory_order_relaxed);
             _s.clipboardFull.store(true, std::memory_order_release);
             break;
         case Command::PatternPaste:
-            if (_s.clipboardFull.load(std::memory_order_relaxed)) ch.patterns[slot] = _s.clipboard;
+            if (_s.canPaste(ch)) ch.patterns[slot] = _s.clipboard;
             break;
         case Command::PatternInit:
             std::memset(&ch.patterns[slot], 0, sizeof(StepPattern));
             break;
         case Command::PatternFill:
             if (!ch.desc().fillPattern) break;
-            _s.undo[c] = ch.patterns[slot];
-            _s.undoSlot[c] = int8_t(slot);
+            keepForUndo(c, slot);
             ch.desc().fillPattern(ch.patterns[slot], _s.rng, ch.params);
             break;
         case Command::PatternUndo:
@@ -385,11 +425,28 @@ private:
             }
             break;
         case Command::EditStep:
-            if (ch.desc().flags & UsesPatterns) {
+            if (ch.desc().flags & EditsNotes) {
                 acidEdit(ch.patterns[ch.editPattern % NumPatterns], (cmd.value >> 8) & 0x0f, (cmd.value >> 12) & 0x0f,
                          int8_t(cmd.value & 0xff));
             }
             break;
+        case Command::ChainApply:
+            if (ch.type == EngineType::Chain) {
+                keepForUndo(c, ch.editPattern % NumPatterns);
+                ch.patterns[ch.editPattern % NumPatterns] = _s.chainDraft;
+            }
+            _s.chainPending.store(false, std::memory_order_release);
+            break;
+        case Command::ChainSingle: {
+            if (ch.type != EngineType::Chain) break;
+            int e = ch.editPattern % NumPatterns;
+            if (patternIsChain(ch.patterns[e])) {
+                keepForUndo(c, e);
+                std::memset(&ch.patterns[e], 0, sizeof(StepPattern));
+            }
+            ch.params[ChWave] = clampi(cmd.value, 0, ChainWaveCount - 1);
+            break;
+        }
         case Command::ToggleAccent: {
             if (c == 0 || ch.type != EngineType::AcidVel || !ch.linkedTo(&_s.channels[c - 1])) break;
             Channel &acid = _s.channels[c - 1];
@@ -400,6 +457,12 @@ private:
         default:
             break;
         }
+    }
+
+    // PATT + SHIFT + encoder press brings this slot back.
+    void keepForUndo(int channel, int slot) {
+        _s.undo[channel] = _s.channels[channel].patterns[slot];
+        _s.undoSlot[channel] = int8_t(slot);
     }
 
     SharedState &_s;
@@ -438,6 +501,8 @@ public:
 
         Encoder::Event eev;
         while (_encoder.nextEvent(eev)) encoderEvent(eev);
+
+        if (_pattPending && os::ticks() - _pattSince >= os::time::ms(PattTapMs)) openPatternPage();
 
         // SD card: the selection to save, a loaded selection, notices
         _s.uiChannel = _selected;
@@ -505,6 +570,12 @@ public:
         const UiSnapshot &ui = snap.ui;
         restoreSelection(ui);
         _patternPage = ui.patternPage;
+        _pattPending = false;
+        _building = ui.chainBuild;
+        _draft = ui.chainDraft;
+        _chainLength = ui.chainLength;
+        _chainSmooth = ui.chainSmooth;
+        _chainBipolar = ui.chainBipolar;
         for (auto &l : _latched) l = -1;
         _heldStep = clampi(ui.heldStep, -1, MaxSteps - 1);
         _encoderHeld = ui.encoderHeld;
@@ -547,6 +618,12 @@ private:
             // a PAGE tap is PAGE pressed and released alone (SHIFT + PAGE is the simulator's state save)
             _pageAlone = key == KeyPage && !_held[KeyShift];
         }
+        if (_pattPending && down) openPatternPage();        // PATT + a button: the pattern page
+        if (key == KeyPatt && chainPanel()) {
+            // CHAIN: a PATT tap is SLOW; held (or with another button) it opens the pattern page
+            if (down) { _pattPending = true; _pattSince = os::ticks(); return; }
+            if (_pattPending) { _pattPending = false; setChainLength(chainToggleSlow(chainLength())); return; }
+        }
         if (key == KeyPatt) {
             // PATT held: the pattern page (as on the stock PER|FORMER); release commits LATCH picks
             _patternPage = down;
@@ -555,6 +632,13 @@ private:
             return;
         }
         if (_patternPage) { patternPageButton(key, down); return; }
+        if (down && _building && key == KeyPage) {
+            // PAGE leaves the chain being built, the old one stays
+            _building = false;
+            _pageAlone = false;
+            return;
+        }
+        if (down && chainPanel() && chainButton(key)) return;
         if (key == KeyPage) {
             // on release, so that PAGE held for PAGE + S / T doesn't also switch the parameter page
             if (!down && _pageAlone) pageTap();
@@ -565,7 +649,7 @@ private:
                 // a tap (no turn, no F while held): the step's gate on / off, an
                 // edit on top of the machine; SHIFT + tap: written into the machine
                 const auto &ch = _s.channels[_selected];
-                if (!_stepTurned && (ch.desc().flags & UsesPatterns)) {
+                if (!_stepTurned && (ch.desc().flags & EditsNotes)) {
                     editStep(AcidEditTap, 0);
                 } else if (!_stepTurned && ch.type == EngineType::AcidVel) {
                     toggleAccent();
@@ -589,7 +673,7 @@ private:
         if (_held[KeyPage] && key < KeyTrack0 + NumChannels) { pageShortcut(key); return; }
         if (_picker != PickNone && pickerButton(key)) return;
         const Channel &sel = _s.channels[_selected];
-        if (_heldStep >= 0 && (sel.desc().flags & UsesPatterns) && key >= KeyF0 && key < KeyF0 + 4 && !_midiPage) {
+        if (_heldStep >= 0 && (sel.desc().flags & EditsNotes) && key >= KeyF0 && key < KeyF0 + 4 && !_midiPage) {
             // a held step of a pattern: F1 NOTE/TIE/REST, F2 accent, F3 slide, F4 octave
             static const int ops[4] = { AcidEditTime, AcidEditAccent, AcidEditSlide, AcidEditOct };
             editStep(ops[key - KeyF0], 0);
@@ -627,6 +711,7 @@ private:
             openPicker(PickSourceChannels, 0);
             hoverSource(sel.midiVelocityMod.source);
         } else if (key >= KeyTrack0 && key < KeyTrack0 + NumChannels) {
+            if (key - KeyTrack0 != _selected) _building = false;    // another channel: the draft goes
             _selected = key - KeyTrack0;
         } else if (key >= KeyF0 && key < KeyF0 + NumParams && heldTrack() >= 0 && !_midiPage) {
             // hold T1..T8 + F1..F3: choose a setting of the channel strip
@@ -642,6 +727,72 @@ private:
             _stepTurned = false;
             _stepField = StepFieldNone;
         }
+    }
+
+    // ---- CHAIN (engines/Chain.h), laid out like the Maestro's panel ----
+    //   S1..S8      the waveforms: loop that one; while building: add it to the chain
+    //   S9..S13     the length, 1/2 .. 1/32; S14 DOT; S15 SMOOTH (SHIFT: BIPOLAR)
+    //   S16         start a chain; again: finish and play it (nothing added: leave)
+    //   PATT tap    SLOW; PERF: TRIPLET
+    // While building, a length and the modifiers stay for every waveform after
+    // them; the draft starts with the channel's LENGTH and no modifiers.
+
+    // Whether the S buttons, PATT and PERF are the CHAIN panel now.
+    bool chainPanel() const {
+        return _s.channels[_selected].type == EngineType::Chain && !_midiPage && _picker == PickNone && !_patternPage;
+    }
+
+    // The length the modifiers act on and the LEDs show (a length code).
+    int chainLength() const {
+        return _building && _chainLength != ChainLengthChannel ? _chainLength : _s.channels[_selected].params[ChLength];
+    }
+    void setChainLength(int code) {
+        if (_building) _chainLength = code;
+        else _s.channels[_selected].params[ChLength] = code;
+    }
+
+    // Returns false for keys that keep their usual function.
+    bool chainButton(int key) {
+        Channel &ch = _s.channels[_selected];
+        if (key == KeyPerf) { setChainLength(chainToggleMod(chainLength(), ModTriplet)); return true; }
+        if (_building && key >= KeyF0 && key < KeyF0 + NumParams) return true;  // the row shows the draft
+        if (key >= 16 || _held[KeyPage]) return false;
+        int s = keyToStep(key);
+        if (s < ChainWaveCount) {
+            if (!_building) patternCommand(Command::ChainSingle, _selected, s);
+            else if (!chainAppend(_draft, chainWaveByte(s, _chainSmooth, _chainBipolar), _chainLength)) notice(NoticeChainFull);
+        } else if (s < 13) {
+            // the first length of a draft is plain, whatever the channel's modifiers
+            bool fresh = _building && _chainLength == ChainLengthChannel;
+            setChainLength(chainWithButton(fresh ? chainLengthCode(0, ModPlain) : chainLength(), s - 8));
+        } else if (s == 13) {
+            setChainLength(chainToggleMod(chainLength(), ModDot));
+        } else if (s == 14) {
+            bool bipolar = _held[KeyShift];
+            if (_building) { bool &m = bipolar ? _chainBipolar : _chainSmooth; m = !m; }
+            else { int &p = ch.params[bipolar ? ChBipolar : ChSmooth]; p = !p; }
+        } else if (!_building) {
+            _building = true;
+            std::memset(&_draft, 0, sizeof(_draft));
+            _chainLength = ChainLengthChannel;
+            _chainSmooth = _chainBipolar = false;
+        } else if (!patternIsChain(_draft)) {
+            _building = false;
+        } else if (!_s.chainPending.load(std::memory_order_acquire)) {
+            _s.chainDraft = _draft;
+            _s.chainPending.store(true, std::memory_order_release);
+            patternCommand(Command::ChainApply, _selected, 0);
+            _building = false;
+        }
+        return true;
+    }
+
+    // PATT held on a CHAIN channel for longer than a tap, or with another button.
+    void openPatternPage() {
+        _pattPending = false;
+        _patternPage = true;
+        _picker = PickNone;
+        _heldStep = -1;
     }
 
     // PAGE tapped. It counts quick presses: one = page 1, two = page 2 (more
@@ -761,7 +912,7 @@ private:
             else { patternCommand(Command::PatternCopy, _selected, edit); notice(NoticeCopied); }
             break;
         case 3:
-            if (_s.clipboardFull.load(std::memory_order_acquire)) {
+            if (_s.canPaste(_s.channels[_selected])) {
                 patternCommand(Command::PatternPaste, _selected, edit);
                 notice(NoticePasted);
             } else {
@@ -894,6 +1045,7 @@ private:
     void encoderEvent(Encoder::Event event) {
         auto &ch = _s.channels[_selected];
         _pageAlone = false;              // PAGE held + encoder is not a PAGE tap
+        if (_pattPending && event != Encoder::Up) openPatternPage();
         if (event == Encoder::Up) { _encoderHeld = false; _encoderForTempo = false; return; }
         if (_held[KeyTempo]) {
             // hold TEMPO + turn: 1 BPM a detent; pushed in as well: 0.1 BPM;
@@ -925,6 +1077,12 @@ private:
             }
             return;
         }
+        if (_building && chainPanel()) {
+            // building a chain: right = the last waveform once more, left = take it away
+            if (event == Encoder::Right) { if (patternIsChain(_draft) && !chainRepeatLast(_draft)) notice(NoticeChainFull); }
+            else if (event == Encoder::Left) chainRemoveLast(_draft);
+            return;
+        }
         if (event == Encoder::Down) { _encoderHeld = true; return; }
         if (event == Encoder::Up)   { _encoderHeld = false; return; }
 
@@ -951,7 +1109,7 @@ private:
         } else if (heldTrack() >= 0) {
             // hold T1..T8 + turn: the channel strip's selected setting (GLIDE, POLAR, LEVEL)
             _s.channels[heldTrack()].editStrip(_stripField, delta, _held[KeyShift]);
-        } else if (_heldStep >= 0 && (ch.desc().flags & UsesPatterns)) {
+        } else if (_heldStep >= 0 && (ch.desc().flags & EditsNotes)) {
             _stepTurned = true;          // hold + turn: the note's pitch (SHIFT: octaves)
             editStep(AcidEditPitch, delta * (_held[KeyShift] ? 12 : 1));
         } else if (_heldStep >= 0 && _stepField == StepFieldLevel) {
@@ -969,7 +1127,8 @@ private:
 
     void updateLeds() {
         PanelLeds leds;
-        panelLeds(_view, _selected, leds, _s.running.load(std::memory_order_relaxed), _patternPage, _latched[_selected]);
+        UiSnapshot ui = uiState(_view);
+        panelLeds(_view, _selected, leds, _s.running.load(std::memory_order_relaxed), _patternPage, _latched[_selected], &ui);
         // only indices 0..31 have LEDs (F1..F5 have none)
         for (int i = 0; i < NumLeds; ++i) _blm.setLed(i, leds.red[i] ? 0xff : 0, leds.green[i] ? 0xff : 0);
     }
@@ -998,6 +1157,11 @@ private:
         ui.latchHeld = _patternPage && _held[KeyF0];
         ui.tempoHeld = _held[KeyTempo];
         ui.stripField = _stripField;
+        ui.chainBuild = _building;
+        ui.chainDraft = _draft;
+        ui.chainLength = _chainLength;
+        ui.chainSmooth = _chainSmooth;
+        ui.chainBipolar = _chainBipolar;
         ui.tempo = _s.tempo;
         ui.externalClock = _s.externalClockSeen && os::ticks() - _s.lastExternalClock <= os::time::ms(2000);
         return ui;
@@ -1078,7 +1242,17 @@ private:
             _col[i] = p % NumParams;
         }
         _pageClicks = 0;
+        _building = false;
     }
+    // CHAIN: the chain being built (chainButton), and PATT pressed but not yet a tap or a hold
+    static constexpr int PattTapMs = 250;
+    bool _building = false;
+    StepPattern _draft = {};
+    int _chainLength = ChainLengthChannel;
+    bool _chainSmooth = false;
+    bool _chainBipolar = false;
+    bool _pattPending = false;
+    uint32_t _pattSince = 0;
     int _heldStep = -1;
     int _stepField = StepFieldNone;  // what hold S + turn edits (F2 level, F4 note)
     bool _stepTurned = false;        // the encoder turned while the S button was held
@@ -1125,7 +1299,12 @@ inline void captureModule(const SharedState &s, const UiTask &ui, ModuleSnapshot
 inline void restoreModule(const ModuleSnapshot &snap, SharedState &s, EngineTask &engine, UiTask &ui) {
     Command dropped;
     while (s.commands.pop(dropped)) {}          // made for the state being replaced
-    for (int i = 0; i < NumChannels; ++i) s.channels[i] = snap.channels[i];
+    for (int i = 0; i < NumChannels; ++i) {
+        s.channels[i] = snap.channels[i];
+        s.parked[i] = PatternBank();
+        sortPatterns(s.channels[i], s.parked[i]);
+    }
+    s.parkedVersion.fetch_add(1);
     s.rng.s = snap.rng ? snap.rng : Rng().s;    // xorshift never leaves 0
     s.tempo = snap.tempo;
     float ticksPerSecond = float(os::time::ms(1000));

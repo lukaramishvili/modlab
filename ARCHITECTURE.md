@@ -112,6 +112,7 @@ engines/Lfo.h     one header per engine: params, state struct, init/reset/tick/f
 engines/Turing.h
 engines/Acid.h    the 303: pattern playback, random fill, step editing (patterns are Channel data)
 engines/AcidVel.h 303 VEL: the 303's accent circuit, linked to the channel before (EngineDesc::linkPrev)
+engines/Chain.h   CHAIN: clocked waveforms in a row, after the Acid Rain Maestro (chains are pattern slots)
 Engines.h         engine table (EngineDesc per EngineType), EngineState union, Channel (with its 16
                   pattern slots), forecast() (a linked channel runs with a copy of the one before)
 CommandQueue.h    lock-free UI -> engine command queue
@@ -188,6 +189,15 @@ Engines are **data passed in, not class hierarchies**:
   queue, so the scope's dotted path is exact for the queued steps. A new
   value every clock; the gate is high above THRESH (in jack volts, via
   `TickIn::outScale/outOffset`), RETRIG or TIE across steps.
+- **CHAIN**: the position is the clocks since the reset (in 1/12 clock units)
+  modulo the chain's length, so edits never lose the beat and triplets add up
+  exactly. RANDOM is a hash of the waveform's number, not the RNG, so forecasts
+  are exact. A chain is a `StepPattern` like a 303's, marked by bit 7 of
+  `time[0]`. Each pattern mode has its own 16 slots: a channel carries those
+  of its mode, and `swapPatterns` exchanges them with `SharedState::parked` on a
+  mode change (4 KB; a second set in every `Channel` would cost 16 KB, as there
+  are 32 copies). A third pattern mode needs a second parked set. The UI hands a
+  finished chain over in `SharedState::chainDraft` (`Command::ChainApply`).
 - **Channel strip** (`Channel::polar`, `level`, `glide`): after the engine,
   POLAR (UNI moves the swing from `EngineDesc::swing` above its centre),
   LEVEL (scaling), then GLIDE. Hold T + F1–F3 + turn.
@@ -413,7 +423,8 @@ Planned direction. Items are ordered roughly by dependency, not by priority.
 1. **First hardware run** with the checklist in §6. Fix whatever it reveals.
 2. **More modulator types.** Done: SLEW (slew/lag, clocked S&H of CV inputs
    and channels), RANDOM (smooth random, on-time glides), 303 + 303 VEL
-   ([doc/modlab/modes/303.md](doc/modlab/modes/303.md)). Candidates:
+   ([doc/modlab/modes/303.md](doc/modlab/modes/303.md)), CHAIN
+   ([doc/modlab/modes/chain.md](doc/modlab/modes/chain.md)). Candidates:
    envelope (AD/ADSR on gate or clock), clock divider/multiplier, Euclidean
    or probability gates, step sequencer-lite.
 3. ~~**Engine refactor before the 4th type.**~~ Done: engine descriptors,

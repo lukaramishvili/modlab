@@ -498,6 +498,250 @@ static void test303() {
     printf("303: timing, slides, ties, two lists, switching, accent line, VEL build-up, linking, forecast, JSON\n");
 }
 
+// ---------------------------------------------------------------------------
+// CHAIN
+// ---------------------------------------------------------------------------
+
+// A chain from the snapshot's text ("2UbDc.").
+static StepPattern chainPattern(const char *text) {
+    StepPattern pat;
+    char quoted[128];
+    std::snprintf(quoted, sizeof(quoted), "\"%s\"", text);
+    snapshotjson::Reader r;
+    r.p = r.start = quoted;
+    bool ok = snapshotjson::readChain(r, pat);
+    assert(ok);
+    return pat;
+}
+
+// A CHAIN ticked like EngineTask: a clock every 120 ms, the first at ms 0.
+struct ChainRig {
+    Channel ch;
+    Rng rng;
+    int ms = 0;
+    ChainRig(const char *chain) {
+        ch.setType(EngineType::Chain, rng);
+        ch.params[ChWave] = WaveRampUp;
+        ch.patterns[0] = chainPattern(chain);
+    }
+    void tick(const float *sources = nullptr, uint8_t gates = 0) {
+        ch.tick(0.001f, ms % 120 == 0 ? 1 : 0, &rng, nullptr, 0.12f, sources, nullptr, gates);
+        ++ms;
+    }
+};
+
+static void testChain() {
+    const int plain[MaxParams] = { WaveRampUp, chainLengthCode(3, ModPlain), 0, 0, 0 };
+    {   // the Maestro's table: steps per length, plain and slow; dotted, triplet
+        const float want[2][5] = { { 8, 4, 2, 1, 0.5f }, { 8, 16, 32, 64, 128 } };
+        for (int slow = 0; slow < 2; ++slow) {
+            for (int b = 0; b < 5; ++b) {
+                int code = chainWithButton(chainLengthCode(slow ? 9 : 0, ModPlain), b);
+                assert(chainLengthSlow(code) == bool(slow) && chainLengthButton(code) == b);
+                float steps = want[slow][b];
+                assert(chainLengthUnits(code) == steps * ChainUnits);
+                assert(chainLengthUnits(chainToggleMod(code, ModDot)) == steps * 1.5f * ChainUnits);
+                assert(chainLengthUnits(chainToggleMod(code, ModTriplet)) * 3 == steps * 2 * ChainUnits);
+                assert(chainToggleSlow(chainToggleSlow(code)) == code && chainLengthButton(chainToggleSlow(code)) == b);
+                assert(chainToggleMod(chainToggleMod(code, ModDot), ModDot) == code);
+            }
+        }
+    }
+    {   // counting: 4+1, 4+3, 1/2+1/2+3/3 of a beat, and how they read
+        struct { const char *chain; int units; const char *text; } sums[] = {
+            { "UbUd", 5 * 12, "4+1 = 5" }, { "UbUc.", 7 * 12, "4+3 = 7" }, { "UbDb", 8 * 12, "2x4 = 8" },
+            { "8Ud8Ud", 16 * 12, "16x1 = 16" }, { "2Uc3Uct", 8 * 12, "2x2+3x1.33 = 8" }, { "", 4 * 12, "4 STEPS" },
+        };
+        for (auto &t : sums) {
+            StepPattern pat = chainPattern(t.chain);
+            int count, units;
+            chainMeasure(&pat, plain, count, units);
+            char text[40];
+            chainSumText(&pat, plain, text, sizeof(text));
+            if (units != t.units || std::strcmp(text, t.text)) printf("chain %s: %d units, %s\n", t.chain, units, text);
+            assert(units == t.units && std::strcmp(text, t.text) == 0);
+        }
+    }
+    {   // building: equal neighbours share a run, 32 at most, and taking away undoes adding
+        StepPattern pat = {}, before;
+        for (int i = 0; i < 32; ++i) { bool ok = chainAppend(pat, chainWaveByte(WaveRampUp, false, false), 4); assert(ok); }
+        assert(!chainAppend(pat, chainWaveByte(WaveLow, false, false), 4) && !chainRepeatLast(pat));
+        int count, units;
+        chainMeasure(&pat, plain, count, units);
+        assert(count == 32);
+        for (int i = 0; i < 31; ++i) chainRemoveLast(pat);
+        chainMeasure(&pat, plain, count, units);
+        assert(count == 1 && patternIsChain(pat));
+        before = pat;
+        bool added = chainAppend(pat, chainWaveByte(WaveLow, true, true), ChainLengthChannel);
+        assert(added);
+        chainRemoveLast(pat);
+        assert(std::memcmp(&before, &pat, sizeof(pat)) == 0);
+        chainRemoveLast(pat);
+        assert(patternEmpty(pat));
+        chainRemoveLast(pat);                       // empty: nothing happens
+        for (int i = 0; i < 16; ++i) { bool ok = chainAppend(pat, chainWaveByte(i % 2, false, false), 4); assert(ok); }
+        assert(!chainAppend(pat, chainWaveByte(WaveHigh, false, false), 4));     // 16 runs
+    }
+    {   // timing: halves and thirds of a beat start on the ms, over 1000 loops, with no drift
+        ChainRig r("2Uc3Uct");
+        const int at[5] = { 0, 240, 480, 640, 800 };        // loop = 8 clocks = 960 ms
+        int starts = 0;
+        for (int i = 0; i < 960 * 1000; ++i) {
+            r.tick();
+            if (!r.ch.stepped || !r.ch.fired) continue;
+            int want = (starts / 5) * 960 + at[starts % 5];
+            if (std::abs(i - want) > 1) printf("chain start %d at %d ms, want %d\n", starts, i, want);
+            assert(std::abs(i - want) <= 1 && r.ch.gate);
+            ++starts;
+        }
+        assert(starts == 5000);
+    }
+    {   // the clock decides: when it stops, the waveform waits before the next step
+        ChainRig r("");
+        for (int i = 0; i < 121; ++i) r.tick();
+        for (int i = 0; i < 1000; ++i) r.ch.tick(0.001f, 0, &r.rng, nullptr, 0.12f);
+        assert(r.ch.cv > 2.4f && r.ch.cv <= 2.5f);          // the end of step 2 of 4
+    }
+    {   // in sync after an edit: a chain put in while playing is where it would have been
+        ChainRig a("Ua"), b("UbUc.");
+        for (int i = 0; i < 5000; ++i) { a.tick(); b.tick(); }
+        a.ch.patterns[0] = b.ch.patterns[0];
+        a.tick(); b.tick();
+        assert(a.ch.cv == b.ch.cv && a.ch.gate == b.ch.gate);
+        a.ch.reset();
+        a.ch.tick(0.001f, 0, &a.rng, nullptr, 0.12f);
+        assert(a.ch.cv == 0.f && !a.ch.gate);               // waits at the start
+    }
+    {   // waveforms: range, where they end, SMOOTH, BIPOLAR; LOW is a rest
+        for (int w = 0; w < ChainWaveCount; ++w) for (int smooth = 0; smooth < 2; ++smooth) for (int bi = 0; bi < 2; ++bi) {
+            ChainRun run = { w, bool(smooth), bool(bi), 48, 1 };
+            for (int i = 0; i <= 100; ++i) {
+                float v = chainVolts(run, i * 0.01f, 12345, 7);
+                assert(v >= (bi ? -5.f : 0.f) - 1e-4f && v <= 5.0001f);
+            }
+        }
+        ChainRun up = { WaveRampUp, false, false, 48, 1 };
+        assert(chainVolts(up, 0.f, 0, 0) == 0.f && chainVolts(up, 1.f, 0, 0) == 5.f);
+        ChainRun rnd = { WaveRandom, true, false, 48, 1 };      // smooth random joins up
+        assert(std::fabs(chainVolts(rnd, 1.f, 9, 3) - chainVolts(rnd, 0.f, 9, 4)) < 1e-4f);
+        ChainRig r("HdLd");
+        int gates = 0, fired = 0;
+        for (int i = 0; i < 2400; ++i) { r.tick(); gates += r.ch.gate; fired += r.ch.fired; }
+        assert(fired == 10 && std::abs(gates - 600) <= 10);
+    }
+    {   // TRIG: a CV above 1 V steps through the chain, each end holds; then a gate
+        ChainRig r("UdDd");
+        r.ch.params[ChTrig] = 1;
+        float sources[NumSources] = {};
+        for (int i = 0; i < 500; ++i) { r.tick(sources); assert(!r.ch.gate && r.ch.cv == 0.f); }
+        for (int shot = 0; shot < 4; ++shot) {
+            sources[0] = 5.f;
+            r.tick(sources);
+            assert(r.ch.fired && r.ch.state.chain.segment == shot % 2);
+            for (int i = 0; i < 300; ++i) { if (i == 50) sources[0] = 0.f; r.tick(sources); assert(!r.ch.fired); }
+            assert(r.ch.cv == (shot % 2 ? 0.f : 5.f) && !r.ch.gate);
+        }
+        r.ch.params[ChTrig] = 1 + NumCvInputs + 2;          // CH3's gate
+        r.tick(sources, 1 << 1);
+        assert(!r.ch.fired);
+        r.tick(sources, 1 << 2);
+        assert(r.ch.fired);
+    }
+    {   // the forecast is the real run, RANDOM included: every sample within 2 ms of it
+        ChainRig r("RdRc~Udt");
+        for (int i = 0; i < 1000; ++i) r.tick();
+        ClockForecast clock;
+        clock.period = 0.12f;
+        clock.sinceLast = ((r.ms - 1) % 120) * 0.001f;
+        float out[600], real[600];
+        forecast(r.ch, clock, 0.001f, out, 600);
+        for (int i = 0; i < 600; ++i) { r.tick(); real[i] = r.ch.cv; }
+        for (int i = 2; i < 598; ++i) {
+            float best = 99.f;
+            for (int k = i - 2; k <= i + 2; ++k) best = std::min(best, std::fabs(out[i] - real[k]));
+            assert(best < 0.1f);
+        }
+    }
+    {   // each mode has its own slots: 303 patterns and chains never meet
+        Rng rng;
+        Channel ch;
+        PatternBank parked;
+        auto go = [&] (EngineType t) { bool swapped = swapPatterns(ch, parked, t); ch.setType(t, rng); return swapped; };
+        assert(!go(EngineType::Acid));
+        ch.patterns[3] = acidPattern("NTRN", "C D E");
+        ch.pattern = ch.editPattern = 3;
+        StepPattern first = ch.patterns[0], acid = ch.patterns[3];
+        assert(!go(EngineType::Lfo) && ch.patternsOf == EngineType::Acid);  // no patterns of its own: they stay
+        assert(go(EngineType::Chain) && ch.pattern == 0 && ch.editPattern == 0);
+        for (auto &p : ch.patterns) assert(patternEmpty(p));
+        ch.patterns[0] = chainPattern("UbUd");
+        StepPattern chain = ch.patterns[0];
+        assert(!go(EngineType::Turing) && go(EngineType::Acid) && ch.pattern == 3);
+        assert(!std::memcmp(&ch.patterns[3], &acid, sizeof(acid)) && !std::memcmp(&ch.patterns[0], &first, sizeof(first)));
+        assert(go(EngineType::Chain) && ch.pattern == 0 && !std::memcmp(&ch.patterns[0], &chain, sizeof(chain)));
+        assert(patternEmpty(ch.patterns[3]));
+        // a file from before that, with both in one set: sorted when loaded
+        for (int type = 0; type < 3; ++type) {
+            Channel old;
+            PatternBank other;
+            old.patterns[0] = acid;
+            old.patterns[1] = chain;
+            old.type = type == 0 ? EngineType::Chain : (type == 1 ? EngineType::Acid : EngineType::Lfo);
+            sortPatterns(old, other);
+            bool isChain = type == 0;
+            assert(old.patternsOf == (isChain ? EngineType::Chain : EngineType::Acid));
+            assert(other.of == (isChain ? EngineType::Acid : EngineType::Chain));
+            assert(patternEmpty(old.patterns[isChain ? 0 : 1]) && !patternEmpty(old.patterns[isChain ? 1 : 0]));
+            assert(patternEmpty(other.patterns[isChain ? 1 : 0]) && !patternEmpty(other.patterns[isChain ? 0 : 1]));
+        }
+    }
+    {   // a queued switch waits for the loop to come round
+        ChainRig r("UbUd");
+        r.ch.patterns[1] = chainPattern("Dd");
+        for (int i = 0; i < 100; ++i) r.tick();
+        r.ch.selectPattern(1, false);
+        while (r.ch.pattern == 0 && r.ms < 5000) r.tick();
+        assert(r.ms == 601);                                // 5 steps of 120 ms
+        Channel chs[NumChannels];
+        chs[0].type = EngineType::Lfo;
+        assert(stepEngineType(chs, 0, 1) == EngineType::Chain && stepEngineType(chs, 0, 2) == EngineType::Turing);
+    }
+    {   // random fill is a chain; JSON round trip, a draft too; every slot full still fits the card's buffer
+        std::unique_ptr<ModuleSnapshot> a(new ModuleSnapshot()), b(new ModuleSnapshot());
+        Rng rng;
+        a->channels[0].setType(EngineType::Chain, rng);
+        a->channels[0].patterns[0] = chainPattern("8UbDc.~3R-!TAt");
+        chainFill(a->channels[0].patterns[3], rng, plain);
+        assert(patternIsChain(a->channels[0].patterns[3]));
+        a->ui.chainBuild = true;
+        a->ui.chainDraft = chainPattern("2VeH-");
+        a->ui.chainLength = chainLengthCode(7, ModDot);
+        a->ui.chainSmooth = true;
+        static char json[64 * 1024];
+        int len = writeSnapshotJson(*a, json, sizeof(json));
+        assert(len < int(sizeof(json)));
+        const char *err = nullptr;
+        bool ok = readSnapshotJson(json, *b, &err);
+        if (!ok) printf("chain JSON: %s\n", err);
+        assert(ok && std::memcmp(a->channels[0].patterns, b->channels[0].patterns, sizeof(a->channels[0].patterns)) == 0);
+        assert(b->ui.chainBuild && std::memcmp(&a->ui.chainDraft, &b->ui.chainDraft, sizeof(StepPattern)) == 0);
+        assert(b->ui.chainLength == a->ui.chainLength && b->ui.chainSmooth && !b->ui.chainBipolar);
+        resetSnapshot(*a);
+        for (auto &ch : a->channels) {
+            ch.setType(EngineType::Chain, rng);
+            for (auto &pat : ch.patterns) for (int k = 0; k < MaxSteps; ++k) {
+                pat.time[k] = uint8_t(ChainMark | chainLengthCode(9 - k % 5, ModTriplet));
+                pat.pitch[k] = uint8_t(chainWaveByte(k % 8, true, true) | (1 << 5));
+            }
+        }
+        len = writeSnapshotJson(*a, json, sizeof(json), false);
+        printf("CHAIN: every slot full saves %d bytes\n", len);
+        assert(len < SaveJsonSize);
+    }
+    printf("CHAIN: lengths, counting, building, sync, one-shot, forecast, slots, JSON\n");
+}
+
 int main() {
     uint64_t golden = goldenRun();
     printf("golden checksum: 0x%016llx\n", (unsigned long long)golden);
@@ -783,7 +1027,8 @@ int main() {
             a.channels[i].setType(EngineType(i % int(EngineType::Last)), r);   // every type
         }
         a.channels[5].setType(EngineType::Turing, r);    // (the type the edits below assume)
-        static_assert(int(EngineType::Last) <= NumChannels - 1, "channel 5 can be TURING and every type still appears");
+        a.channels[0].setType(EngineType::Acid, r);      // (channel 5's own type, in place of OFF: OFF has no state)
+        static_assert(int(EngineType::Last) <= NumChannels && int(EngineType::Acid) == 5, "every type but OFF still appears");
         a.channels[1].params[LfoShape] = ShapeSampleHold;
         a.channels[2].params[TmRate] = turingRateIndex(1, 3);
         a.channels[5].params[TmProb] = 40;
@@ -1521,6 +1766,7 @@ int main() {
         printf("PAGE: each channel's page and column round-trip in the ui JSON\n");
     }
     test303();
+    testChain();
 
     printf("all engine tests passed\n");
     return 0;

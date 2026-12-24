@@ -1,7 +1,7 @@
 # ModLab: minimal custom firmware for the PER|FORMER
 
 ModLab turns the PER|FORMER into 8 simple CV/gate modulation channels.
-Each channel runs one engine: OFF, LFO, TURING, SLEW or RANDOM. Out of the box, CV/Gate 1 is
+Each channel runs one engine: OFF, LFO, CHAIN, TURING, SLEW, RANDOM, 303 or 303 VEL. Out of the box, CV/Gate 1 is
 an LFO and CV/Gate 2 is a Turing machine.
 
 It runs on the module and in the browser simulator, from the same code.
@@ -16,7 +16,8 @@ simulator. It has **not been run on real hardware yet**.
 | T1..T8 | Q W E R T Y U I | select channel (CV n / Gate n) |
 | F1..F5 | F1..F5 | select one of the 5 parameters at the bottom of the screen |
 | Turn encoder | mouse wheel | edit the selected parameter (hold SHIFT for x10) |
-| Hold encoder + turn | hold Space + wheel | change engine type: OFF / LFO / TURING / SLEW / RANDOM |
+| Hold encoder + turn | hold Space + wheel | change engine type: OFF / LFO / CHAIN / TURING / SLEW / RANDOM / 303 / 303 VEL |
+| CHAIN: S1..S16, tap PATT, PERF | A..K / Z..M,COMMA, 3, 4 | S1-S8 waveforms, S9-S13 lengths, S14 DOT, S15 SMOOTH (SHIFT: BIPOLAR), PATT SLOW, PERF TRIPLET; S16 starts a chain, S16 again plays it |
 | Tap S1..S16 | A..K / Z..M,COMMA | Turing: that step's gate on / off, as an edit on top of the machine: only that step changes (LEDs green = on, red = playing); tap again to undo |
 | SHIFT + tap S1..S16 | Left Shift + the key | Turing: write the gate into the machine's register (the next 7 notes move too; FLIP may change it back) |
 | Hold S + F4 + turn | hold the key + F4 + wheel | Turing: the step's own note (first detent: the previous step's note, then a scale note per detent) |
@@ -40,6 +41,11 @@ simulator. It has **not been run on real hardware yet**.
 
 **LFO** (F1-F5): SHAPE (sine/tri/saw+/saw-/square/S&H), RATE (0.01-20 Hz),
 DEPTH (0-5 V), OFFSET (±5 V), WIDTH (skew/pulse width). Gate = square at WIDTH.
+
+**CHAIN** (F1-F5): WAVE, LENGTH, SMOOTH, BIPOL, TRIG (LOOP, or one waveform
+per trigger from CV1-4 IN or CH1-8's gate). Clocked waveforms, alone or chained
+at different lengths. Gate = high for the first half of each waveform.
+See `doc/modlab/modes/chain.md`.
 
 **TURING** (F1-F5): FLIP (0 = locked loop, 50 % = fully random), LENGTH (2-16),
 RANGE (0.1-5 V), SCALE (off/chromatic/major/minor/pent/minor pent), RATE (step length in clocks: 1/4 to 16/1, 1/1 = one step per clock).
@@ -75,7 +81,7 @@ Full reference for each mode, with shapes, scales and patch ideas:
 
 ## Files
 
-- `engines/Lfo.h`, `engines/Turing.h`, `engines/Slew.h`, `engines/Random.h`: one engine each (params, state, tick, format).
+- `engines/Lfo.h`, `engines/Turing.h`, `engines/Slew.h`, `engines/Random.h`, `engines/Chain.h`, …: one engine each (params, state, tick, format).
 - `Engines.h`: the engine table, `Channel` and the scope forecast. Pure C++, no hardware access.
 - `EngineCommon.h`: shared types (`Rng`, `ParamInfo`, `TickIn`/`TickOut`) and the quantizer.
 - `CommandQueue.h`: UI -> engine commands applied between engine ticks.

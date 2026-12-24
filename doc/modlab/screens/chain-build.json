@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "caption": "Building 4+3: S16, 1/4, RAMP+, DOT, 1/8, RAMP+ (S16 will play it)",
+  "run": 1.2,
+  "panel": {"press": ["S5"]},
+  "ui": { "channel": 0, "chainDraft": "UbUc.", "chainNext": "Hc." },
+  "channels": [ { "type": "CHAIN" } ]
+}
