@@ -287,6 +287,7 @@ struct Channel {
     StepPattern patterns[NumPatterns];
     uint8_t pattern = 0;             // playing
     int8_t queuedPattern = -1;       // -1 = none (written by the engine task only)
+    uint8_t editRoot = 0;            // the root of the edit pattern the screen shows (PREV / NEXT), 0 = ROOT
     uint8_t editPattern = 0;         // edited by the S buttons (SHIFT + PATT + S); normally the playing one
     EngineType patternsOf = EngineType::Last;   // the mode the slots belong to; Last = none yet
 
@@ -381,7 +382,8 @@ struct Channel {
         in.gates = gates;
         in.rng = rng;
         outputLine(in.params, in.outScale, in.outOffset);
-        in.pattern = &patterns[pattern < NumPatterns ? pattern : 0];
+        in.patternSlot = pattern < NumPatterns ? pattern : 0;
+        in.pattern = &patterns[in.patternSlot];
         LinkIn link;
         in.link = nullptr;
         if (linkedTo(prev)) {
@@ -417,17 +419,55 @@ struct Channel {
         // a queued pattern takes over as the loop's last step starts, so that
         // step already looks ahead (ties, slides) into the new pattern's first
         if (out.lastStep && queuedPattern >= 0) {
-            if (editPattern == pattern) editPattern = uint8_t(queuedPattern);
+            if (editPattern == pattern) setEditPattern(queuedPattern);
             pattern = uint8_t(queuedPattern);
             queuedPattern = -1;
         }
+    }
+
+    // Another edit pattern shows its first root; the same one keeps the root shown.
+    void setEditPattern(int index) {
+        if (index != editPattern) editRoot = 0;
+        editPattern = uint8_t(index);
+    }
+
+    // The edit pattern's roots (engines with EditsNotes). PREV / NEXT: show another.
+    void showRoot(int index) {
+        editRoot = uint8_t(clampi(index, 0, patternRootCount(patterns[editPattern % NumPatterns]) - 1));
+    }
+    // SHIFT + NEXT: one more at the end, a fifth above the last (within an octave), shown.
+    void addRoot() {
+        StepPattern &pat = patterns[editPattern % NumPatterns];
+        int n = patternRootCount(pat);
+        if (n < MaxRoots) {
+            pat.roots[n - 1] = int8_t((patternRootOffset(pat, n - 1) + 7 + 12) % 12);
+            pat.extraRoots = uint8_t(n);
+        }
+        showRoot(MaxRoots);
+    }
+    // SHIFT + PREV: the last one goes (never the first), and the new last is shown.
+    void removeRoot() {
+        StepPattern &pat = patterns[editPattern % NumPatterns];
+        int n = patternRootCount(pat);
+        if (n > 1) {
+            pat.extraRoots = uint8_t(n - 2);
+            pat.roots[n - 2] = 0;
+        }
+        showRoot(MaxRoots);
+    }
+    // F1 + turn on root 2 and up (root 1 is the ROOT parameter).
+    void moveRoot(int delta) {
+        StepPattern &pat = patterns[editPattern % NumPatterns];
+        if (editRoot < 1 || editRoot >= patternRootCount(pat)) return;
+        int8_t &r = pat.roots[editRoot - 1];
+        r = int8_t(clampi(r + delta, -MaxRootOffset, MaxRootOffset));
     }
 
     // Pattern switch (PATT + S): at the end of the loop, or now.
     void selectPattern(int index, bool now) {
         if (index < 0 || index >= NumPatterns) return;
         if (now || !(desc().flags & UsesPatterns)) {
-            if (editPattern == pattern) editPattern = uint8_t(index);
+            if (editPattern == pattern) setEditPattern(index);
             pattern = uint8_t(index);
             queuedPattern = -1;
         } else {
@@ -620,6 +660,7 @@ inline void exchangePatterns(Channel &ch, PatternBank &bank) {
     for (int i = 0; i < NumPatterns; ++i) std::swap(ch.patterns[i], bank.patterns[i]);
     std::swap(ch.pattern, bank.pattern);
     std::swap(ch.editPattern, bank.editPattern);
+    ch.editRoot = 0;
     std::swap(ch.patternsOf, bank.of);
     ch.queuedPattern = -1;
 }

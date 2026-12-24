@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "caption": "NEXT on a 303: root 2 of 3, a fifth up (G). The steps are the same on every root; root 1 plays",
+  "run": 1.1,
+  "panel": {"press": ["NEXT"]},
+  "ui": { "channel": 0, "param": 0 },
+  "channels": [
+    { "type": "303", "editRoot": 1, "patterns": [
+      { "slot": 0, "time": "NNTNNRNNNTNNRNNN", "pitch": "C C+> D#/ C G- C C+> A#/ G C> D# F/ C C C C", "roots": "+7-4" } ] },
+    { "type": "303 VEL" }
+  ]
+}

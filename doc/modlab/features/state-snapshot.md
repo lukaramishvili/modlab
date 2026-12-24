@@ -101,7 +101,8 @@ suspending it first).
 | `channels[].params` | the raw integer params, F1–F5 order (a 303 has 7: page 2 follows page 1), each in its `ParamInfo` min…max (see `doc/modlab/modes/`); `ui.param` 0–9 counts across pages |
 | `channels[].patterns[].chain` | a CHAIN slot (instead of `time` and `pitch`), one item per run without spaces: repeats (2–8, left out for 1), waveform (`H L S R`, `U D` ramps, `T V` triangles), length (`a`–`e` = 1/2–1/32, `A`–`E` = the same with SLOW, `-` = the channel's), then `t` triplet or `.` dotted, `~` smooth, `!` bipolar: `UbUc.` = 4+3 |
 | `channels[].pattern`, `.queuedPattern`, `.editPattern` | 303 patterns: the slot playing (0–15), the one queued to follow (−1 none), the one the S buttons edit; written when any pattern is used |
-| `channels[].patterns` | the non-empty slots: `{ "slot": 0, "time": "NNTR…", "pitch": "C C+> D#/ A- …" }`. `time`: N note, T tie, R rest per step. `pitch`: one token per pitch-list entry: C…B or C' (high C), + UP or - DOWN, > accent, / slide. Listed = exactly these; left out, a 303 starts with a seeded random fill |
+| `channels[].editRoot` | the root of the edited pattern on the screen, 0 = the first (then left out) |
+| `channels[].patterns` | the non-empty slots: `{ "slot": 0, "time": "NNTR…", "pitch": "C C+> D#/ A- …" }`. `time`: N note, T tie, R rest per step. `pitch`: one token per pitch-list entry: C…B or C' (high C), + UP or - DOWN, > accent, / slide. `roots`, only with more than one [root](../modes/303.md#roots-transposing-a-pattern): the others, as signed semitones from the first: `+7-5`. Listed = exactly these; left out, a 303 starts with a seeded random fill |
 | `channels[].steps` | 16 step levels, 0–100 % |
 | `channels[].stepGate`, `.stepNote` | the step edits (TURING): 16 gates, `""` the machine's, `"ON"` / `"OFF"` forced; 16 notes, `""` the machine's or a name like `"C4"`, `"F#3"` (0 V = C4) |
 | `channels[].glide` | GLIDE, −100 … +100 %: < 0 slows rises, > 0 slows falls |

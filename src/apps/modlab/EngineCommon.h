@@ -58,10 +58,23 @@ struct StateField {
 // One stored pattern of a sequencer engine (the 303): a pitch list and a
 // time list, one byte per entry, meaning defined by the engine. A time byte of
 // 0 is a rest for every engine, so a zeroed pattern is empty (silent).
+// The 303 also plays it through a list of roots, one loop each: the channel's
+// ROOT, then `extraRoots` more, each as semitones from ROOT. Zeroed: ROOT alone.
+static constexpr int MaxRoots = 16;
+static constexpr int MaxRootOffset = 12;
+
 struct StepPattern {
     uint8_t pitch[MaxSteps];
     uint8_t time[MaxSteps];
+    uint8_t extraRoots;             // 0..MaxRoots - 1
+    int8_t roots[MaxRoots - 1];     // -MaxRootOffset..MaxRootOffset
 };
+
+inline int patternRootCount(const StepPattern &p) { return 1 + clampi(p.extraRoots, 0, MaxRoots - 1); }
+// Root `index`'s semitones from the channel's ROOT; 0 for the first (and before it, -1).
+inline int patternRootOffset(const StepPattern &p, int index) {
+    return index > 0 && index < patternRootCount(p) ? p.roots[index - 1] : 0;
+}
 
 inline bool patternEmpty(const StepPattern &p) {
     for (auto t : p.time) if (t) return false;
@@ -103,6 +116,7 @@ struct TickIn {
     const float *sources;       // NumSources volts (see above); nullptr = all 0 V
     Rng *rng;                   // nullptr = forecast: random events don't happen
     const StepPattern *pattern; // the channel's playing pattern (engines with UsesPatterns)
+    int patternSlot;            // which slot that is: a change means another pattern took over
     const LinkIn *link;         // the previous channel, if this engine links to it (linkPrev); else nullptr
     // the channel's output stage (POLAR, LEVEL) as jack volts = cv x outScale +
     // outOffset, for engines that compare their output with a threshold

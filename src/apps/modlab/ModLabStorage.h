@@ -3,7 +3,7 @@
 // Saving the module to the SD card and loading it at start-up. Runs in its
 // own low-priority task (FatFs is not thread-safe: only this task touches
 // the card). When to save: Storage.h. What: the whole module as JSON
-// (SnapshotJson.h) without the scope history, about 3 KB (up to ~24 KB with
+// (SnapshotJson.h) without the scope history, about 3 KB (up to ~37 KB with
 // every pattern slot filled), in MODLAB.JSN. The slots parked for the other
 // pattern mode (SharedState::parked) follow as a second JSON document in the
 // same file, so one rename replaces both.
@@ -158,7 +158,7 @@ private:
             std::memcpy(to.patterns, bank.patterns, sizeof(to.patterns));
             to.pattern = bank.pattern;
             to.editPattern = bank.editPattern;
-            for (const auto &pat : to.patterns) any = any || !patternEmpty(pat);
+            for (const auto &pat : to.patterns) any = any || snapshotjson::slotUsed(pat);
         }
         changed = _s.parkedVersion.load(std::memory_order_acquire) != _s.saveParked;
         return any && !changed ? writeSnapshotJson(_snap, _json, sizeof(_json), false) : 0;

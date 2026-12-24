@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "caption": "Hold F1 + turn: CH1 TRANSP follows CH3's slow LFO at +50 %, so the line moves between keys",
+  "caption": "Hold F1 + turn: CH1 ROOT follows CH3's slow LFO at +50 %, so the line moves between keys",
   "run": 4,
   "panel": {"press": ["F1"], "turn": "cw", "patch": ["CV1", "GATE1"]},
   "ui": { "channel": 0, "param": 0, "heldParam": 0 },

@@ -18,6 +18,10 @@
 //         measured timing; it stays up into a tie, or into the next note when
 //         the current note has SLIDE
 //
+// Roots: the pattern plays once per root (StepPattern::roots), transposed to
+// it, then the list repeats. The root changes as step 1 starts. After a pattern
+// switch the first whole loop plays root 1.
+//
 // The accent line (held over ties and rests until the next unaccented note)
 // and the slide line go out as events, for a linked 303 VEL channel
 // (AcidVel.h), and as taps for cross-modulation.
@@ -27,7 +31,7 @@
 
 namespace modlab {
 
-enum AcidParam { AcTransp, AcLength, AcTime, AcOct, AcSlide, AcRate, AcScale, AcidParamCount };
+enum AcidParam { AcRoot, AcLength, AcTime, AcOct, AcSlide, AcRate, AcScale, AcidParamCount };
 
 // Time list entries (StepPattern::time). 0 = rest, as for every pattern engine.
 enum AcidTime : uint8_t { AcidRest = 0, AcidNote = 1, AcidTie = 2 };
@@ -59,10 +63,10 @@ static const AcidScale acidScales[] = {
 static constexpr int AcidScaleCount = int(sizeof(acidScales) / sizeof(acidScales[0]));
 static constexpr int AcidScaleMinor = 1;
 
-// Page 1: the 303's own sequencer controls (transpose, step count,
+// Page 1: the 303's own sequencer controls (its transpose = ROOT, step count,
 // normal/triplet) plus OCT and SLIDE. Page 2 (PAGE): RATE and SCALE.
 static const ParamInfo acidParams[AcidParamCount] = {
-    { "TRANSP", 0, 12, 0 },                                 // semitones up, C..C' (the 303's transpose)
+    { "ROOT",   0, 12, 0 },                                 // C..C': where a pattern's C plays (the 303's transpose)
     { "LENGTH", 1, MaxSteps, MaxSteps },                    // steps in the loop
     { "TIME",   0, 1, 0 },                                  // 4/4, 3/4 (triplet: a step is 4/3 long, gate 62.5 %)
     { "OCT",    -2, 2, 0 },
@@ -93,6 +97,8 @@ struct AcidState {
     bool sliding;       // the CV glides to target (the note was slid into)
     bool slide;         // the slide line: the current note slides into the next
     bool accent;        // the accent line
+    int root;           // which of the pattern's roots plays, -1 = the first, and again on the next loop
+    int slot;           // the pattern slot that played last, -1 = none yet
 };
 
 static const StateField acidStateFields[] = {
@@ -112,6 +118,8 @@ static const StateField acidStateFields[] = {
     { "sliding",    StateField::Bool,  offsetof(AcidState, sliding) },
     { "slide",      StateField::Bool,  offsetof(AcidState, slide) },
     { "accent",     StateField::Bool,  offsetof(AcidState, accent) },
+    { "root",       StateField::Int,   offsetof(AcidState, root) },
+    { "slot",       StateField::Int,   offsetof(AcidState, slot) },
 };
 
 // Cross-modulation taps: the accent line and the slide line, 0 or 1.
@@ -123,12 +131,15 @@ static const TapInfo acidTaps[] = {
 
 inline void acidInit(AcidState &s, uint32_t) {
     s.step = -1;
+    s.root = -1;
+    s.slot = -1;
     s.stepSec = AcidDefaultClockPeriod;
 }
 
-// RST IN: the next clock plays step 1. The accent line stays (on the 303 it is latched).
+// RST IN: the next clock plays step 1 on root 1. The accent line stays (on the 303 it is latched).
 inline void acidReset(AcidState &s) {
     s.step = -1;
+    s.root = -1;
     s.subCount = 0;
     s.subInClock = 0;
     s.clocked = false;          // no catching up on sub-clocks at the first clock
@@ -178,14 +189,19 @@ inline bool acidAccented(const StepPattern &pat, int step) {
     return note >= 0 && (pat.pitch[acidPitchIndex(pat, note)] & AcidAccent);
 }
 
-inline float acidVolts(uint8_t pitch, const int *p) {
-    return (acidNote(pitch) + p[AcTransp] + 12 * (acidOct(pitch) + p[AcOct])) / 12.f;
+// root: semitones from ROOT (patternRootOffset)
+inline float acidVolts(uint8_t pitch, const int *p, int root) {
+    return (acidNote(pitch) + p[AcRoot] + root + 12 * (acidOct(pitch) + p[AcOct])) / 12.f;
 }
 
 inline void acidStep(AcidState &s, const TickIn &in, TickOut &out) {
     const int *p = in.params;
     int len = acidLength(p);
     s.step = s.step < 0 ? 0 : (s.step + 1) % len;
+    if (s.step == 0) {                          // a new loop: the next root, or the first again
+        ++s.root;
+        if (!in.pattern || s.root >= patternRootCount(*in.pattern)) s.root = 0;
+    }
     int num, den;
     acidStepRatio(p, num, den);
     float period = in.clockPeriod > 0.f ? in.clockPeriod : AcidDefaultClockPeriod;
@@ -200,7 +216,7 @@ inline void acidStep(AcidState &s, const TickIn &in, TickOut &out) {
     s.curTime = t;
     if (t == AcidNote) {
         uint8_t pitch = in.pattern->pitch[acidPitchIndex(*in.pattern, s.step)];
-        float target = acidVolts(pitch, p);
+        float target = acidVolts(pitch, p, patternRootOffset(*in.pattern, s.root));
         bool slidInto = s.slide && s.gate;
         out.events |= EvNote;
         if (slidInto) {
@@ -243,6 +259,12 @@ inline void acidSubClock(AcidState &s, const TickIn &in, TickOut &out, int num) 
 
 inline void acidTick(AcidState &s, const TickIn &in, TickOut &out) {
     const int *p = in.params;
+    if (in.patternSlot != s.slot) {
+        // another pattern: root 1, now and for its first whole loop. (Not after
+        // loading a state without a slot: that one goes on where it was.)
+        if (s.slot >= 0) s.root = -1;
+        s.slot = in.patternSlot;
+    }
     if (s.riseNext) {
         s.gate = true;
         s.riseNext = false;
@@ -395,6 +417,12 @@ inline void acidEdit(StepPattern &pat, int step, int op, int arg) {
     pitch = acidMakePitch(note, oct, accent, slide);
 }
 
+// A root as text: ROOT plus an offset, -12..24 semitones. Its octave is not shown.
+inline const char *acidRootName(int semis) {
+    static const char *const names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    return names[((semis % 12) + 12) % 12];
+}
+
 // A step's pitch as text: "C", "C#'" (UP), "C," (DOWN): 303 style; note 12 is C'.
 inline void acidPitchName(uint8_t pitch, char *buf, int len) {
     static const char *const names[13] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B", "C'" };
@@ -405,7 +433,7 @@ inline void acidPitchName(uint8_t pitch, char *buf, int len) {
 inline void acidFormat(int index, int v, char *buf, int len) {
     static const char *const notes[13] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B", "C'" };
     switch (index) {
-    case AcTransp: stbsp_snprintf(buf, len, "%s", notes[clampi(v, 0, 12)]); return;
+    case AcRoot:   stbsp_snprintf(buf, len, "%s", notes[clampi(v, 0, 12)]); return;
     case AcLength: stbsp_snprintf(buf, len, "%d", v); return;
     case AcTime:   stbsp_snprintf(buf, len, "%s", v ? "3/4" : "4/4"); return;
     case AcOct:    stbsp_snprintf(buf, len, v ? "%+d" : "%d", v); return;

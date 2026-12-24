@@ -86,7 +86,7 @@ struct UiSnapshot {
 enum StorageEvent : uint8_t {
     StorageNone, StorageSaved, StorageFailed, StorageLoaded, StorageNoCard,
     NoticeCopied, NoticePasted, NoticeInit, NoticeFilled, NoticeUndone, NoticeNothingToPaste,
-    NoticeChainFull,
+    NoticeChainFull, NoticeRootsFull,
 };
 
 inline const char *storageEventText(int event) {
@@ -102,6 +102,7 @@ inline const char *storageEventText(int event) {
     case NoticeUndone:  return "FILL UNDONE";
     case NoticeNothingToPaste: return "NOTHING COPIED";
     case NoticeChainFull: return "CHAIN FULL";
+    case NoticeRootsFull: return "ROOTS FULL";
     default:            return "";
     }
 }

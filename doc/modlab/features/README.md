@@ -12,6 +12,7 @@ What works the same in every mode. The modes have
 | Play / pause | PLAY, SHIFT + PLAY | implemented | [play / pause](play-pause.md) |
 | Tempo (internal clock) | hold TEMPO + turn (pushed: 0.1 BPM) | implemented | [tempo](tempo.md) |
 | Step edits: gates on / off, notes | tap S1–S16, hold S + F4 + turn | implemented (TURING) | [step edits](steps-on-off.md) |
+| Roots: transposing a pattern (303) | NEXT / PREV, SHIFT + NEXT / PREV, F1 | implemented (untested on the module) | [303](../modes/303.md#roots-transposing-a-pattern) |
 | Patterns (303, CHAIN) | hold PATT: S1–S16, F1–F5, encoder | implemented | [303](../modes/303.md#patterns) |
 | Parameter pages | PAGE | implemented (303) | [303](../modes/303.md#parameters) |
 | Channel strip (GLIDE, POLAR, LEVEL) | hold T1–T8, F1–F3, turn | implemented | [channel strip](channel-strip.md) |

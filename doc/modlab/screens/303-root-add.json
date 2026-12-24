@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "caption": "SHIFT + NEXT: one more root at the end. F1 is selected, so turning the encoder sets its note",
+  "run": 3.1,
+  "panel": {"press": ["SHIFT", "NEXT"], "turn": "cw"},
+  "ui": { "channel": 0, "param": 0 },
+  "channels": [
+    { "type": "303", "params": [9, 16, 0, 0, 6, 6, 1], "editRoot": 3, "patterns": [
+      { "slot": 0, "time": "NNTNNRNNNTNNRNNN", "pitch": "C C+> D#/ C G- C C+> A#/ G C> D# F/ C C C C", "roots": "+7-4+2" } ] },
+    { "type": "303 VEL" }
+  ]
+}

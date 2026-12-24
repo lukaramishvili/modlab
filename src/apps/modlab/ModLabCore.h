@@ -399,7 +399,7 @@ private:
             ch.queuedPattern = -1;
             break;
         case Command::PatternSetEdit:
-            ch.editPattern = uint8_t(slot);
+            ch.setEditPattern(slot);
             break;
         case Command::PatternCopy:
             _s.clipboard = ch.patterns[slot];
@@ -408,9 +408,11 @@ private:
             break;
         case Command::PatternPaste:
             if (_s.canPaste(ch)) ch.patterns[slot] = _s.clipboard;
+            ch.showRoot(ch.editRoot);       // it may have fewer roots
             break;
         case Command::PatternInit:
             std::memset(&ch.patterns[slot], 0, sizeof(StepPattern));
+            ch.showRoot(ch.editRoot);
             break;
         case Command::PatternFill:
             if (!ch.desc().fillPattern) break;
@@ -422,6 +424,7 @@ private:
                 StepPattern now = ch.patterns[_s.undoSlot[c]];
                 ch.patterns[_s.undoSlot[c]] = _s.undo[c];
                 _s.undo[c] = now;                   // undo again = redo
+                ch.showRoot(ch.editRoot);
             }
             break;
         case Command::EditStep:
@@ -429,6 +432,16 @@ private:
                 acidEdit(ch.patterns[ch.editPattern % NumPatterns], (cmd.value >> 8) & 0x0f, (cmd.value >> 12) & 0x0f,
                          int8_t(cmd.value & 0xff));
             }
+            break;
+        case Command::RootShow:
+        case Command::RootAdd:
+        case Command::RootRemove:
+        case Command::RootMove:
+            if (!(ch.desc().flags & EditsNotes)) break;
+            if (cmd.kind == Command::RootShow) ch.showRoot(ch.editRoot + cmd.value);
+            else if (cmd.kind == Command::RootAdd) ch.addRoot();
+            else if (cmd.kind == Command::RootRemove) ch.removeRoot();
+            else ch.moveRoot(cmd.value);
             break;
         case Command::ChainApply:
             if (ch.type == EngineType::Chain) {
@@ -673,6 +686,7 @@ private:
         if (_held[KeyPage] && key < KeyTrack0 + NumChannels) { pageShortcut(key); return; }
         if (_picker != PickNone && pickerButton(key)) return;
         const Channel &sel = _s.channels[_selected];
+        if (key == KeyPrev || key == KeyNext) { rootButton(key == KeyNext); return; }
         if (_heldStep >= 0 && (sel.desc().flags & EditsNotes) && key >= KeyF0 && key < KeyF0 + 4 && !_midiPage) {
             // a held step of a pattern: F1 NOTE/TIE/REST, F2 accent, F3 slide, F4 octave
             static const int ops[4] = { AcidEditTime, AcidEditAccent, AcidEditSlide, AcidEditOct };
@@ -727,6 +741,19 @@ private:
             _stepTurned = false;
             _stepField = StepFieldNone;
         }
+    }
+
+    // PREV / NEXT on a 303: show another root of the edited pattern (playback
+    // goes on); SHIFT: one root more / less at the end. A new root selects F1, so
+    // the encoder sets its note.
+    void rootButton(bool next) {
+        const Channel &ch = _s.channels[_selected];
+        if (!(ch.desc().flags & EditsNotes) || _midiPage || _picker != PickNone) return;
+        if (!_held[KeyShift]) { patternCommand(Command::RootShow, _selected, next ? 1 : -1); return; }
+        if (!next) { patternCommand(Command::RootRemove, _selected, 0); return; }
+        if (patternRootCount(ch.patterns[ch.editPattern % NumPatterns]) >= MaxRoots) notice(NoticeRootsFull);
+        patternCommand(Command::RootAdd, _selected, 0);
+        setParam(AcRoot);
     }
 
     // ---- CHAIN (engines/Chain.h), laid out like the Maestro's panel ----
@@ -1120,6 +1147,9 @@ private:
             ch.editStepNote(_heldStep, delta);
         } else if (_heldStep >= 0) {
             _stepTurned = true;          // hold + turn alone: nothing yet (kept for more options)
+        } else if ((ch.desc().flags & EditsNotes) && param() == AcRoot && ch.editRoot > 0) {
+            // F1 is the root shown: the first is the parameter, the others are the pattern's
+            patternCommand(Command::RootMove, _selected, delta * (_held[KeyShift] ? 12 : 1));
         } else {
             ch.editParam(param(), delta * (_held[KeyShift] ? 10 : 1));
         }

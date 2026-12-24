@@ -21,7 +21,7 @@ presets, with PAGE + T1 opening a screen to choose them.
 
 The file is `MODLAB.JSN` in the card's root: the module state as JSON (the
 [snapshot format](state-snapshot.md) without the scope history), about 3 KB
-(up to about 24 KB when every pattern slot of every channel is filled). 303 and
+(up to about 37 KB when every pattern slot of every channel is filled). 303 and
 CHAIN have their own pattern slots; those of the mode a channel is *not* in
 follow as a second JSON document in the same file (eight OFF channels with only
 patterns), so one rename saves both. Files from before that, with 303 patterns

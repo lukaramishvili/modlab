@@ -138,7 +138,7 @@ static uint64_t acidGoldenRun() {
     chs[1].setType(EngineType::AcidVel, rng);
     chs[2].setType(EngineType::Acid, rng);
     chs[2].params[AcTime] = 1;                       // triplets, transposed
-    chs[2].params[AcTransp] = 5;
+    chs[2].params[AcRoot] = 5;
     chs[2].params[AcOct] = -1;
     uint64_t h = 1469598103934665603ull;
     auto mix = [&h] (uint32_t v) { for (int b = 0; b < 4; ++b) { h ^= (v >> (b * 8)) & 0xff; h *= 1099511628211ull; } };
@@ -169,7 +169,7 @@ static void test303() {
         Rng a, b;
         int params[MaxParams] = {};
         for (int i = 0; i < AcidParamCount; ++i) params[i] = acidParams[i].def;
-        StepPattern p1, p2;
+        StepPattern p1 = {}, p2 = {};
         acidFill(p1, a, params);
         acidFill(p2, b, params);
         assert(std::memcmp(&p1, &p2, sizeof(p1)) == 0);
@@ -195,9 +195,9 @@ static void test303() {
         assert(sr > 0.13f && sr < 0.21f);
         printf("303 fill: notes %.0f%%, accents %.0f%%, slides %.0f%% of entries\n", nr * 100, ar * 100, sr * 100);
     }
-    {   // pitch: TRANSP and OCT shift every note; octave marks
+    {   // pitch: ROOT and OCT shift every note; octave marks
         AcidRig r("NN", "C D+", 125, false);
-        r.ch[0].params[AcTransp] = 3;
+        r.ch[0].params[AcRoot] = 3;
         r.ch[0].params[AcOct] = 1;
         r.run(2);
         assert(std::fabs(r.ch[0].cv - (3 + 12) / 12.f) < 1e-5f);
@@ -529,6 +529,142 @@ struct ChainRig {
         ++ms;
     }
 };
+
+// Roots (PREV / NEXT): the pattern plays once per root, then the list repeats.
+static void testRoots() {
+    auto rig = [] (const char *time, const char *pitch, int len, std::initializer_list<int> roots) {
+        AcidRig r(time, pitch, 125, false);
+        r.ch[0].params[AcLength] = len;
+        StepPattern &pat = r.ch[0].patterns[0];
+        for (int o : roots) pat.roots[pat.extraRoots++] = int8_t(o);
+        return r;
+    };
+    // the pitch of each of the next n notes, semitones
+    auto notes = [] (AcidRig &r, int n) {
+        std::vector<int> v;
+        for (int guard = 0; int(v.size()) < n && guard < 100000; ++guard) {
+            r.tick();
+            if (r.ch[0].events & EvNote) v.push_back(int(std::lround(r.ch[0].notePitch * 12.f)));
+        }
+        return v;
+    };
+    typedef std::vector<int> V;
+    {   // in order, wrapping; ROOT moves them all; LENGTH 1 = a root per step
+        AcidRig r = rig("NN", "C D", 2, { 7, -5 });
+        assert(notes(r, 8) == (V{ 0, 2, 7, 9, -5, -3, 0, 2 }));
+        r.ch[0].reset();
+        r.ch[0].params[AcRoot] = 2;
+        assert(notes(r, 4) == (V{ 2, 4, 9, 11 }));      // a reset starts on root 1
+        AcidRig one = rig("N", "C", 1, { 7, 12 });
+        assert(notes(one, 5) == (V{ 0, 7, 12, 0, 7 }));
+        AcidRig alone = rig("NN", "C D", 2, {});
+        assert(notes(alone, 4) == (V{ 0, 2, 0, 2 }));
+    }
+    {   // ROOT modulated: every root moves with it
+        AcidRig r = rig("N", "C", 1, { 7 });
+        int eff[MaxParams];
+        for (int i = 0; i < MaxParams; ++i) eff[i] = r.ch[0].params[i];
+        eff[AcRoot] = 3;
+        V v;
+        for (int ms = 0; ms < 500; ++ms) {
+            r.ch[0].tick(0.001f, ms % 125 == 0, &r.rng, eff, 0.125f);
+            if (r.ch[0].events & EvNote) v.push_back(int(std::lround(r.ch[0].notePitch * 12.f)));
+        }
+        assert(v == (V{ 3, 10, 3, 10 }));
+    }
+    {   // a slide out of the last step goes to the first note of the next root, gate held
+        AcidRig r = rig("NN", "C C/", 2, { 7 });
+        r.run(126 + 125);
+        bool held = true;
+        for (int i = 0; i < 55; ++i) { r.tick(); held = held && r.ch[0].gate; }
+        assert(held && std::fabs(r.ch[0].notePitch - 7 / 12.f) < 1e-5f && std::fabs(r.ch[0].cv - 7 / 12.f) < 0.1f);
+    }
+    {   // a queued pattern starts on its root 1; NOW: root 1 for the rest of the loop and the next one
+        AcidRig r = rig("NN", "C D", 2, { 7 });
+        r.ch[0].patterns[1] = acidPattern("NN", "E F");
+        r.ch[0].patterns[1].extraRoots = 1;
+        r.ch[0].patterns[1].roots[0] = 5;
+        assert(notes(r, 3) == (V{ 0, 2, 7 }));
+        r.ch[0].selectPattern(1, false);
+        assert(notes(r, 5) == (V{ 9, 4, 5, 9, 10 }));
+        assert(notes(r, 3) == (V{ 4, 5, 9 }));          // now in the middle of root 2
+        r.ch[0].selectPattern(0, true);
+        assert(notes(r, 5) == (V{ 2, 0, 2, 7, 9 }));
+    }
+    {   // removing roots while they play: back to the first at the loop's end
+        AcidRig r = rig("NN", "C D", 2, { 7, 5, 3 });
+        assert(notes(r, 7) == (V{ 0, 2, 7, 9, 5, 7, 3 }));
+        r.ch[0].removeRoot();
+        r.ch[0].removeRoot();
+        assert(notes(r, 4) == (V{ 2, 0, 2, 7 }));
+    }
+    {   // editing: a fifth each, folded; at most 16; the first stays; the view follows the rules
+        Channel ch;
+        Rng rng;
+        ch.setType(EngineType::Acid, rng);
+        const StepPattern &pat = ch.patterns[0];
+        for (int i = 0; i < 3; ++i) ch.addRoot();
+        assert(patternRootCount(pat) == 4 && pat.roots[0] == 7 && pat.roots[1] == 2 && pat.roots[2] == 9 && ch.editRoot == 3);
+        ch.showRoot(4);
+        assert(ch.editRoot == 3);
+        ch.showRoot(1);
+        ch.moveRoot(-12);
+        assert(pat.roots[0] == -5);
+        ch.moveRoot(100);
+        assert(pat.roots[0] == 12);
+        ch.showRoot(-1);
+        ch.moveRoot(3);                                 // root 1 is the ROOT parameter
+        assert(ch.editRoot == 0 && ch.params[AcRoot] == 0 && pat.roots[0] == 12);
+        for (int i = 0; i < 30; ++i) ch.addRoot();
+        assert(patternRootCount(pat) == MaxRoots && ch.editRoot == MaxRoots - 1);
+        ch.setEditPattern(0);
+        assert(ch.editRoot == MaxRoots - 1);
+        ch.setEditPattern(2);
+        assert(ch.editRoot == 0);
+        ch.setEditPattern(0);
+        for (int i = 0; i < 30; ++i) ch.removeRoot();
+        assert(patternRootCount(pat) == 1 && ch.editRoot == 0);
+    }
+    {   // JSON: round trip (a slot with roots alone too), bad files refused, a shown root that isn't there
+        std::unique_ptr<ModuleSnapshot> a(new ModuleSnapshot()), b(new ModuleSnapshot());
+        Rng rng;
+        Channel &ch = a->channels[0];
+        ch.patterns[0] = acidPattern("NN", "C D");
+        ch.setType(EngineType::Acid, rng);
+        ch.addRoot(); ch.addRoot();
+        ch.patterns[0].roots[1] = -5;
+        ch.patterns[4].extraRoots = 2;                  // offsets 0
+        static char json[64 * 1024];
+        assert(writeSnapshotJson(*a, json, sizeof(json)) < int(sizeof(json)));
+        assert(std::strstr(json, "\"roots\": \"+7-5\"") && std::strstr(json, "\"roots\": \"+0+0\""));
+        assert(readSnapshotJson(json, *b));
+        assert(std::memcmp(ch.patterns, b->channels[0].patterns, sizeof(ch.patterns)) == 0 && b->channels[0].editRoot == 2);
+        for (const char *bad : { "+13", "7", "+", "+1x", "+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1" }) {
+            char text[256];
+            stbsp_snprintf(text, sizeof(text), "{ \"version\": 1, \"channels\": [ { \"type\": \"303\", \"patterns\": [ { \"slot\": 0, \"roots\": \"%s\" } ] } ] }", bad);
+            resetSnapshot(*b);
+            assert(!readSnapshotJson(text, *b));
+        }
+        resetSnapshot(*b);
+        assert(readSnapshotJson("{ \"version\": 1, \"channels\": [ { \"type\": \"303\", \"editRoot\": 5, \"patterns\": [ { \"slot\": 0, \"time\": \"N\" } ] } ] }", *b));
+        assert(b->channels[0].editRoot == 0 && patternRootCount(b->channels[0].patterns[0]) == 1);
+        // every 303 slot full, 16 roots each, still fits the card's buffer
+        resetSnapshot(*a);
+        for (auto &c : a->channels) {
+            c.setType(EngineType::Acid, rng);
+            for (auto &pat : c.patterns) {
+                std::memset(pat.time, AcidNote, sizeof(pat.time));
+                std::memset(pat.pitch, acidMakePitch(1, 1, true, true), sizeof(pat.pitch));
+                pat.extraRoots = MaxRoots - 1;
+                std::memset(pat.roots, 0xf4, sizeof(pat.roots));    // -12
+            }
+        }
+        int len = writeSnapshotJson(*a, json, sizeof(json), false);
+        printf("303: every slot full, 16 roots each, saves %d bytes\n", len);
+        assert(len < SaveJsonSize);
+    }
+    printf("303 roots: order, reset, slides, switches, removing, editing, JSON\n");
+}
 
 static void testChain() {
     const int plain[MaxParams] = { WaveRampUp, chainLengthCode(3, ModPlain), 0, 0, 0 };
@@ -1766,6 +1902,7 @@ int main() {
         printf("PAGE: each channel's page and column round-trip in the ui JSON\n");
     }
     test303();
+    testRoots();
     testChain();
 
     printf("all engine tests passed\n");

@@ -102,7 +102,9 @@ mode), or the render fails. That way a new mode can't ship without one.
 | `303-step-edit` | hold S5: the step framed, its settings | [303](../modes/303.md#editing-steps) |
 | `303-step-accent` | hold S2 + F2: accent | [303](../modes/303.md#editing-steps) |
 | `303-step-slide` | hold S4 + F3: slide | [303](../modes/303.md#editing-steps) |
-| `303-xmod` | hold F1 + turn: TRANSP from CH3's LFO | [303](../modes/303.md#cross-modulation) |
+| `303-roots` | NEXT: root 2 of 3 | [303](../modes/303.md#roots-transposing-a-pattern) |
+| `303-root-add` | SHIFT + NEXT, turn: a 4th root | [303](../modes/303.md#roots-transposing-a-pattern) |
+| `303-xmod` | hold F1 + turn: ROOT from CH3's LFO | [303](../modes/303.md#cross-modulation) |
 | `303-midi` | the 303's MIDI page: NOTE, THRESH GATE | [303](../modes/303.md#midi) |
 | `303-vel` | 303 VEL, MODE STEP | [303 VEL](../modes/303-vel.md) |
 | `303-vel-env` | 303 VEL, MODE ENV: the sweep | [303 VEL](../modes/303-vel.md) |

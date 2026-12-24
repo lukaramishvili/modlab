@@ -30,6 +30,8 @@ static constexpr int KeyShift = 30;
 static constexpr int KeyPage = 31;                  // tap: the engine's next page of parameters; PAGE + S / T: printed pages
 static constexpr int KeyPatt = 26;                  // PATT held: the pattern page
 static constexpr int KeyPerf = 27;                  // PERF: CHAIN's TRIPLET
+static constexpr int KeyPrev = 28;                  // PREV / NEXT: the 303's roots (SHIFT: one less / more)
+static constexpr int KeyNext = 29;
 static constexpr int KeyMidiPage = KeyTrack0 + 3;   // PAGE + T4, "MIDI OUTPUT" on the panel
 static constexpr int KeySave = KeyTrack0;           // PAGE + T1, "PROJECT" on the panel: save to SD
 static constexpr int KeyRouting = KeyTrack0 + 2;    // PAGE + T3, "ROUTING" on the panel: send to (cross-mod)
@@ -48,6 +50,7 @@ struct PanelLeds {
 // (a pattern engine: steps that play, of the edit pattern; the playhead only
 // while it edits the playing pattern). A linked 303 VEL: green = accented
 // steps of the playing pattern, ties included.
+// PREV / NEXT on a 303: green while the edit pattern has another root that way.
 // running: PLAY lit green while running, red while paused.
 // patternPage (PATT held): S1..S16 are the selected channel's pattern slots:
 // green = playing, red = queued (or picked with LATCH: latched), else red =
@@ -111,7 +114,13 @@ inline void panelLeds(const Channel *channels, int selected, PanelLeds &leds, bo
     bool steps = ch.desc().flags & HasSteps;
     int len = steps ? ch.stepCount() : 0;
     int current = steps ? ch.currentStep() : -1;
-    if ((ch.desc().flags & EditsNotes) && ch.editPattern != ch.pattern) current = -1;
+    if (ch.desc().flags & EditsNotes) {
+        if (ch.editPattern != ch.pattern) current = -1;
+        if (!ui || !ui->midiPage) {
+            leds.green[KeyPrev] = ch.editRoot > 0;
+            leds.green[KeyNext] = ch.editRoot + 1 < patternRootCount(ch.patterns[ch.editPattern % NumPatterns]);
+        }
+    }
     for (int s = 0; s < MaxSteps; ++s) {
         // green: the step is on (fires its gate); red: the step playing now
         leds.red[stepToKey(s)] = s == current;
@@ -221,7 +230,7 @@ public:
         if (chain) {
             drawChain(c, ch, chainPat, ui);
         } else if (patterns) {
-            drawPatternGrid(c, ch, ch.editPattern, ui.heldStep, nullptr);
+            drawPatternGrid(c, ch, ch.editPattern, ch.editRoot, ui.heldStep, nullptr);
         } else if (stepView) {
             // a step's level as a bar: filled if the step is on, an outline if off
             for (int s = 0; s < ch.stepCount(); ++s) {
@@ -246,7 +255,7 @@ public:
         } else if (ch.type == EngineType::AcidVel) {
             // the 303's steps, as on its own screen, with this channel's velocities
             // and accents: always the pattern that plays; S1..S16 toggle its accents
-            drawPatternGrid(c, *prev, prev->pattern, ui.heldStep, &ch);
+            drawPatternGrid(c, *prev, prev->pattern, prev->state.acid.root, ui.heldStep, &ch);
         } else {
             drawScope(c, ch, history, historyStart, clock, sources, ui.paused, prev);
         }
@@ -296,6 +305,11 @@ public:
                 c.drawTextCentered(x, 47, colW - 1, 8, tag);
             } else {
                 ch.formatParam(i, value, sizeof(value));
+                if (patterns && i == AcRoot && ch.editRoot > 0) {
+                    // a later root: its note and how far it is from the first
+                    int offset = patternRootOffset(ch.patterns[ch.editPattern % NumPatterns], ch.editRoot);
+                    stbsp_snprintf(value, sizeof(value), "%s %+d", acidRootName(ch.params[AcRoot] + offset), offset);
+                }
                 if (sel && slot.source) {
                     // the source tag, on the selected column only: name left, tag right
                     c.drawText(x + 3, 53, info.name);
@@ -406,8 +420,45 @@ private:
 
     // ---- patterns (engines with EditsNotes: the 303) ----
 
+    static constexpr int RootTileW = 44;
+
+    // The root shown, left of the grid: its note large, how far it is from the
+    // first (ROOT for the first), its place in the list, and a dot per root:
+    // bright = playing, underlined = shown.
+    void drawRootTile(Canvas &c, const Channel &ch, int pattern, int root) {
+        const StepPattern &pat = ch.patterns[pattern % NumPatterns];
+        int count = patternRootCount(pat);
+        root = clampi(root, 0, count - 1);
+        int offset = patternRootOffset(pat, root);
+        const char *name = acidRootName(ch.runParams()[AcRoot] + offset);
+        static const uint8_t letters[7][7] = {          // A..G, 5 x 7, bit 4 = left; drawn double size
+            { 14, 17, 17, 31, 17, 17, 17 }, { 30, 17, 17, 30, 17, 17, 30 }, { 14, 17, 16, 16, 16, 17, 14 },
+            { 30, 17, 17, 17, 17, 17, 30 }, { 31, 16, 16, 30, 16, 16, 31 }, { 31, 16, 16, 30, 16, 16, 16 },
+            { 14, 17, 16, 23, 17, 17, 14 },
+        };
+        c.setColor(Color::Bright);
+        for (int j = 0; j < 7; ++j) {
+            for (int i = 0; i < 5; ++i) if (letters[name[0] - 'A'][j] & (16 >> i)) c.fillRect(2 + i * 2, 13 + j * 2, 2, 2);
+        }
+        if (name[1]) c.drawText(14, 18, "#");
+        FixedStringBuilder<8> from, place("%d/%d", root + 1, count);
+        if (root > 0) from("%+d", offset);
+        else from("ROOT");
+        c.setColor(Color::MediumBright);
+        c.drawText(RootTileW - 2 - c.textWidth(from), 18, from);
+        c.drawText(RootTileW - 2 - c.textWidth(place), 27, place);
+        int playing = pattern == ch.pattern ? std::max(0, ch.state.acid.root) : -1;
+        for (int i = 0; i < count; ++i) {
+            int x = 2 + (i % 8) * 5, y = 31 + (i / 8) * 7;
+            c.setColor(i == playing ? Color::Bright : Color::Medium);
+            if (i == playing) c.fillRect(x, y, 3, 3);
+            else c.drawRect(x, y, 3, 3);
+            if (i == root) { c.setColor(Color::Bright); c.hline(x, y + 4, 3); }
+        }
+    }
+
     // A 303 channel's pattern as a step sequencer shows it: LENGTH columns fixed across
-    // the screen (fewer steps, wider columns), time running left to right. A
+    // the screen, right of the root tile (fewer steps, wider columns), time running left to right. A
     // note is a bar at its pitch, as long as its gate is up: half the column
     // (3/4 time: 62.5 %), on through ties, and into a slid note with a line to
     // its pitch. A dot over an accent, a dot on the floor for a rest. Pitches
@@ -418,10 +469,11 @@ private:
     // background rises from the floor to each note's velocity (0..5 V; MODE
     // ENV: the sweep as it moves), and an accented note has a 2 px bar along
     // the top instead of the dot.
-    void drawPatternGrid(Canvas &c, const Channel &ch, int pattern, int held, const Channel *vel) {
-        static constexpr int X0 = 2, W = ScreenW - 4, Top = 17, Bottom = 40, Floor = 43;
+    void drawPatternGrid(Canvas &c, const Channel &ch, int pattern, int root, int held, const Channel *vel) {
+        static constexpr int X0 = RootTileW + 2, W = 208, Top = 17, Bottom = 40, Floor = 43;
         const StepPattern &pat = ch.patterns[pattern % NumPatterns];
         const int *p = ch.runParams();
+        drawRootTile(c, ch, pattern, root);
         int len = clampi(ch.stepCount(), 1, MaxSteps);
         auto colX = [len] (int s) { return X0 + s * W / len; };
         // each step's pitch (semitones from C) and whether it sounds
@@ -525,7 +577,10 @@ private:
         bool note = time == AcidNote;
         uint8_t pitch = pat.pitch[acidPitchIndex(pat, held)];
         char pitchName[8];
-        acidPitchName(pitch, pitchName, sizeof(pitchName));
+        // the note as heard on the root shown
+        const int *p = ch.runParams();
+        midiNoteName(60 + acidNote(pitch) + p[AcRoot] + patternRootOffset(pat, ch.editRoot) + 12 * (acidOct(pitch) + p[AcOct]),
+                     pitchName, sizeof(pitchName));
         const char *values[NumParams] = {
             time == AcidNote ? "NOTE" : (time == AcidTie ? "TIE" : "REST"),
             note ? ((pitch & AcidAccent) ? "ON" : "OFF") : "-",

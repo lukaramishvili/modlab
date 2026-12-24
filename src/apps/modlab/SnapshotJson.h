@@ -20,7 +20,7 @@
 namespace modlab {
 
 // Big enough for any snapshot (a full one is about 15 KB).
-static constexpr int SnapshotJsonMaxSize = 48 * 1024;
+static constexpr int SnapshotJsonMaxSize = 64 * 1024;
 
 namespace snapshotjson {
 
@@ -170,6 +170,8 @@ namespace snapshotjson {
 // "pitch" one token per pitch list entry: a note C..B or C' (the high C),
 // then + (UP) or - (DOWN), then > (accent) and / (slide). Example:
 //   { "slot": 0, "time": "NNTRNNRN...", "pitch": "C C+> D#/ A- ..." }
+// "roots", only when it has more than one: the others, as signed semitones from
+// the first (the ROOT parameter): "+7-5+0".
 // A CHAIN slot instead has "chain", one item per run without spaces: how often
 // it repeats (2..8, left out for 1), the waveform (H L S R, U D ramps, T V
 // triangles), the length (a..e = 1/2..1/32, A..E the same with SLOW, - the channel's
@@ -226,16 +228,20 @@ inline bool readChain(Reader &r, StepPattern &pat) {
     return true;
 }
 
+// Whether a slot holds anything to save: steps, or roots alone.
+inline bool slotUsed(const StepPattern &pat) { return !patternEmpty(pat) || pat.extraRoots; }
+
 inline void writePatterns(Writer &w, const Channel &ch) {
     bool any = ch.pattern != 0 || ch.queuedPattern >= 0 || ch.editPattern != 0;
-    for (const auto &pat : ch.patterns) if (!patternEmpty(pat)) any = true;
+    for (const auto &pat : ch.patterns) if (slotUsed(pat)) any = true;
     if (!any) return;
+    if (ch.editRoot) w.put("      \"editRoot\": %d,\n", ch.editRoot);
     w.put("      \"pattern\": %d, \"queuedPattern\": %d, \"editPattern\": %d,\n      \"patterns\": [",
           ch.pattern, ch.queuedPattern, ch.editPattern);
     bool first = true;
     for (int s = 0; s < NumPatterns; ++s) {
         const StepPattern &pat = ch.patterns[s];
-        if (patternEmpty(pat)) continue;
+        if (!slotUsed(pat)) continue;
         w.put(first ? "\n        { \"slot\": %d, " : ",\n        { \"slot\": %d, ", s);
         first = false;
         if (patternIsChain(pat)) {
@@ -252,7 +258,13 @@ inline void writePatterns(Writer &w, const Channel &ch) {
             acidPitchName(pat.pitch[k], name, sizeof(name));
             w.put(k ? " %s%s%s" : "%s%s%s", name, (pat.pitch[k] & AcidAccent) ? ">" : "", (pat.pitch[k] & AcidSlideBit) ? "/" : "");
         }
-        w.put("\" }");
+        w.put("\"");
+        if (pat.extraRoots) {
+            w.put(", \"roots\": \"");
+            for (int k = 1; k < patternRootCount(pat); ++k) w.put("%+d", patternRootOffset(pat, k));
+            w.put("\"");
+        }
+        w.put(" }");
     }
     w.put(first ? "],\n" : "\n      ],\n");
 }
@@ -297,6 +309,20 @@ inline bool readPattern(Reader &r, Channel &ch) {
             }
         } else if (std::strcmp(name, "chain") == 0) {
             if (!readChain(r, pat)) return false;
+        } else if (std::strcmp(name, "roots") == 0) {
+            char s[(MaxRoots - 1) * 3 + 1];
+            if (!r.string(s, sizeof(s))) return false;
+            int n = 0;
+            for (char *q = s; *q; ++n) {
+                char *end = nullptr;
+                long v = std::strtol(q, &end, 10);
+                if (n >= MaxRoots - 1 || (*q != '+' && *q != '-') || end == q || v < -MaxRootOffset || v > MaxRootOffset) {
+                    return r.fail("pattern roots: up to 15 offsets like +7-5, each -12..+12");
+                }
+                pat.roots[n] = int8_t(v);
+                q = end;
+            }
+            pat.extraRoots = uint8_t(n);
         } else if (std::strcmp(name, "pitch") == 0) {
             char s[MaxSteps * 8];
             if (!r.string(s, sizeof(s))) return false;
@@ -634,6 +660,10 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history, Pendi
             if (!r.integer(v, 0, NumPatterns - 1)) return false;
             if (name[0] == 'p') ch.pattern = uint8_t(v);
             else ch.editPattern = uint8_t(v);
+        } else if (std::strcmp(name, "editRoot") == 0) {
+            int v;
+            if (!r.integer(v, 0, MaxRoots - 1)) return false;
+            ch.editRoot = uint8_t(v);
         } else if (std::strcmp(name, "queuedPattern") == 0) {
             int v;
             if (!r.integer(v, -1, NumPatterns - 1)) return false;
@@ -678,6 +708,7 @@ inline bool readChannel(Reader &r, int index, Channel &ch, float *history, Pendi
         }
     }
     if (!r.ok()) return false;
+    ch.showRoot(ch.editRoot);       // one the pattern has
     // no history: the trace was flat at the current output
     if (!hasHistory) for (int k = 0; k < ScopeHistoryLen; ++k) history[k] = ch.cv;
     r.p = objectEnd;

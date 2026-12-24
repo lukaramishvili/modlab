@@ -19,6 +19,8 @@ LEDs, MIDI out. On paper: the [cheatsheet](cheatsheet/README.md).
 | hold S1–S16 + F5 | hold the key + F5 | TURING: clear the step's edits |
 | hold S1–S16 + turn | hold the key + wheel | 303: the note's pitch |
 | hold S1–S16 + F1–F4 | hold A–K … + F1–F4 | 303: NOTE/TIE/REST, accent, slide, octave ([303](modes/303.md#editing-steps)); TURING: see above |
+| NEXT / PREV | → / ← | 303: show the pattern's next / previous root ([roots](modes/303.md#roots-transposing-a-pattern)) |
+| SHIFT + NEXT / PREV | Left Shift + → / ← | 303: one more root at the end (turn to set its note) / remove the last |
 | S1–S16, tap PATT, PERF on a CHAIN channel | A–K / Z–M, comma, 3, 4 | waveforms, lengths and modifiers; S16 builds a chain ([CHAIN](modes/chain.md#controls)) |
 | hold PATT | hold 3 | the pattern page: S1–S16 switch patterns, F1–F5 LATCH, NOW, COPY, PASTE, CANCEL, encoder press = random fill ([303](modes/303.md#the-pattern-page-hold-patt)) |
 | hold T1–T8 | hold Q–I | the parameter row shows that channel's strip: GLIDE, POLAR, LEVEL ([channel strip](features/channel-strip.md)) |
@@ -67,7 +69,7 @@ LEDs, MIDI out. On paper: the [cheatsheet](cheatsheet/README.md).
 - **LEDs:** a track LED (T1–T8) is green when its channel is selected and red
   while that channel's gate is high. The S LEDs of a TURING channel: green =
   step on, red = the step playing; of a 303 channel: green = a note or tie,
-  red = the step playing; with PATT held: the pattern slots. PLAY: green running, red paused. F1–F5
+  red = the step playing; with PATT held: the pattern slots; PREV / NEXT green: there is a root that way. PLAY: green running, red paused. F1–F5
   have no LEDs.
 - **MIDI out:** from the MIDI OUT jack (the desktop simulator: a virtual MIDI
   port named "ModLab"; the browser simulator: Web MIDI, with **Enable MIDI**

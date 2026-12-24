@@ -66,7 +66,8 @@ static Settings settings;
 static SdCard sdCard;
 static fs::Volume volume(sdCard);
 
-static SharedState state;
+// in the CPU's own 64 KB (CCM), which DMA can't reach: nothing in it is sent by DMA
+static CCMRAM_BSS SharedState state;
 static EngineTask engine(state, adc, dac, gateOutput, midi, settings);
 static UiTask ui(state, blm, encoder, lcd);
 static StorageTask storage(state, volume);

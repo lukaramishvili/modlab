@@ -195,7 +195,7 @@ Engines are **data passed in, not class hierarchies**:
   are exact. A chain is a `StepPattern` like a 303's, marked by bit 7 of
   `time[0]`. Each pattern mode has its own 16 slots: a channel carries those
   of its mode, and `swapPatterns` exchanges them with `SharedState::parked` on a
-  mode change (4 KB; a second set in every `Channel` would cost 16 KB, as there
+  mode change (6 KB; a second set in every `Channel` would cost 24 KB, as there
   are 32 copies). A third pattern mode needs a second parked set. The UI hands a
   finished chain over in `SharedState::chainDraft` (`Command::ChainApply`).
 - **Channel strip** (`Channel::polar`, `level`, `glide`): after the engine,
@@ -205,7 +205,9 @@ Engines are **data passed in, not class hierarchies**:
 
 ### Core (`ModLabCore.h`)
 
-- `SharedState`: the 8 channels, RNG and clock/reset counters. `init(dio)`
+- `SharedState`: the 8 channels, RNG and clock/reset counters. On the module it
+  lies in the CPU's own 64 KB of RAM (`CCMRAM_BSS`, `ModLab.cpp`), which DMA
+  can't reach: never send anything in it by DMA. `init(dio)`
   installs the clock/reset interrupt handlers and sets the default patch
   (CH1 LFO, CH2 TURING).
 - `EngineTask::update()` (every 1 ms): applies queued UI commands, counts new
