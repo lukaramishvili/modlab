@@ -1,10 +1,13 @@
 <!DOCTYPE html>
 <!--
-  ModLab cheatsheet: two A4 landscape pages. This file is the source; the PDF is made from it:
+  ModLab cheatsheet: 8 A4 landscape pages, the module and one per mode. ?page=<id> shows
+  (and prints) only that page: module lfo chain turing slew random acid acidvel. This file is the source; the PDF is made from it:
     ./doc/modlab/cheatsheet/make-pdf.sh
   which also checks that everything fits its A4 page.
   Text markup used below (turned into drawings by the script at the end):
     [T1] [S9-S13] [F2] [ENC] [SHIFT] ...   a button, coloured by its family
+    {S5 ramp}                              a button and what it means there
+    data-draw="lfoShapes"                  a drawing from DRAW in the script
     data-wave="5"                          a waveform icon (0 HIGH .. 7 INV TRI)
     data-chain="4u 1u"                     a chain drawn to scale: steps + waveform letter
                                            (h l s r u d t v; 4/3 for a triplet; ~ after it = smooth)
@@ -40,6 +43,7 @@
   .k { display: inline-block; border: .28mm solid var(--kc); color: var(--kc); border-radius: 1mm; padding: 0 1.1mm; font-size: 7.3pt; line-height: 3.7mm; font-weight: 600; white-space: nowrap; }
   .k.T { --kc: var(--t); } .k.S { --kc: var(--s); } .k.F { --kc: var(--f); } .k.E { --kc: var(--e); border-radius: 3mm; } .k.G { --kc: var(--g); }
   .soft { color: var(--soft); }
+  .sim { margin: 0; line-height: 1.75; }
   .note { color: var(--soft); font-size: 7.8pt; margin: 1.5mm 0 0; }
   svg { display: block; overflow: visible; }
   .modes td { padding: .75mm 1.5mm .75mm 0; }
@@ -61,17 +65,29 @@
   ol { margin: 0; padding: 0; list-style: none; counter-reset: n; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5mm; }
   ol li { counter-increment: n; padding-left: 7mm; position: relative; line-height: 1.5; }
   ol li::before { content: counter(n); position: absolute; left: 0; top: -.4mm; font-size: 16pt; font-weight: 300; color: var(--e); line-height: 1; }
+  .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3mm; }
+  .cards.seven { grid-template-columns: repeat(7, 1fr); }
+  .pad.par { border-color: var(--f); height: auto; padding: 1.6mm 1mm 1.5mm; } .pad.par i { color: var(--f); }
+  .pad.par b { font-size: 11.5pt; line-height: 6.4mm; } .pad.par svg { margin: .8mm auto 1.4mm; } .pad.par span { color: var(--soft); }
+  .pad.two { border-style: dashed; }
+  .k small { font-weight: 400; font-size: 6.6pt; margin-left: .7mm; }
+  /* the mode pages have room for bigger text */
+  .mode { font-size: 9.3pt; } .mode h2 { font-size: 10.6pt; } .mode h2 small, .mode .note { font-size: 8.6pt; }
+  .mode td, .mode th { padding-top: 1.15mm; padding-bottom: 1.15mm; } .mode .k { font-size: 8pt; line-height: 4.1mm; } .mode .pad span { font-size: 8.2pt; }
+  .mode .grid { row-gap: 7mm; }
+  /* CHAIN: the step buttons in the colours of their boxes */
+  .k.len { --kc: var(--t); } .k.mod { --kc: var(--g); } .k.go { --kc: var(--e); }
   .fr { font-size: 75%; } .fr sup, .fr sub { font-size: 90%; line-height: 0; }
   nav { display: none; }
   @media screen {
     body { background: #eceef1; padding-bottom: 8mm; }
     .page { background: #fff; margin: 0 auto 8mm; box-shadow: 0 1px 5px rgba(0, 0, 0, .18); }
-    nav { display: flex; gap: 10px; align-items: center; width: 297mm; margin: 0 auto; padding: 14px 0; font-size: 14px; color: var(--soft); }
+    nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; width: 297mm; margin: 0 auto; padding: 14px 0; font-size: 14px; color: var(--soft); }
     nav a, nav button { font: inherit; color: var(--t); background: #fff; border: 1px solid var(--t); border-radius: 6px; padding: 5px 13px; text-decoration: none; cursor: pointer; }
-    nav span { margin-left: auto; font-size: 13px; }
-    /* #preview-1, #preview-2: one page alone, for the images make-pdf.sh takes */
+    nav span { font-size: 13px; } nav #pick { margin-left: 14px; word-spacing: 2px; }
+    nav #pick a { border: 0; background: none; padding: 5px; } nav #pick b { padding: 5px; color: var(--ink); }
     body.preview { background: #fff; padding: 0; }
-    body.preview nav, body.preview .page:not(.shown) { display: none; }
+    body.preview nav { display: none; }
     body.preview .page { margin: 0; box-shadow: none; }
   }
 </style>
@@ -82,10 +98,11 @@
   <a href="./">&larr; Manual</a>
   <button type="button" onclick="document.fonts.ready.then(() => print())">Print</button>
   <a href="modlab-cheatsheet.pdf" download>Download PDF</a>
-  <span>2 pages, A4 landscape, 100 % scale. If your printer dialog disagrees, print the PDF.</span>
+  <span id="pick"></span>
+  <span>A4 landscape, 100 % scale. If your printer dialog disagrees, print the PDF.</span>
 </nav>
 
-<section class="page">
+<section class="page" id="module">
   <header>
     <h1>ModLab</h1><p>8 channels of modulation. Channel n plays CV n and GATE n.</p>
     <span class="legend">[T1-T8] channels &nbsp; [S1-S16] steps &nbsp; [F1-F5] parameters &nbsp; [ENC] encoder &nbsp; [SHIFT] everything else</span>
@@ -96,9 +113,11 @@
       <h2 style="--c:var(--g); margin-top:4mm">Lights</h2>
       <table class="keys">
         <tr><td>[T1-T8]</td><td>green = selected, red = its gate is high</td></tr>
-        <tr><td>[S1-S16]</td><td>green = step on, red = step playing <span class="soft">(CHAIN: see page 2)</span></td></tr>
+        <tr><td>[S1-S16]</td><td>green = step on, red = step playing <span class="soft">(CHAIN: page 3)</span></td></tr>
         <tr><td>[PLAY]</td><td>green = running, red = paused</td></tr>
       </table>
+      <h2 style="--c:var(--soft); margin-top:3mm">Simulator keys</h2>
+      <p class="sim">[T1-T8] Q–I &nbsp; [S1-S16] A–K, Z–M, comma &nbsp; [F1-F5] F1–F5 &nbsp; [ENC] wheel, Space<br>[PLAY] 1 &nbsp; [TEMPO] 2 &nbsp; [PATT] 3 &nbsp; [PERF] 4 &nbsp; [SHIFT] left Shift &nbsp; [PAGE] left Alt</p>
     </div>
     <div class="grid" style="grid-template-columns: 1fr 1fr; align-content: start;">
       <div>
@@ -162,11 +181,11 @@
     </div>
   </div>
   <div style="margin-top:4.5mm">
-    <h2 style="--c:var(--f)">Modes <small>in the order the encoder shows them, after OFF</small></h2>
+    <h2 style="--c:var(--f)">Modes <small>in the order the encoder shows them, after OFF; pages 2 to 8, one each</small></h2>
     <table class="modes">
       <tr><th>mode</th><th>what it does</th><th>[F1]</th><th>[F2]</th><th>[F3]</th><th>[F4]</th><th>[F5]</th><th>[S1-S16]</th></tr>
       <tr><td><b>LFO</b></td><td>free-running wave</td><td>shape</td><td>rate</td><td>depth</td><td>offset</td><td>width</td><td class="soft">–</td></tr>
-      <tr><td><b>CHAIN</b></td><td>clocked waveforms in a row</td><td>wave</td><td>length</td><td>smooth</td><td>bipolar</td><td>trigger</td><td>build it: page 2</td></tr>
+      <tr><td><b>CHAIN</b></td><td>clocked waveforms in a row</td><td>wave</td><td>length</td><td>smooth</td><td>bipolar</td><td>trigger</td><td>build a chain: page 3</td></tr>
       <tr><td><b>TURING</b></td><td>looping random melody</td><td>flip: 0 = locked</td><td>length</td><td>range</td><td>scale</td><td>rate</td><td>gate on / off; hold + [F4] + turn: note</td></tr>
       <tr><td><b>SLEW</b></td><td>glides after a source</td><td>source</td><td>glide</td><td>curve</td><td>step / track</td><td>divide</td><td class="soft">–</td></tr>
       <tr><td><b>RANDOM</b></td><td>random, lands on the step</td><td>gate threshold</td><td>glide</td><td>curve</td><td>range</td><td>retrigger / tie</td><td class="soft">–</td></tr>
@@ -176,9 +195,46 @@
   </div>
 </section>
 
-<section class="page">
+<section class="page mode" id="lfo">
+  <header><h1>LFO</h1><p>A wave that runs freely, in Hz. It ignores the clock.</p><span class="legend">hold [ENC] + turn: choose the mode</span></header>
+  <div class="cards">
+    <div class="pad par"><i>F1</i><b>SHAPE</b><svg data-draw="cShape"></svg><span>6 waves, below</span></div>
+    <div class="pad par"><i>F2</i><b>RATE</b><svg data-draw="cRate"></svg><span>0.01–20 Hz</span></div>
+    <div class="pad par"><i>F3</i><b>DEPTH</b><svg data-draw="cDepth"></svg><span>0–5 V up and down</span></div>
+    <div class="pad par"><i>F4</i><b>OFFSET</b><svg data-draw="cOffset"></svg><span>−5…+5 V, the middle</span></div>
+    <div class="pad par"><i>F5</i><b>WIDTH</b><svg data-draw="cWidth"></svg><span>5–95 %, gate and skew</span></div>
+  </div>
+  <h2 style="--c:var(--s); margin-top:8mm">Shapes and WIDTH <small>one cycle of each; WIDTH bends TRI and SQUARE, and sets the gate of every shape</small></h2>
+  <svg data-draw="lfoShapes"></svg>
+  <div class="grid" style="grid-template-columns: 1fr 88mm; margin-top:8mm">
+    <div>
+      <h2 style="--c:var(--f)">Try</h2>
+      <table class="modes">
+        <tr><th></th><th>[F1]</th><th>[F2]</th><th>[F3]</th><th>[F4]</th><th>[F5]</th><th>patch</th></tr>
+        <tr><td><b>Wobble</b></td><td>SINE</td><td>2 Hz</td><td>1.0 V</td><td>0</td><td>50 %</td><td>CV to a filter</td></tr>
+        <tr><td><b>Fast up, slow down</b></td><td>TRI</td><td>0.5 Hz</td><td>2.5 V</td><td>+2.5 V</td><td>10 %</td><td>CV to a VCA, 0 to 5 V</td></tr>
+        <tr><td><b>Slow random</b></td><td>S&amp;H</td><td>0.1 Hz</td><td>5.0 V</td><td>0</td><td>50 %</td><td>CV to a wavefolder</td></tr>
+        <tr><td><b>Short gates</b></td><td>any</td><td>4 Hz</td><td>any</td><td>any</td><td>20 %</td><td>GATE to an envelope</td></tr>
+        <tr><td><b>Flat tops</b></td><td>SINE</td><td>any</td><td>5.0 V</td><td>+3.0 V</td><td>50 %</td><td>the output stops at +5 V</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2 style="--c:var(--t)">Good to know</h2>
+      <table class="keys">
+        <tr><td class="soft">CV</td><td>OFFSET ± DEPTH, never past ±5 V</td></tr>
+        <tr><td class="soft">GATE</td><td>high for the first WIDTH of a cycle</td></tr>
+        <tr><td class="soft">RST IN</td><td>starts the wave again</td></tr>
+        <tr><td class="soft">2 Hz</td><td>a beat at 120 BPM; 0.5 Hz: a bar</td></tr>
+        <tr><td>[T1] + [F2]</td><td>POLAR UNI: only from the middle up</td></tr>
+        <tr><td>[PAGE] + [T4]</td><td>MIDI: CC 1, or notes</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="page" id="chain">
   <header>
-    <h1>CHAIN</h1><p>Tap waveforms of different lengths into a row. One step = one 16th; 16 steps = one bar.</p>
+    <h1>CHAIN</h1><p>Tap waveforms of different lengths into a row. One step = one 16th; 16 steps = one bar.</p><span class="legend">hold [ENC] + turn: choose the mode</span>
   </header>
   <div class="pads">
     <div class="pad"><i>S1</i><svg data-wave="0"></svg><span>HIGH</span></div>
@@ -201,33 +257,33 @@
 
   <div style="margin:4mm 0 4mm">
     <ol>
-      <li>Tap <b>CHAIN</b>. The old chain keeps playing.</li>
-      <li>Tap a <b>length</b>. It stays on until you tap another.</li>
-      <li>Tap <b>waveforms</b>. Each tap adds one. Turn [ENC] right to repeat the last, left to remove it.</li>
-      <li>Tap <b>CHAIN</b> to play it, in time. [PAGE] leaves without changing anything.</li>
+      <li>Tap [S16] to start a chain. The old one keeps playing.</li>
+      <li>Tap a length, [S9-S13]. It stays on until you tap another.</li>
+      <li>Tap waveforms, [S1-S8]. Each tap adds one. Turn [ENC] right to repeat the last, left to remove it.</li>
+      <li>Tap [S16] again to play it, in time. [PAGE] leaves without changing anything.</li>
     </ol>
   </div>
 
   <div class="grid" style="grid-template-columns: 1fr 74mm;">
     <div>
-      <h2 style="--c:var(--s)">Count it, tap it <small>every recipe starts and ends with CHAIN</small></h2>
+      <h2 style="--c:var(--s)">Count it, tap it <small>press the buttons from left to right; ×2 = tap it twice</small></h2>
       <table class="recipes">
-        <tr><td>4+1 = <b>5</b></td><td>[1/4] [RAMP] [1/16] [RAMP]</td><td><svg data-chain="4u 1u"></svg></td></tr>
-        <tr><td>4+3 = <b>7</b></td><td>[1/4] [RAMP] [DOT] [1/8] [RAMP]</td><td><svg data-chain="4u 3u"></svg></td></tr>
-        <tr><td>4+4 = <b>8</b></td><td>[1/4] [RAMP] [RAMP]</td><td><svg data-chain="4u 4u"></svg></td></tr>
-        <tr><td>3+3+2 = <b>8</b></td><td>[1/8] [DOT] [DOWN] [DOWN] [DOT] [DOWN]</td><td><svg data-chain="3d 3d 2d"></svg></td></tr>
-        <tr><td>2+2+triplet = <b>8</b></td><td>[1/8] [RAMP] [RAMP] [TRIPLET] [RAMP] [RAMP] [RAMP]</td><td><svg data-chain="2u 2u 4/3u 4/3u 4/3u"></svg></td></tr>
-        <tr><td>8+4+4 = <b>16</b></td><td>[1/2] [TRI] [1/4] [SQUARE] [DOWN]</td><td><svg data-chain="8t 4s 4d"></svg></td></tr>
-        <tr><td>16 × 1 = <b>16</b></td><td>[1/16] [DOWN], turn [ENC] 15 clicks</td><td><svg data-chain="1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d"></svg></td></tr>
+        <tr><td>4+1 = <b>5</b></td><td>[S16] {S10 1/4} {S5 ramp} {S12 1/16} {S5 ramp} [S16]</td><td><svg data-chain="4u 1u"></svg></td></tr>
+        <tr><td>4+3 = <b>7</b></td><td>[S16] {S10 1/4} {S5 ramp} {S14 dot} {S11 1/8} {S5 ramp} [S16]</td><td><svg data-chain="4u 3u"></svg></td></tr>
+        <tr><td>4+4 = <b>8</b></td><td>[S16] {S10 1/4} {S5 ramp} ×2 [S16]</td><td><svg data-chain="4u 4u"></svg></td></tr>
+        <tr><td>3+3+2 = <b>8</b></td><td>[S16] {S11 1/8} {S14 dot} {S6 down} ×2 {S14 dot} {S6 down} [S16]</td><td><svg data-chain="3d 3d 2d"></svg></td></tr>
+        <tr><td>2+2+triplet = <b>8</b></td><td>[S16] {S11 1/8} {S5 ramp} ×2 {PERF triplet} {S5 ramp} ×3 [S16]</td><td><svg data-chain="2u 2u 4/3u 4/3u 4/3u"></svg></td></tr>
+        <tr><td>8+4+4 = <b>16</b></td><td>[S16] {S9 1/2} {S7 tri} {S10 1/4} {S3 square} {S6 down} [S16]</td><td><svg data-chain="8t 4s 4d"></svg></td></tr>
+        <tr><td>16 × 1 = <b>16</b></td><td>[S16] {S12 1/16} {S6 down}, turn [ENC] 15 clicks [S16]</td><td><svg data-chain="1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d 1d"></svg></td></tr>
       </table>
-      <p class="note">DOT, SLOW, TRIPLET and SMOOTH stay on until you tap them again. The screen shows the sum as you build. A chain holds up to 32 waveforms, in up to 16 groups of equal neighbours.</p>
+      <p class="note">[S14] dot, [S15] smooth, [PATT] slow and [PERF] triplet stay on until you tap them again. The screen shows the sum as you build. A chain holds up to 32 waveforms, in up to 16 groups of equal neighbours.</p>
     </div>
     <div>
       <h2 style="--c:var(--t)">Lengths in steps</h2>
       <table class="num">
         <tr><th></th><th>1/2</th><th>1/4</th><th>1/8</th><th>1/16</th><th>1/32</th></tr>
         <tr><td>plain</td><td>8</td><td>4</td><td>2</td><td>1</td><td>½</td></tr>
-        <tr><td>[DOT]</td><td>12</td><td>6</td><td>3</td><td>1½</td><td>¾</td></tr>
+        <tr><td>[S14] dot</td><td>12</td><td>6</td><td>3</td><td>1½</td><td>¾</td></tr>
         <tr><td>[PERF] triplet</td><td>5<span class='fr'><sup>1</sup>/<sub>3</sub></span></td><td>2<span class='fr'><sup>2</sup>/<sub>3</sub></span></td><td>1<span class='fr'><sup>1</sup>/<sub>3</sub></span></td><td><span class='fr'><sup>2</sup>/<sub>3</sub></span></td><td><span class='fr'><sup>1</sup>/<sub>3</sub></span></td></tr>
         <tr><td>tap [PATT] slow</td><td>8</td><td>16</td><td>32</td><td>64</td><td>128</td></tr>
       </table>
@@ -252,32 +308,305 @@
       </table>
     </div>
     <div>
-      <h2 style="--c:var(--soft)">Simulator keys</h2>
+      <h2 style="--c:var(--f)">Settings <small>while no chain is being built</small></h2>
       <table class="keys">
-        <tr><td>[T1-T8]</td><td>Q W E R T Y U I</td></tr>
-        <tr><td>[S1-S8] [S9-S16]</td><td>A S D F G H J K &nbsp;/&nbsp; Z X C V B N M ,</td></tr>
-        <tr><td>[PLAY] [TEMPO] [PATT] [PERF]</td><td>1 2 3 4 &nbsp;·&nbsp; SHIFT, PAGE: left Shift, left Alt &nbsp;·&nbsp; encoder: wheel, Space</td></tr>
+        <tr><td>[F1] [F2]</td><td>WAVE and LENGTH of the single waveform</td></tr>
+        <tr><td>[F3] [F4]</td><td>SMOOTH and BIPOL (±5 V) for every waveform</td></tr>
+        <tr><td>[F5]</td><td>TRIG: LOOP, or a CV input / channel gate that plays the next waveform</td></tr>
       </table>
     </div>
   </div>
 </section>
 
+<section class="page mode" id="turing">
+  <header><h1>TURING</h1><p>A loop of random notes. Keep it, let it change slowly, or edit single steps.</p><span class="legend">hold [ENC] + turn: choose the mode</span></header>
+  <div class="cards">
+    <div class="pad par"><i>F1</i><b>FLIP</b><svg data-draw="cFlip"></svg><span>LOCK, 1–100 % change</span></div>
+    <div class="pad par"><i>F2</i><b>LENGTH</b><svg data-draw="cLength"></svg><span>2–16 steps</span></div>
+    <div class="pad par"><i>F3</i><b>RANGE</b><svg data-draw="cRange"></svg><span>0.1–5 V, 1 V = 1 octave</span></div>
+    <div class="pad par"><i>F4</i><b>SCALE</b><svg data-draw="cScale"></svg><span>OFF and 5 scales</span></div>
+    <div class="pad par"><i>F5</i><b>RATE</b><svg data-draw="cTicks"></svg><span>1/4–16/1 clocks a step</span></div>
+  </div>
+  <div class="grid" style="grid-template-columns: 1fr 112mm; margin-top:8mm">
+    <div>
+      <h2 style="--c:var(--s)">What FLIP does <small>the same loop, three times round</small></h2>
+      <svg data-draw="turingFlip"></svg>
+    </div>
+    <div>
+      <h2 style="--c:var(--e)">Edit one step <small>the others don't change</small></h2>
+      <table class="keys">
+        <tr><td>tap [S5]</td><td>its gate on / off</td></tr>
+        <tr><td>hold [S5] + [F4], turn</td><td>its own note</td></tr>
+        <tr><td>hold [S5] + [F2], turn</td><td>its level, 0–100 % of RANGE</td></tr>
+        <tr><td>hold [S5] + [F5]</td><td>clear its gate and note edits</td></tr>
+        <tr><td>[SHIFT] + tap [S5]</td><td>flip it in the machine: the next 7 notes move too</td></tr>
+      </table>
+      <p class="note">Edits stay, whatever FLIP does, until you clear them.</p>
+      <h2 style="--c:var(--g); margin-top:4.5mm">Lights</h2>
+      <table class="keys">
+        <tr><td>[S1-S16]</td><td>green = gate on, red = playing now, yellow = both</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="grid" style="grid-template-columns: 1fr 112mm; margin-top:8mm">
+    <div>
+      <h2 style="--c:var(--f)">Try</h2>
+      <table class="modes">
+        <tr><th></th><th>[F1]</th><th>[F2]</th><th>[F3]</th><th>[F4]</th><th>[F5]</th></tr>
+        <tr><td><b>Slowly changing bass</b></td><td>5 %</td><td>8</td><td>1.0 V</td><td>MPENT</td><td>1/1</td></tr>
+        <tr><td><b>Keep a loop you like</b></td><td>LOCK</td><td colspan="4" class="soft">leave the rest as it is</td></tr>
+        <tr><td><b>Slow second melody</b></td><td>10 %</td><td>5</td><td>2.0 V</td><td>MPENT</td><td>4/1</td></tr>
+        <tr><td><b>Random levels</b></td><td>50 %</td><td>16</td><td>5.0 V</td><td>OFF</td><td>1/1</td></tr>
+      </table>
+      <p class="note">CV to a VCO, GATE to its envelope. The gate is a 10 ms trigger. MIDI plays notes that last until the next step.</p>
+    </div>
+    <div>
+      <h2 style="--c:var(--t)">Scales <small>from C = 0 V</small></h2>
+      <table class="keys">
+        <tr><td>CHROM</td><td>all 12 notes</td></tr>
+        <tr><td>MAJOR</td><td>C D E F G A B</td></tr>
+        <tr><td>MINOR</td><td>C D Eb F G Ab Bb</td></tr>
+        <tr><td>PENT</td><td>C D E G A</td></tr>
+        <tr><td>MPENT</td><td>C Eb F G Bb</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="page mode" id="slew">
+  <header><h1>SLEW</h1><p>Follows a CV input or another channel, and glides there in time with the clock.</p><span class="legend">hold [ENC] + turn: choose the mode</span></header>
+  <div class="cards">
+    <div class="pad par"><i>F1</i><b>SOURCE</b><svg data-draw="cSource"></svg><span>IN1–IN4, CH1–CH8</span></div>
+    <div class="pad par"><i>F2</i><b>GLIDE</b><svg data-draw="cGlide"></svg><span>OFF, /16…1:1…x8 clocks</span></div>
+    <div class="pad par"><i>F3</i><b>CURVE</b><svg data-draw="cCurve"></svg><span>LIN or EXP</span></div>
+    <div class="pad par"><i>F4</i><b>MODE</b><svg data-draw="cMode"></svg><span>STEP or TRACK</span></div>
+    <div class="pad par"><i>F5</i><b>DIV</b><svg data-draw="cDiv"></svg><span>STEP: every 1–16 clocks</span></div>
+  </div>
+  <div class="grid" style="grid-template-columns: 1fr 1fr; margin-top:8mm">
+    <div>
+      <h2 style="--c:var(--s)">STEP <small>looks at the source on the clock, then glides there</small></h2>
+      <svg data-draw="slewStep"></svg>
+      <p class="note">LIN, GLIDE /2, DIV /1: there in exactly half a clock.</p>
+    </div>
+    <div>
+      <h2 style="--c:var(--s)">STEP, GLIDE OFF <small>sample &amp; hold</small></h2>
+      <svg data-draw="slewHold"></svg>
+      <p class="note">Jumps to the source on each clock and stays there.</p>
+    </div>
+    <div>
+      <h2 style="--c:var(--e)">TRACK, LIN <small>always following</small></h2>
+      <svg data-draw="slewLin"></svg>
+      <p class="note">GLIDE is the time for 1 V (an octave): bigger jumps take longer.</p>
+    </div>
+    <div>
+      <h2 style="--c:var(--e)">TRACK, EXP <small>always following</small></h2>
+      <svg data-draw="slewExp"></svg>
+      <p class="note">Fast, then slower: every jump takes GLIDE, big or small.</p>
+    </div>
+  </div>
+  <div class="grid" style="grid-template-columns: 1fr 88mm; margin-top:8mm">
+    <div>
+      <h2 style="--c:var(--f)">Try</h2>
+      <table class="modes">
+        <tr><th></th><th>[F1]</th><th>[F2]</th><th>[F3]</th><th>[F4]</th><th>[F5]</th><th>patch</th></tr>
+        <tr><td><b>Gliding melody</b></td><td>CH2 (a TURING)</td><td>/4</td><td>LIN</td><td>TRACK</td><td class="soft">–</td><td>this CV to the VCO</td></tr>
+        <tr><td><b>Slide a sequencer</b></td><td>IN1</td><td>/4</td><td>EXP</td><td>TRACK</td><td class="soft">–</td><td>its pitch to CV1 IN</td></tr>
+        <tr><td><b>Sample &amp; hold</b></td><td>IN1</td><td>OFF</td><td class="soft">–</td><td>STEP</td><td>/1</td><td>any CV to CV1 IN</td></tr>
+        <tr><td><b>LFO in ramps</b></td><td>CH1 (an LFO)</td><td>1:1</td><td>LIN</td><td>STEP</td><td>/2</td><td>CV to a filter</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2 style="--c:var(--t)">Good to know</h2>
+      <table class="keys">
+        <tr><td class="soft">GATE</td><td>high while the output is moving</td></tr>
+        <tr><td class="soft">1:1</td><td>one clock, at any tempo; x4 = four</td></tr>
+        <tr><td class="soft">DIV</td><td>only for STEP; TRACK ignores it</td></tr>
+        <tr><td>[PAGE] + [T4]</td><td>MIDI: a CC, or notes</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="page mode" id="random">
+  <header><h1>RANDOM</h1><p>A new random voltage on every clock. The glide starts early and arrives exactly on the step.</p><span class="legend">hold [ENC] + turn: choose the mode</span></header>
+  <div class="cards">
+    <div class="pad par"><i>F1</i><b>THRESH</b><svg data-draw="cThresh"></svg><span>±5 V, the gate's line</span></div>
+    <div class="pad par"><i>F2</i><b>GLIDE</b><svg data-draw="cLand"></svg><span>0–100 % of the step</span></div>
+    <div class="pad par"><i>F3</i><b>CURVE</b><svg data-draw="cSmooth"></svg><span>LIN or SMOOTH</span></div>
+    <div class="pad par"><i>F4</i><b>RANGE</b><svg data-draw="cSpan"></svg><span>0.1–5 V up and down</span></div>
+    <div class="pad par"><i>F5</i><b>GATES</b><svg data-draw="cGates"></svg><span>RETRIG or TIE</span></div>
+  </div>
+  <div class="grid" style="grid-template-columns: 1fr 1fr; margin-top:8mm">
+    <div>
+      <h2 style="--c:var(--s)">GLIDE 0 % <small>steps</small></h2>
+      <svg data-draw="rnd0"></svg>
+    </div>
+    <div>
+      <h2 style="--c:var(--s)">GLIDE 50 % <small>holds, then glides into the next step</small></h2>
+      <svg data-draw="rnd50"></svg>
+    </div>
+    <div>
+      <h2 style="--c:var(--s)">GLIDE 100 % <small>always moving</small></h2>
+      <svg data-draw="rnd100"></svg>
+    </div>
+    <div>
+      <h2 style="--c:var(--g)">RETRIG and TIE <small>steps in a row above THRESH, GLIDE 0 %</small></h2>
+      <svg data-draw="rndTie"></svg>
+    </div>
+  </div>
+  <p class="note"><span style="color:var(--f)">Dashed: THRESH.</span> <span style="color:var(--g)">Purple: the gate</span>, high while the voltage is above THRESH. Raise THRESH for fewer gates.</p>
+  <div class="grid" style="grid-template-columns: 1fr 88mm; margin-top:5mm">
+    <div>
+      <h2 style="--c:var(--f)">Try</h2>
+      <table class="modes">
+        <tr><th></th><th>[F1]</th><th>[F2]</th><th>[F3]</th><th>[F4]</th><th>[F5]</th><th>patch</th></tr>
+        <tr><td><b>Wander in time</b></td><td>any</td><td>100 %</td><td>SMOOTH</td><td>2.0 V</td><td>any</td><td>CV to a filter</td></tr>
+        <tr><td><b>Random rhythm</b></td><td>+2.0 V</td><td>0 %</td><td class="soft">–</td><td>5.0 V</td><td>RETRIG</td><td>GATE to an envelope, CV to its decay</td></tr>
+        <tr><td><b>Long random gates</b></td><td>0.0 V</td><td>0 %</td><td class="soft">–</td><td>5.0 V</td><td>TIE</td><td>GATE to an envelope with sustain</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2 style="--c:var(--t)">Good to know</h2>
+      <table class="keys">
+        <tr><td class="soft">speed</td><td>one value a clock: TEMPO or CLK IN</td></tr>
+        <tr><td>[T1] + [F2]</td><td>POLAR UNI: 0 V to RANGE</td></tr>
+        <tr><td class="soft">THRESH</td><td>is in volts at the jack, after POLAR</td></tr>
+        <tr><td>[PAGE] + [T4]</td><td>MIDI: a CC, or notes from the gate</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="page mode" id="acid">
+  <header><h1>303</h1><p>An acid bass line of 1 to 16 steps. CV is the pitch, GATE the notes.</p><span class="legend">hold [ENC] + turn: choose the mode</span></header>
+  <div class="cards seven">
+    <div class="pad par"><i>F1</i><b>TRANSP</b><span>C…C', semitones up</span></div>
+    <div class="pad par"><i>F2</i><b>LENGTH</b><span>1–16 steps</span></div>
+    <div class="pad par"><i>F3</i><b>TIME</b><span>4/4, or 3/4 triplets</span></div>
+    <div class="pad par"><i>F4</i><b>OCT</b><span>−2…+2 octaves</span></div>
+    <div class="pad par"><i>F5</i><b>SLIDE</b><span>OFF, 10–500 ms</span></div>
+    <div class="pad par two"><i>PAGE twice, F1</i><b>RATE</b><span>1/4–16/1 clocks a step</span></div>
+    <div class="pad par two"><i>PAGE twice, F2</i><b>SCALE</b><span>for random fill</span></div>
+  </div>
+  <div class="grid" style="grid-template-columns: 1fr 112mm; margin-top:8mm">
+    <div>
+      <h2 style="--c:var(--s)">Read the screen <small>one column a step, higher = higher pitch</small></h2>
+      <svg data-draw="acidScreen"></svg>
+    </div>
+    <div>
+      <h2 style="--c:var(--e)">Edit a step</h2>
+      <table class="keys">
+        <tr><td>tap [S5]</td><td>note / rest</td></tr>
+        <tr><td>hold [S5] + turn</td><td>pitch, a semitone a click; + [SHIFT]: octave</td></tr>
+        <tr><td>hold [S5] + [F1]</td><td>note, tie, rest</td></tr>
+        <tr><td>hold [S5] + [F2]</td><td>accent</td></tr>
+        <tr><td>hold [S5] + [F3]</td><td>slide into the next note</td></tr>
+        <tr><td>hold [S5] + [F4]</td><td>octave 0, up, down</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="grid" style="grid-template-columns: 1fr 112mm; margin-top:8mm">
+    <div>
+      <h2 style="--c:var(--g)">16 patterns <small>all while you hold PATT</small></h2>
+      <table class="keys">
+        <tr><td>+ click [ENC]</td><td>a new random pattern; + [SHIFT]: undo</td></tr>
+        <tr><td>+ [S1-S16]</td><td>every 303 and CHAIN channel switches, at its loop's end</td></tr>
+        <tr><td>+ [T1] + [S1-S16]</td><td>only channel 1 switches</td></tr>
+        <tr><td>+ [F2] + [S1-S16]</td><td>switch at once</td></tr>
+        <tr><td>+ [F1] + [S1-S16]</td><td>pick several; they switch together when you let go</td></tr>
+        <tr><td>+ [SHIFT] + [S1-S16]</td><td>edit that pattern while another one plays</td></tr>
+        <tr><td>+ [F3] / [F4]</td><td>copy / paste; + [SHIFT] + [F3]: empty it</td></tr>
+        <tr><td>+ [F5]</td><td>cancel the waiting switches</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2 style="--c:var(--t)">First line in a minute</h2>
+      <table class="keys">
+        <tr><td><b>1</b></td><td>CV to a VCO, GATE to its envelope, [PLAY]</td></tr>
+        <tr><td><b>2</b></td><td>hold [PATT], click [ENC] until you like it</td></tr>
+        <tr><td><b>3</b></td><td>hold a step: [F2] accent, [F3] slide</td></tr>
+        <tr><td><b>4</b></td><td>next channel to 303 VEL for the accents (next page)</td></tr>
+      </table>
+      <h2 style="--c:var(--g); margin-top:4.5mm">Good to know</h2>
+      <table class="keys">
+        <tr><td>[S1-S16]</td><td>green = note or tie, red = playing now</td></tr>
+        <tr><td class="soft">in tune</td><td>only with LEVEL 100 % and GLIDE OFF (hold [T1])</td></tr>
+        <tr><td class="soft">silence</td><td>an empty pattern: fill it, or tap steps</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="page mode" id="acidvel">
+  <header><h1>303 VEL</h1><p>The accents of the 303 on the channel before it. CV is how loud each note is, GATE the accents.</p><span class="legend">only offered right after a 303</span></header>
+  <div class="cards">
+    <div class="pad par"><i>F1</i><b>ACCENT</b><svg data-draw="vAccent"></svg><span>0–100 % louder</span></div>
+    <div class="pad par"><i>F2</i><b>NORM</b><svg data-draw="vNorm"></svg><span>plain notes, % of 5 V</span></div>
+    <div class="pad par"><i>F3</i><b>SWEEP</b><svg data-draw="vSweep"></svg><span>0–100 % build-up</span></div>
+    <div class="pad par"><i>F4</i><b>DECAY</b><svg data-draw="vDecay"></svg><span>FAST, NORM, SLOW</span></div>
+    <div class="pad par"><i>F5</i><b>MODE</b><svg data-draw="vMode"></svg><span>STEP or ENV</span></div>
+  </div>
+  <div class="grid" style="grid-template-columns: 1fr 1fr; margin-top:8mm">
+    <div>
+      <h2 style="--c:var(--s)">Accents build up <small>MODE STEP, one level a note</small></h2>
+      <svg data-draw="velStep"></svg>
+      <p class="note">Each accent in a row is louder than the one before, as on the 303. SWEEP sets how much, DECAY how soon it is forgotten.</p>
+    </div>
+    <div>
+      <h2 style="--c:var(--s)">MODE ENV <small>the sweep itself, for a filter</small></h2>
+      <svg data-draw="velEnv"></svg>
+      <p class="note">Every accent opens the filter, a row of them opens it further. Plain notes let it fall.</p>
+    </div>
+  </div>
+  <div class="grid" style="grid-template-columns: 1fr 1fr; margin-top:8mm">
+    <div>
+      <h2 style="--c:var(--e)">Set it up</h2>
+      <table class="keys">
+        <tr><td><b>1</b></td><td>a channel in 303, say channel 1</td></tr>
+        <tr><td><b>2</b></td><td>[T2], hold [ENC] + turn to 303 VEL: it comes after 303</td></tr>
+        <tr><td><b>3</b></td><td>tap [S1-S16]: accent on / off, in the 303's pattern</td></tr>
+      </table>
+      <h2 style="--c:var(--g); margin-top:5.5mm">Lights and screen</h2>
+      <table class="keys">
+        <tr><td>[S1-S16]</td><td>green = accent, red = playing now</td></tr>
+        <tr><td class="soft">dotted columns</td><td>how loud each note is</td></tr>
+        <tr><td class="soft">bar on top</td><td>an accented note</td></tr>
+        <tr><td class="soft">RESTORE PREV…</td><td>the channel before is no longer a 303</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2 style="--c:var(--f)">Patch it <small>channel 1 = 303, channel 2 = 303 VEL</small></h2>
+      <table class="modes">
+        <tr><th>from</th><th>to</th><th>you hear</th></tr>
+        <tr><td><b>CV1</b></td><td>VCO, 1 V/oct</td><td>the line</td></tr>
+        <tr><td><b>GATE1</b></td><td>envelope gate</td><td>the notes</td></tr>
+        <tr><td><b>CV2</b>, STEP</td><td>VCA level or velocity input</td><td>louder accents</td></tr>
+        <tr><td><b>CV2</b>, ENV</td><td>filter cutoff</td><td>the accent “wow”</td></tr>
+        <tr><td><b>GATE2</b></td><td>a 303 voice's accent input</td><td>its own accents</td></tr>
+      </table>
+      <p class="note">MIDI: the 303's notes take their velocity from here. Want STEP and ENV together? Put a second 303 with a copy of the pattern on channel 3, and its 303 VEL on channel 4.</p>
+    </div>
+  </div>
+</section>
+
 <script>
-const preview = location.hash.match(/^#preview-([12])$/);
-if (preview) {
-  document.body.classList.add('preview');
-  document.querySelectorAll('.page')[preview[1] - 1].classList.add('shown');
-}
+// ?page=<id>: only that page, on the screen and on paper. #preview: without the toolbar, for make-pdf.sh
+const all = [...document.querySelectorAll('.page')], only = all.find(p => p.id === new URLSearchParams(location.search).get('page'));
+if (only) all.forEach(p => { if (p !== only) p.remove(); });
+if (location.hash === '#preview') document.body.classList.add('preview');
+document.getElementById('pick').innerHTML = [['', 'All'], ...all.map(p => [p.id, p.querySelector('h1').textContent])]
+  .map(([id, name]) => id === (only ? only.id : '') ? `<b>${name}</b>` : `<a href="?${id && 'page=' + id}">${name}</a>`).join(' ');
 const NS = 'http://www.w3.org/2000/svg';
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const C = { T: css('--t'), S: css('--s'), F: css('--f'), E: css('--e'), G: css('--g'), soft: css('--soft'), line: css('--line') };
 
 // [KEY] -> a coloured key cap
-const lengths = ['1/2', '1/4', '1/8', '1/16', '1/32'], waves = ['RAMP', 'DOWN', 'TRI', 'SQUARE'];
-const family = k => k === 'ENC' ? 'E' : lengths.includes(k) ? 'T' : waves.includes(k) ? 'S' : /^[TSF]\d/.test(k) ? k[0] : 'G';
-for (const el of document.querySelectorAll('td, th, li, .legend, small'))
-  if (el.innerHTML.includes('[')) el.innerHTML = el.innerHTML.replace(/\[([A-Z0-9\/-]+)\]/g,
-    (_, k) => `<span class="k ${family(k)}">${k.replace('-', '–')}</span>`);
+const chainKind = k => { const n = /^S\d+/.test(k) ? +k.match(/\d+/)[0] : 0; return n === 16 ? 'go' : n > 13 ? 'mod' : n > 8 ? 'len' : ''; };
+const family = k => k === 'ENC' ? 'E' : /^[TSF]\d/.test(k) ? k[0] : 'G';
+for (const el of document.querySelectorAll('td, th, li, .legend, small, .note, .sim'))
+  if (/[\[{]/.test(el.innerHTML)) { const chain = el.closest('#chain') !== null; el.innerHTML = el.innerHTML.replace(/\[([A-Z0-9\/-]+)\]/g,
+    (_, k) => `<span class="k ${family(k)} ${chain ? chainKind(k) : ''}">${k.replace('-', '–')}</span>`)
+    .replace(/\{(\w+) ([^}]+)\}/g, (_, k, what) => `<span class="k ${family(k)} ${chainKind(k)}">${k}<small>${what}</small></span>`); }
 
 // A waveform as path points in a w x h box
 const random = [.62, .2, .85, .4];
@@ -306,7 +635,7 @@ for (const svg of document.querySelectorAll('[data-wave]')) {
 }
 // chains, all at the same scale: 16 steps wide
 for (const svg of document.querySelectorAll('[data-chain]')) {
-  const step = 5.2, H = 6.4, colours = [C.S, C.T, C.F, C.E, C.G];
+  const step = 4.3, H = 6.4, colours = [C.S, C.T, C.F, C.E, C.G];
   svg.setAttribute('viewBox', `0 0 ${16 * step} 8.4`); svg.style.width = 16 * step + 'mm'; svg.style.height = '7.4mm';
   const parts = svg.dataset.chain.split(' ').map(s => { const m = s.match(/^([\d\/]+)([a-z])(~?)$/); const [a, b] = m[1].split('/'); return { n: a / (b || 1), w: m[2], smooth: !!m[3] }; });
   const total = Math.round(parts.reduce((s, p) => s + p.n, 0));
@@ -317,6 +646,192 @@ for (const svg of document.querySelectorAll('[data-chain]')) {
     add(svg, 'path', { d: wave(p.w, x * step + .15, p.n * step - .3, H, p.smooth), fill: 'none', stroke: colours[seen.indexOf(key)], 'stroke-width': .32, 'stroke-linejoin': 'round' });
     x += p.n;
   }
+}
+
+// Drawings: name -> [width mm, height mm, draw(g)]. Levels go from 0 (bottom) to 1 (top).
+const V = [.35, .8, .62, .15, .9, .45, .7, .25, .55];      // "random" values, fixed so every print is the same
+const grey = '#aab0ba';
+const ease = p => .5 - .5 * Math.cos(Math.PI * p);
+const shape = { sine: p => .5 + .5 * Math.sin(2 * Math.PI * p), tri: (p, w) => p < w ? p / w : 1 - (p - w) / (1 - w),
+  up: p => p, down: p => 1 - p, square: (p, w) => p < w ? 1 : 0 };
+const at = (f, u) => f[Math.min(f.length - 1, Math.floor(u + 1e-9))];
+// two and a half octave jumps for TRACK, as volts / 2
+const melody = [.1, .6, .35, .95, .95, .2, .45, .1];
+const DRAW = {
+  cShape: g => g.fn(p => shape.sine(p * 2 % 1), 2, 1, 26, 6),
+  cRate: g => g.fn(p => { const t = p * p * 5; return shape.sine(t % 1); }, 2, 1, 26, 6),
+  cDepth: g => { g.fn(p => .5 + (.12 + .38 * p) * Math.sin(8 * Math.PI * p), 2, 1, 26, 6); },
+  cOffset: g => { g.line(2, 4, 28, 4, grey, .15); g.fn(p => .72 + .25 * Math.sin(4 * Math.PI * p), 2, 1, 26, 6); },
+  cWidth: g => g.fn(p => p < .5 ? shape.square(p * 4 % 1, .75) : shape.square(p * 4 % 1, .2), 2, 1, 26, 6),
+  cFlip: g => { g.bars(V.slice(0, 5), 2, 1, 11.5, 6, C.S); g.bars([.35, .8, .2, .15, .9], 16.5, 1, 11.5, 6, C.S, [2]); },
+  cLength: g => { for (let i = 0; i < 16; i++) g.rect(2 + i * 1.63, 2.5, 1.2, 3, i < 8 ? C.S : C.line, i < 8); },
+  cRange: g => { g.line(2, 1, 28, 1, grey, .15, '.6 .6'); g.line(2, 7, 28, 7, grey, .15); g.bars(V.slice(0, 8), 2, 1, 26, 6, C.S); },
+  cScale: g => { for (let i = 0; i < 7; i++) g.rect(6 + i * 2.6, 1, 2.6, 6, C.soft, false); [0, 1, 3, 4, 5].forEach(i => g.rect(7.9 + i * 2.6, 1, 1.5, 3.6, C.S, true)); },
+  cTicks: g => { for (let i = 0; i < 9; i++) g.line(3 + i * 3, 1.5, 3 + i * 3, 3.2, grey, .3); [0, 2, 4, 6, 8].forEach(i => g.line(3 + i * 3, 4, 3 + i * 3, 7, C.S, .5)); },
+  cSource: g => { g.circle(6, 4, 2.2, C.soft); g.circle(6, 4, .8, C.soft); g.line(9.5, 4, 17, 4, C.soft, .3); g.path('M16 3.2L17 4L16 4.8', C.soft, .3); g.fn(p => p < .3 ? .1 : p < .7 ? .1 + (p - .3) * 2 : .9, 18.5, 1, 9.5, 6); },
+  cGlide: g => { g.fn(p => p < .25 ? 0 : 1, 2, 1, 26, 6, grey); g.fn(p => p < .25 ? 0 : p < .75 ? (p - .25) * 2 : 1, 2, 1, 26, 6); },
+  cCurve: g => { g.fn(p => p, 2, 1, 11, 6); g.fn(p => 1 - Math.exp(-4.6 * p), 17, 1, 11, 6, C.T); },
+  cMode: g => { g.fn(p => .5 + .5 * Math.sin(6.28 * p), 2, 1, 26, 6, grey); g.fn(p => .5 + .5 * Math.sin(6.28 * Math.floor(p * 6 + 1e-9) / 6), 2, 1, 26, 6); },
+  cDiv: g => { for (let i = 0; i < 9; i++) g.line(3 + i * 3, 1.5, 3 + i * 3, 3.2, grey, .3); [0, 4, 8].forEach(i => g.line(3 + i * 3, 4, 3 + i * 3, 7, C.S, .5)); },
+  cThresh: g => { g.fn(p => .5 + .5 * Math.sin(4 * Math.PI * p), 2, .5, 26, 5); g.line(2, 2, 28, 2, C.F, .25, '.8 .6'); g.fn(p => Math.sin(4 * Math.PI * p) > .4 ? 1 : 0, 2, 6.2, 26, 1.4, C.G); },
+  cLand: g => { g.line(15, .5, 15, 7.5, grey, .15); g.fn(p => p < .25 ? .1 : p < .5 ? .1 + .8 * ease((p - .25) * 4) : .9, 2, 1, 26, 6); },
+  cSmooth: g => { g.fn(p => p, 2, 1, 11, 6); g.fn(ease, 17, 1, 11, 6, C.T); },
+  cSpan: g => { g.line(2, 4, 28, 4, grey, .15); g.fn(p => [.9, .2, .7, .05, .6, .35][Math.min(5, Math.floor(p * 6 + 1e-9))], 2, 1, 26, 6); },
+  cGates: g => { g.fn(p => (p * 3 % 1) < .88 ? 1 : 0, 2, 2, 11, 4, C.G); g.fn(p => p > .02 && p < .97 ? 1 : 0, 17, 2, 11, 4, C.G); },
+  vAccent: g => g.bars([.45, .95, .45, .45, .95, .45], 4, 1, 22, 6, C.S, [1, 4]),
+  vNorm: g => { g.bars([.45, .95, .45, .45, .95, .45], 4, 1, 22, 6, C.line, []); g.line(3, 4.3, 27, 4.3, C.S, .4); },
+  vSweep: g => g.bars([.6, .75, .87, .95], 6, 1, 18, 6, C.E, []),
+  vDecay: g => { g.fn(p => Math.exp(-7 * p), 2, 1, 26, 6); g.fn(p => Math.exp(-3 * p), 2, 1, 26, 6, C.T); g.fn(p => Math.exp(-1.2 * p), 2, 1, 26, 6, C.F); },
+  vMode: g => { g.fn(p => p < .5 ? .4 : .9, 2, 1, 11, 6); g.fn(p => { const q = p * 2 % 1; return (p < .5 ? .7 : 1) * (q < .15 ? q / .15 : Math.exp(-3 * (q - .15))); }, 17, 1, 11, 6, C.T); },
+
+  lfoShapes: [275, 37, g => {
+    const list = [['SINE', 'sine'], ['TRI', 'tri'], ['SAW+', 'up'], ['SAW−', 'down'], ['SQUARE', 'square'], ['S&H', null]];
+    const w = 30, gap = 11, x0 = 30;
+    [['WIDTH 50 %', .5, 5], ['WIDTH 20 %', .2, 21]].forEach(([label, width, y]) => {
+      g.text(0, y + 5, label, { a: 'start', size: 2.7 }); g.text(0, y + 12.2, 'gate', { a: 'start', size: 2.7, fill: C.G });
+      list.forEach(([name, k], i) => {
+        const x = x0 + i * (w + gap), bent = k === 'tri' || k === 'square';
+        if (y === 5) g.text(x + w / 2, 2, name, { size: 2.8, fill: '#2c3038', w: 600 });
+        g.line(x, y + 4, x + w, y + 4, C.line, .15);
+        g.fn(k ? p => shape[k](p, width) : p => y === 5 ? .8 : .3, x, y, w, 8, width !== .5 && !bent ? '#9fd3b9' : C.S);
+        g.fn(p => p < width ? 1 : 0, x, y + 10, w, 2.4, C.G);
+      });
+    });
+  }],
+  turingFlip: [150, 48, g => {
+    const base = [.35, .8, .62, .15, .9, .45, .7, .25], w = 34, gap = 4;
+    const alter = (b, idx, seed) => b.map((v, i) => idx.includes(i) ? V[(i * 5 + seed) % 9] : v);
+    const rows = [
+      ['LOCK', 'always the same', [[base, []], [base, []], [base, []]]],
+      ['1–20 %', 'changes slowly', [[base, []], [alter(base, [2], 5), [2]], [alter(alter(base, [2], 5), [5], 3), [5]]]],
+      ['50 %', 'random, no loop', [[base, []], [base.map((_, i) => V[(i * 4 + 2) % 9]), [0, 1, 2, 3, 4, 5, 6, 7]], [base.map((_, i) => V[(i * 7 + 1) % 9]), [0, 1, 2, 3, 4, 5, 6, 7]]]],
+      ['100 %', 'every 2nd time inverted', [[base, []], [base.map(v => 1.05 - v), [0, 1, 2, 3, 4, 5, 6, 7]], [base, []]]]];
+    rows.forEach(([a, b, loops], r) => {
+      const y = r * 11.4;
+      g.text(0, y + 4, a, { a: 'start', size: 3, fill: '#2c3038', w: 600 }); g.text(0, y + 7.6, b, { a: 'start', size: 2.5 });
+      loops.forEach(([v, changed], i) => g.bars(v, 36 + i * (w + gap), y, w, 8.5, C.S, changed));
+    });
+    g.text(36 + 3 * w + 2 * gap, 47, 'pink = changed', { a: 'end', size: 2.5, fill: C.E });
+  }],
+  slewStep: [132, 19, g => slew(g, 'step', .5)],
+  slewHold: [132, 19, g => slew(g, 'step', 0)],
+  slewLin: [132, 19, g => slew(g, 'lin', .8)],
+  slewExp: [132, 19, g => slew(g, 'exp', .8)],
+  rnd0: [132, 20, g => rnd(g, 0)], rnd50: [132, 20, g => rnd(g, .5)], rnd100: [132, 20, g => rnd(g, 1)],
+  rndTie: [132, 20, g => {
+    const v = [.3, .75, .9, .65, .2, .8, .7, .4], w = 116 / 8, x = 14;
+    g.line(x, 4.2, x + 116, 4.2, C.F, .25, '1 .8');
+    g.fn(p => at(v, p * 8), x, 0, 116, 10);
+    v.forEach((q, i) => g.line(x + i * w, 0, x + i * w, 19, C.line, .15));
+    g.text(0, 14, 'RETRIG', { a: 'start', size: 2.5, fill: C.G }); g.text(0, 18.6, 'TIE', { a: 'start', size: 2.5, fill: C.G });
+    g.fn(p => at(v, p * 8) > .58 && (p * 8 % 1) > .07 ? 1 : 0, x, 11.6, 116, 2.6, C.G);
+    g.fn(p => at(v, p * 8) > .58 ? 1 : 0, x, 16.2, 116, 2.6, C.G);
+  }],
+  acidScreen: [150, 41, g => {
+    // step: [type, pitch, accent, slide]
+    const s = [['n', .1], ['n', .1, 1], ['r'], ['n', .75, 0, 1], ['n', .45], ['n', .3], ['t'], ['n', .9, 1]], w = 18.5, H = 24, y = p => 4 + (1 - p) * (H - 4);
+    s.forEach((q, i) => {
+      const x = 1 + i * w;
+      g.line(x, H + 3, x, H + (i % 4 ? 4.2 : 5.4), i % 4 ? grey : C.soft, .2);
+      g.text(x + w / 2, H + 7, 'S' + (i + 1), { size: 2.6, fill: C.S, w: 600 });
+      if (q[0] === 'r') { g.dot(x + 1.5, H + 1, .55, C.soft); return; }
+      if (q[0] === 't') return;
+      const tie = s[i + 1] && s[i + 1][0] === 't', len = tie ? w * 1.5 : q[3] ? w : w / 2;
+      g.line(x + .6, y(q[1]), x + len, y(q[1]), C.S, 1);
+      if (q[3]) g.line(x + w, y(q[1]), x + w + 2.4, y(s[i + 1][1]), C.S, .5);
+      if (q[2]) g.dot(x + 1.2, y(q[1]) - 2.6, .75, C.E);
+    });
+    g.line(149, H + 3, 149, H + 5.4, C.soft, .2);
+    const cap = (i, t) => g.text(1 + i * w + w / 2, H + 11, t, { size: 2.6 });
+    ['note', 'accent', 'rest', 'slide', 'slid into', 'note…', '…and tie', 'accent'].forEach((t, i) => cap(i, t));
+    g.text(1, 40.4, 'A bar is as long as its gate: half a step, longer with a tie or a slide.', { a: 'start', size: 2.6 });
+  }],
+  velStep: [132, 32, g => {
+    // plain 2.5 V; four accents in a row at the defaults, 120 BPM (doc/modlab/modes/303-vel.md)
+    const v = [2.5, 3.25, 3.61, 3.77, 3.83, 2.5, 2.5, 2.5], w = 118 / 8, x = 13, y = q => 27 - q * 5;
+    [0, 2.5, 5].forEach(q => { g.line(x, y(q), x + 118, y(q), C.line, .15); g.text(x - 2, y(q) + .9, q + ' V', { a: 'end', size: 2.5 }); });
+    v.forEach((q, i) => {
+      const acc = q > 2.5, c = acc ? C.E : C.S;
+      g.rect(x + i * w + 1.5, y(q), w - 3, q * 5, c, false);
+      g.text(x + i * w + w / 2, y(q) - 1.2, q.toFixed(2), { size: 2.5, fill: c });
+      g.text(x + i * w + w / 2, 31, acc ? 'accent' : 'plain', { size: 2.5, fill: acc ? C.E : C.soft });
+    });
+  }],
+  velEnv: [132, 32, g => {
+    const acc = [0, 1, 1, 1, 1, 0, 0, 0], w = 118 / 8, x = 13;
+    g.line(x, 27, x + 118, 27, C.line, .15);
+    // the model in engines/AcidVel.h, simplified: envelope through the accent switch, plus the charging capacitor
+    const N = 1600, dt = 1 / N * 8 * .125; let env = 0, cap = 0, last = -1; const out = [];
+    for (let i = 0; i <= N; i++) {
+      const st = Math.min(7, Math.floor(i / N * 8 + 1e-9));
+      if (st !== last) { env = 1; last = st; }
+      env *= Math.exp(-dt / .07); const path = acc[st] ? env : 0;
+      cap += path > cap ? (path - cap) * (1 - Math.exp(-dt / .117)) : -cap * (1 - Math.exp(-dt / .4));
+      out.push(.3 * path + .7 * cap);
+    }
+    const top = Math.max(...out);
+    g.path('M' + out.map((q, i) => (x + 118 * i / N).toFixed(2) + ' ' + (27 - q / top * 23).toFixed(2)).join('L'), C.E, .45);
+    acc.forEach((a, i) => { g.line(x + i * w, 26, x + i * w, 27.6, grey, .2); g.text(x + i * w + w / 2, 31, a ? 'accent' : 'plain', { size: 2.5, fill: a ? C.E : C.soft }); });
+  }],
+};
+// SLEW: grey = the source, green = the output, purple = the gate (high while it moves)
+function slew(g, mode, glide) {
+  const n = 8, x = 14, W = 116, N = 800, out = [], src = [], gate = [];
+  const f = mode === 'step' ? u => .5 + .45 * Math.sin(u * 1.1) : u => at(melody, u);
+  let v = f(0), from = v, to = v;
+  for (let i = 0; i <= N; i++) {
+    const u = i / N * n, dt = n / N, k = Math.floor(u + 1e-9), p = i === N ? 1 : u - k;
+    if (mode === 'step') {
+      if (i % (N / n) === 0 && i < N) { from = v; to = f(u); }
+      v = !glide || p >= glide ? to : from + (to - from) * p / glide;
+      gate.push(glide && p < glide ? 1 : 0);
+    } else {
+      const t = f(Math.min(u, n - .001));
+      if (mode === 'lin') v += Math.max(-dt / glide * .5, Math.min(dt / glide * .5, t - v));
+      else v += (t - v) * (1 - Math.exp(-4.6 * dt / glide));
+      gate.push(Math.abs(t - v) > .006 ? 1 : 0);
+    }
+    src.push(f(Math.min(u, n - .001))); out.push(v);
+  }
+  const pick = a => p => a[Math.min(N, Math.round(p * N))];
+  for (let i = 0; i <= n; i++) g.line(x + i * W / n, 0, x + i * W / n, 18.4, C.line, .15);
+  g.fn(pick(src), x, .5, W, 12, grey, .3, N); g.fn(pick(out), x, .5, W, 12, C.S, .5, N); g.fn(pick(gate), x, 15.6, W, 2.6, C.G, .35, N);
+  g.text(0, 4, 'source', { a: 'start', size: 2.5, fill: '#8b929d' }); g.text(0, 8, 'CV out', { a: 'start', size: 2.5, fill: C.S }); g.text(0, 18, 'gate', { a: 'start', size: 2.5, fill: C.G });
+}
+// RANDOM: each step holds its value for (1 - glide), then eases into the next one
+function rnd(g, glide) {
+  const n = 8, x = 14, W = 116;
+  const f = p => { const u = Math.min(p * n, n - 1e-6), k = Math.floor(u + 1e-9), q = u - k; return glide && q > 1 - glide ? V[k] + (V[k + 1] - V[k]) * ease((q - 1 + glide) / glide) : V[k]; };
+  for (let i = 0; i <= n; i++) g.line(x + i * W / n, 0, x + i * W / n, 19, C.line, .15);
+  g.line(x, .5 + 13 * .45, x + W, .5 + 13 * .45, C.F, .25, '1 .8');
+  g.fn(f, x, .5, W, 13, C.S, .5, 800);
+  g.fn(p => f(p) > .55 && !((p * n % 1) < .05 && f(Math.max(0, p - .012)) > .55) ? 1 : 0, x, 16, W, 2.6, C.G, .35, 800);
+  g.text(0, 8, 'CV', { a: 'start', size: 2.5, fill: C.S }); g.text(0, 18.4, 'gate', { a: 'start', size: 2.5, fill: C.G });
+}
+for (const svg of document.querySelectorAll('[data-draw]')) {
+  const d = DRAW[svg.dataset.draw], [w, h, draw] = Array.isArray(d) ? d : [30, 8, d];
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.style.width = w + 'mm'; svg.style.height = h + 'mm';
+  const g = {
+    line: (x1, y1, x2, y2, c, sw, dash) => add(svg, 'line', { x1, y1, x2, y2, stroke: c, 'stroke-width': sw, 'stroke-linecap': 'butt', ...(dash && { 'stroke-dasharray': dash }) }),
+    path: (d, c, sw) => add(svg, 'path', { d, fill: 'none', stroke: c, 'stroke-width': sw, 'stroke-linejoin': 'round' }),
+    rect: (x, y, width, height, c, solid) => add(svg, 'rect', { x, y, width, height, rx: .3, fill: solid ? c : 'none', stroke: c, 'stroke-width': solid ? 0 : .3 }),
+    circle: (cx, cy, r, c) => add(svg, 'circle', { cx, cy, r, fill: 'none', stroke: c, 'stroke-width': .3 }),
+    dot: (cx, cy, r, c) => add(svg, 'circle', { cx, cy, r, fill: c }),
+    text: (x, y, s, o = {}) => add(svg, 'text', { x, y, 'font-size': o.size || 2.6, fill: o.fill || C.soft, 'text-anchor': o.a || 'middle', 'font-weight': o.w || 400 }, s),
+    // outlined bars; the ones listed in pink have changed
+    bars: (v, x, y, w, h, c, pink = []) => v.forEach((q, i) => { const b = w / v.length; g.rect(x + i * b + b * .14, y + h * (1 - q), b * .72, h * q, pink.includes(i) ? C.E : c, false); }),
+    // f(0..1) -> level, with straight edges where it jumps
+    fn: (f, x, y, w, h, c = C.S, sw = .45, N = 240) => {
+      const P = []; let last = null;
+      for (let i = 0; i <= N; i++) {
+        const q = f(Math.min(i / N, .99999)), px = (x + w * i / N).toFixed(2);
+        if (last !== null && Math.abs(q - last) > .1) P.push([px, last]);
+        P.push([px, q]); last = q;
+      }
+      return g.path('M' + P.map(([px, q]) => px + ' ' + (y + h * (1 - q)).toFixed(2)).join('L'), c, sw);
+    },
+  };
+  draw(g);
 }
 
 // The front panel, buttons only, in the module's own layout
@@ -355,15 +870,15 @@ for (const svg of document.querySelectorAll('[data-chain]')) {
   const button = (x, y, n, c, sub) => {
     add(svg, 'circle', { cx: x, cy: y, r: 6.1, fill: 'none', stroke: c, 'stroke-width': .8 });
     T(x, y + 1.6, n, { size: n.length > 4 ? 3.1 : n.length > 3 ? 3.8 : 4.8, fill: c, w: 600 });
-    if (sub) T(x, y + 10.4, sub, { size: 3.6 });
+    if (sub) T(x, y + 10.4, sub, { size: 3.6, fill: n === 'S16' ? C.E : C.soft });
   };
   [['PLAY', 'TEMPO'], ['PATT', 'PERF'], ['PREV', 'NEXT'], ['SHIFT', 'PAGE']].forEach((r, j) => r.forEach((n, i) => button(13 + i * 17, 84 + j * 18, n, j === 2 ? '#c3c8d0' : C.G)));
   for (let i = 0; i < 8; i++) {
     button(58 + i * 18, 98, 'T' + (i + 1), C.T, ['save', '', 'route', 'MIDI'][i]);
     button(58 + i * 18, 117, 'S' + (i + 1), C.S, i === 0 ? 'main view' : '');
-    button(58 + i * 18, 136, 'S' + (i + 9), C.S);
+    button(58 + i * 18, 136, 'S' + (i + 9), C.S, i === 7 ? 'CHAIN' : '');
   }
-  T(184, 146.6, 'small print: with PAGE held', { size: 3.6, a: 'end' });
+  T(51, 146.4, 'grey small print: with PAGE held', { size: 3.6, a: 'start' });
 })();
 // make-pdf.sh reads this: does everything stay inside each page's margins?
 document.fonts.ready.then(() => {

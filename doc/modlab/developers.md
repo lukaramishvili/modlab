@@ -26,8 +26,9 @@ mkdocs serve
 
 The cheatsheet's source is `cheatsheet/modlab-cheatsheet.html`; after a change run
 `cheatsheet/make-pdf.sh`, which makes the PDF and the preview images and checks
-that everything fits its A4 page. When a control changes, change the
-cheatsheet too.
+that everything fits its A4 pages. When a control changes, change the
+cheatsheet too. A new mode gets its own page there (a `<section>` with an id)
+and its image in `cheatsheet/README.md`.
 
 ## Adding a mode
 

@@ -1,5 +1,7 @@
 # LFO mode
 
+On paper: [the LFO cheatsheet](../cheatsheet/README.md#lfo).
+
 A free-running low-frequency oscillator with 6 shapes, a bipolar output and a
 gate. Not synced to the clock yet (see Plans).
 

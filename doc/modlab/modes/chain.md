@@ -1,5 +1,7 @@
 # CHAIN mode
 
+On paper: [the CHAIN cheatsheet](../cheatsheet/README.md#chain).
+
 *Not yet tried on the module, only in the simulator.*
 
 Clocked waveforms, one looping or up to 32 in a row, each with its own

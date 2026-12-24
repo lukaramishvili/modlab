@@ -8,7 +8,7 @@ an LFO, a chain of clocked waveforms, a Turing machine or a 303.
 
 - **[Start here](start.md)**: install it and make the first sounds.
 - **[Try it in the browser](https://lukaramishvili.github.io/modlab/simulator/)**: the whole module, no hardware needed.
-- **[Cheatsheet](cheatsheet/README.md)**: two A4 pages to print.
+- **[Cheatsheet](cheatsheet/README.md)**: A4 pages to print, one for the module and one for each mode.
 - **[Controls](controls.md)**: every button.
 
 ## The modes

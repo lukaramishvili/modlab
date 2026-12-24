@@ -1,5 +1,7 @@
 # RANDOM mode
 
+On paper: [the RANDOM cheatsheet](../cheatsheet/README.md#random).
+
 A clocked random voltage that **arrives exactly on the step**, with a gate
 that is high while the voltage is above a threshold. Its values are
 rolled in advance, so when a glide starts, the engine already knows where

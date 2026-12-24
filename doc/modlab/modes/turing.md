@@ -1,5 +1,7 @@
 # TURING mode
 
+On paper: [the TURING cheatsheet](../cheatsheet/README.md#turing).
+
 A clocked shift-register sequencer in the spirit of the Music Thing Modular
 Turing Machine. It plays a loop of random values that you can lock, let
 mutate slowly, or let run fully random. The output is quantized to a scale

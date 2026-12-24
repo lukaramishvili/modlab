@@ -1,5 +1,7 @@
 # SLEW mode
 
+On paper: [the SLEW cheatsheet](../cheatsheet/README.md#slew).
+
 Glides toward a source voltage: one of the CV inputs, or another channel's
 output. The glide time is **clock-synced**: GLIDE × the clock period. So a
 glide set to 1:1 always takes one clock, at any tempo.

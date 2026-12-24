@@ -87,7 +87,7 @@ jobs:
     steps:
     - uses: actions/checkout@v4
     # the PDF on the site always comes from the cheatsheet as committed; fails
-    # if the cheatsheet doesn't fit its two A4 pages
+    # if the cheatsheet doesn't fit its A4 pages
     - name: Cheatsheet PDF
       run: CHROME=google-chrome ./doc/modlab/cheatsheet/make-pdf.sh
     # --strict: a broken link or a page missing from the menu fails the build
