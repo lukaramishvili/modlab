@@ -1,0 +1,86 @@
+# The manual at https://lukaramishvili.github.io/modlab/, made from doc/modlab/
+# (see doc/modlab/developers.md). The simulator is published next to it.
+site_name: ModLab
+site_url: https://lukaramishvili.github.io/modlab/
+site_description: Manual of ModLab, a modulation firmware for the PER|FORMER eurorack module
+repo_url: https://github.com/lukaramishvili/modlab
+repo_name: GitHub
+docs_dir: doc/modlab
+site_dir: build/site
+
+theme:
+  name: material
+  font: false
+  icon:
+    logo: material/sine-wave
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      primary: white
+      accent: pink
+      toggle: { icon: material/weather-night, name: Dark }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: black
+      accent: pink
+      toggle: { icon: material/weather-sunny, name: Light }
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+
+exclude_docs: |
+  *.sh
+  .DS_Store
+  screens/*.json
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify { kwds: { case: lower } }
+  - pymdownx.superfences
+
+validation:
+  nav: { omitted_files: warn, not_found: warn }
+  links: { not_found: warn, anchors: warn, unrecognized_links: warn }
+
+nav:
+  - Home: README.md
+  - Start here: start.md
+  - Controls: controls.md
+  - Cheatsheet: cheatsheet/README.md
+  - Simulator: https://lukaramishvili.github.io/modlab/simulator/
+  - Modes:
+      - modes/README.md
+      - LFO: modes/lfo.md
+      - CHAIN: modes/chain.md
+      - TURING: modes/turing.md
+      - SLEW: modes/slew.md
+      - RANDOM: modes/random.md
+      - "303": modes/303.md
+      - 303 VEL: modes/303-vel.md
+  - Features:
+      - features/README.md
+      - Channel strip: features/channel-strip.md
+      - GLIDE: features/glide.md
+      - Cross-modulation: features/cross-modulation.md
+      - CV inputs: features/cv-inputs.md
+      - Step edits: features/steps-on-off.md
+      - Play / pause: features/play-pause.md
+      - Tempo: features/tempo.md
+      - MIDI page: features/midi-page.md
+      - MIDI velocity: features/midi-velocity-source.md
+      - SD card: features/sd-card-storage.md
+  - For developers:
+      - developers.md
+      - State snapshots: features/state-snapshot.md
+      - Doc screenshots: features/doc-screenshots.md
+      - Screenshot states: screens/README.md
+      - MIDI out: features/desktop-midi-out.md
+      - "303: research": features/303-plan.md
+      - Look-ahead slew: lookahead-slew.md
+      - Engine refactor: engine-refactor.md

@@ -1,8 +1,9 @@
 name: ModLab
 
 # Builds the ModLab firmware (UPDATE.DAT) and the browser simulator,
-# publishes the simulator to GitHub Pages, and checks that the doc
-# screenshots match the code.
+# publishes the manual (doc/modlab/, mkdocs.yml) with the simulator in
+# /simulator/ to GitHub Pages, and checks that the doc screenshots match the
+# code.
 # One-time setup: repo Settings > Pages > Source: "GitHub Actions".
 
 on:
@@ -69,18 +70,43 @@ jobs:
         mkdir -p build/sim/www && cd build/sim/www
         emcmake cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../..
         make -j4 modlab
-    - name: Prepare site
+    - name: Collect the page
       run: |
-        mkdir -p site
-        cp build/sim/www/src/apps/modlab/modlab.{js,wasm,data} site/
-        cp build/sim/www/src/apps/modlab/modlab.html site/index.html
+        mkdir -p simulator
+        cp build/sim/www/src/apps/modlab/modlab.{js,wasm,data} simulator/
+        cp build/sim/www/src/apps/modlab/modlab.html simulator/index.html
+    - uses: actions/upload-artifact@v4
+      with:
+        name: simulator
+        path: simulator
+
+  manual:
+    name: Manual
+    needs: web
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    # the PDF on the site always comes from the cheatsheet as committed; fails
+    # if the cheatsheet doesn't fit its two A4 pages
+    - name: Cheatsheet PDF
+      run: CHROME=google-chrome ./doc/modlab/cheatsheet/make-pdf.sh
+    # --strict: a broken link or a page missing from the menu fails the build
+    - name: Build
+      run: |
+        python3 -m venv venv
+        venv/bin/pip install -q -r doc/requirements.txt
+        venv/bin/mkdocs build --strict
+    - uses: actions/download-artifact@v4
+      with:
+        name: simulator
+        path: build/site/simulator
     - uses: actions/upload-pages-artifact@v3
       with:
-        path: site
+        path: build/site
 
   deploy:
     name: Publish to GitHub Pages
-    needs: web
+    needs: manual
     runs-on: ubuntu-24.04
     environment:
       name: github-pages

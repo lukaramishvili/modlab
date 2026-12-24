@@ -26,7 +26,7 @@ internals, the scope history, the UI selection and the clock phase.
 | `Screen.h` | the screen, drawn from state alone (channel, `UiSnapshot`, history, clock). `UiTask` and the doc renderer both use it |
 | `Screen.h` `panelLeds()` | the 32 LEDs from state alone. `UiTask` and the doc renderer both use it |
 | `ModulePanel.h` | the whole front panel as an image: artwork, screen, LEDs, held buttons, `"panel"` marks (desktop only) |
-| `doc_screens.cpp`, `./doc-screens.sh` | renders `doc/modlab/screens/*.json` to PNGs (whole module and screen alone); `--check` for CI. See [../screens/README.md](../screens/README.md) |
+| `doc_screens.cpp`, `./doc-screens.sh` | renders `doc/modlab/screens/*.json` to PNGs (whole module and screen alone); `--check` for CI. See [the states](../screens/README.md) |
 | `ModLabCore.h` | `captureModule(shared, ui, snap)`, `restoreModule(snap, shared, engine, ui)`, `UiTask::redraw()` |
 | `ModLabSim.cpp` | SHIFT + PAGE (Left Shift + Left Alt) saves `modlab-state-<n>.json` in the current directory and prints it (in the browser it only prints, to the console). `MODLAB_STATE=<file>` loads a snapshot at start |
 
@@ -73,7 +73,7 @@ suspending it first).
 
 | Key | Meaning |
 |---|---|
-| `panel` | only read, never written: hands and cables for doc images (`press`, `turn`, `patch`). See [../screens/README.md](../screens/README.md#hands-and-cables-panel) |
+| `panel` | only read, never written: hands and cables for doc images (`press`, `turn`, `patch`). See [the states](../screens/README.md#hands-and-cables-panel) |
 | `run` | only read, never written: seconds (0–60) to run the module forward after loading, so a hand-written patch shows a live scope. Uses `clock`, or the internal clock at `tempo` when there is none |
 | `format`, `version` | `"modlab-state"`, `1`. `version` is required. A file from a newer version is refused |
 | `cvIn` | CV1–CV4 IN in volts (−5…5), what SLEW can follow. Held constant by `"run"` |

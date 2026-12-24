@@ -19,7 +19,7 @@ remembers the setting you chose last (GLIDE at power-on).
 
 | F | Setting | Range | Default | What it does |
 |---|---|---|---|---|
-| F1 | GLIDE | RISE 100 % … OFF … FALL 100 % | OFF | slew on rises (CCW) or falls (CW), timed to the step ([glide.md](glide.md)) |
+| F1 | GLIDE | RISE 100 % … OFF … FALL 100 % | OFF | slew on rises (CCW) or falls (CW), timed to the step ([GLIDE](glide.md)) |
 | F2 | POLAR | BI, UNI | BI | BI: the mode's swing as it is. UNI: the swing moved above its centre |
 | F3 | LEVEL | −100 … +100 % | 100 % | output scaling around 0 V; negative inverts |
 
@@ -39,7 +39,7 @@ remembers the setting you chose last (GLIDE at power-on).
 - **LEVEL** multiplies: 50 % halves the voltage, −100 % flips it. The jack
   is limited to ±5 V.
 - RANDOM's own gate THRESH compares the voltage at the jack, after POLAR and
-  LEVEL ([../modes/random.md](../modes/random.md)).
+  LEVEL ([RANDOM](../modes/random.md)).
 - Saved with the patch on the SD card, and in state JSON as
   `"glide"`, `"polar"` (`"BI"`/`"UNI"`), `"level"`.
 

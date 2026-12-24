@@ -1,9 +1,5 @@
 # SLEW mode
 
-Status: **implemented** (`slewTick` in `src/apps/modlab/engines/Slew.h`).
-Look-ahead for SLEW (gliding *before* the step so it lands on time) is not
-built yet; see Plans. RANDOM already lands on time ([random.md](random.md)).
-
 Glides toward a source voltage: one of the CV inputs, or another channel's
 output. The glide time is **clock-synced**: GLIDE × the clock period. So a
 glide set to 1:1 always takes one clock, at any tempo.
@@ -24,7 +20,7 @@ forecast is flat because it assumes the source stays where it is.*
 | F5 | DIV | /1–/16 | /1 | STEP: a new target every DIV clocks |
 
 Without a clock on CLK IN, the clock is the internal one at TEMPO (16ths;
-120 BPM = 0.125 s, [../features/tempo.md](../features/tempo.md)).
+120 BPM = 0.125 s, [tempo](../features/tempo.md)).
 
 ## How it works
 
@@ -84,7 +80,7 @@ restarts the count, so the next clock is a step. TRACK ignores clock and reset.
 - `src/apps/modlab/engines/Slew.h`: params, state (`SlewState`, its
   `slewStateFields`), `slewTick`, formatting. The GLIDE ratios: `slewGlides`.
 - Sources come in `TickIn::sources` (`EngineCommon.h`): CV1–CV4 IN, then the
-  channels' outputs of the previous tick ([../features/cv-inputs.md](../features/cv-inputs.md)).
+  channels' outputs of the previous tick ([CV inputs](../features/cv-inputs.md)).
 - The engine table row: `Engines.h` (`EngineType::Slew`; step length = DIV
   in STEP mode, 1 clock in TRACK, for GLIDE).
 - Tests (`test_engines.cpp`): STEP lands in exactly GLIDE × period, OFF is a
@@ -95,8 +91,8 @@ restarts the count, so the next clock is a step. TRACK ignores clock and reset.
 
 - **Look-ahead** for channel sources: LFO and TURING are predictable, so the
   glide could start early and land on the step, as RANDOM does. Design:
-  [../lookahead-slew.md](../lookahead-slew.md).
+  [look-ahead slew](../lookahead-slew.md).
 - CV inputs: predict from one loop ago (assume the input loops).
 - Glides longer than a step: aim at the far value, or pass through every value
-  ([../lookahead-slew.md](../lookahead-slew.md) §6).
+  ([look-ahead slew](../lookahead-slew.md) §6).
 - DIR (rise or fall only), per-step glide times on S1–S16.

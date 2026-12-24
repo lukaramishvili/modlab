@@ -33,10 +33,10 @@ says "VELOCITY FROM 4C, NOW 86"; while F4 is held, the tag and the amount.
   TURING) must give the value of *this* step.
 - **A new source starts at +100 %**: the velocity follows the source alone,
   over 1–127, and VEL doesn't matter:
-  - a CV (a channel's output, a CV input): −5 V → 1, 0 V → 64, +5 V → 127
-    (clamped beyond);
-  - a gate: low → 1, high → 127;
-  - a tap or parameter (0…1): 0 → 1, 1 → 127.
+    - a CV (a channel's output, a CV input): −5 V → 1, 0 V → 64, +5 V → 127
+      (clamped beyond);
+    - a gate: low → 1, high → 127;
+    - a tap or parameter (0…1): 0 → 1, 1 → 127.
 - **Below 100 %**, the source is added to VEL (counter-clockwise:
   subtracted), with the two zones of a parameter's amount: up to ±50 % the
   source's full swing moves the velocity by up to half its range (±63); from

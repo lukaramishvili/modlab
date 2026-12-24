@@ -33,6 +33,7 @@ USB MIDI. The browser build sends through Web MIDI: see §10.
 | CH*n* | *n* (1–8) | depends on the engine, below |
 
 **TURING → notes**
+
 - **Note-on** when a step fires its gate (the new bit is 1). Note number from
   the quantized CV: `note = 60 + round(volts × 12)` (0 V = C4 = 60), clamped to 0–127.
   Velocity 100.
@@ -42,6 +43,7 @@ USB MIDI. The browser build sends through Web MIDI: see §10.
 - Only one note per channel at a time (monophonic).
 
 **LFO → CC 1 (mod wheel)** on its channel
+
 - `value = round((volts + 5) / 10 × 127)`, clamped to 0–127.
 - Sent **only when the value changes**, and **at most every 20 ms** per channel
   (staggered by channel so all 8 don't land on the same tick).
@@ -49,6 +51,7 @@ USB MIDI. The browser build sends through Web MIDI: see §10.
 **OFF → nothing.**
 
 **Safety**
+
 - On start-up: **All Notes Off (CC 123)** on channels 1–8.
 - When a channel's engine type changes, on RST IN, and on turning a channel
   OFF: send the note-off for any note it is holding. No stuck notes, ever.
@@ -101,7 +104,7 @@ inline int voltsToCc(float volts);
 `step` and `gate`, so either:
 
 - **after the engine refactor** (recommended): these become fields of
-  `TickOut` ([engine-refactor.md](../engine-refactor.md)), and MidiOut reads them; or
+  `TickOut` ([engine refactor](../engine-refactor.md)), and MidiOut reads them; or
 - **before it**: add `bool stepped` to `Channel`, set by `stepTuring()`, and
   remove it again in the refactor.
 
@@ -193,6 +196,7 @@ says so. The page must be HTTPS or `localhost` (GitHub Pages is HTTPS).
 Choosing another port, "(no output)", or leaving the page sends All Notes Off.
 
 **How.**
+
 - `ModLabSim.cpp` (browser build only) registers a simulator output observer.
   Every MIDI message goes to `Module.modlabMidiSend()` in `web/webmidi.js`,
   linked into `modlab.js` with `--pre-js`. No inherited code changes, apart

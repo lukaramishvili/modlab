@@ -8,8 +8,9 @@ ModLab replaces the PER|FORMER's sequencer with a small, hands-on modulation
 workstation with its own UI:
 
 - **8 channels**, each driving one CV out and its gate out.
-- Each channel runs a **modulator engine**: **LFO**, **Turing machine**,
-  **SLEW** and **RANDOM**.
+- Each channel runs a **mode**: **LFO**, **CHAIN** (clocked waveforms in a
+  row), **TURING** (Turing machine), **SLEW**, **RANDOM**, **303** (acid
+  sequencer) or **303 VEL** (its accents).
 - **5 parameters per engine**, shown on screen above **F1–F5** and edited with the encoder.
 - **Cross-modulation:** any parameter can follow another channel's CV, gate,
   taps or parameters, or CV IN 1–4, with a two-zone amount dial.
@@ -19,9 +20,10 @@ workstation with its own UI:
   internal fallback.
 - Uses the CV calibration already stored on your module.
 
-**Try it in the browser:** https://lukaramishvili.github.io/modlab/
-(keyboard and mouse wheel stand in for the panel, see the
-[ModLab README](src/apps/modlab/README.md)).
+**Manual:** https://lukaramishvili.github.io/modlab/ (with a
+[cheatsheet to print](https://lukaramishvili.github.io/modlab/cheatsheet/))
+
+**Try it in the browser:** https://lukaramishvili.github.io/modlab/simulator/
 
 ### How it works
 
@@ -32,13 +34,24 @@ workstation with its own UI:
 - The same ModLab code builds for the module (`UPDATE.DAT`) and for the
   simulator (desktop and WebAssembly).
 - Every push to `master` builds the firmware (downloadable from the Actions
-  run as `modlab-UPDATE.DAT`) and republishes the browser simulator.
-- **Flashing needs no programmer:** put `UPDATE.DAT` on a FAT32 SD card, power
-  on while holding the encoder, and confirm. The bootloader and your calibration
-  are never overwritten. Flash a sequencer `UPDATE.DAT` the same way to go back.
+  run as `modlab-UPDATE.DAT`) and republishes the manual and the simulator.
 
-**Status:** proof of concept. It builds, its tests pass, it runs in the
-browser and CI is green. **It has not been tested on real hardware yet.**
+### Put it on the module
+
+No programmer needed, only a FAT32 SD card.
+
+1. Get `UPDATE.DAT`: open the newest green run on the
+   [builds page](https://github.com/lukaramishvili/modlab/actions/workflows/modlab.yml)
+   (signed in to GitHub), download `modlab-UPDATE.DAT` and unzip it. Or build it, below.
+2. Copy `UPDATE.DAT` to the root of the card and put the card in the module.
+3. Hold the encoder while you power on, and confirm the update.
+
+The bootloader and your CV calibration are never overwritten. To go back, flash
+the sequencer's `UPDATE.DAT` the same way. First steps:
+[Start here](https://lukaramishvili.github.io/modlab/start/).
+
+**Status:** in development. It runs on the module; CHAIN and the CV inputs have
+only been tried in the simulator so far.
 
 ### Plans
 
@@ -46,15 +59,25 @@ More modulator types (envelopes, clock and Euclidean gates, …). Done
 recently: **cross-modulation** (any channel, tap, parameter or CV input can
 modulate any parameter), saving to the SD card, a MIDI page.
 
-### Docs
+### For developers
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): design, hardware map, flash layout,
-  changes to inherited code, workarounds, roadmap. Start here.
-- [CLAUDE.md](CLAUDE.md): short working guide for AI-assisted development (Claude Code).
-- [src/apps/modlab/README.md](src/apps/modlab/README.md): controls, parameters, build and flash.
-- [doc/modlab/modes/](doc/modlab/modes/README.md): every mode (OFF, LFO, TURING, SLEW, RANDOM) and all controls.
-- [doc/modlab/features/](doc/modlab/features/README.md): one page per feature (cross-modulation, MIDI page,
-  SD card saving, play / pause, steps on / off, GLIDE, …), and plans (e.g. [look-ahead slew](doc/modlab/lookahead-slew.md)).
+```
+git clone --recursive https://github.com/lukaramishvili/modlab.git && cd modlab
+
+# engine tests, no hardware or toolchain needed
+(cd src/apps/modlab && g++ -std=c++17 -I. test_engines.cpp -o /tmp/t && /tmp/t)
+
+# firmware (arm-none-eabi-gcc) -> src/apps/modlab/UPDATE.DAT in the build directory
+mkdir -p build/stm32/release && cd build/stm32/release
+cmake -DCMAKE_TOOLCHAIN_FILE=./cmake/arm.cmake -DCMAKE_BUILD_TYPE=Release -DPLATFORM=stm32 ../../..
+make -j modlab
+```
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): design, hardware map, workarounds, roadmap. Read it first.
+- [src/apps/modlab/README.md](src/apps/modlab/README.md): the source files, and the desktop and browser simulator builds.
+- [doc/modlab/developers.md](doc/modlab/developers.md): adding a mode or a feature page, how the manual is built, design notes.
+- [doc/modlab/](doc/modlab/README.md): the manual's source.
+- [CLAUDE.md](CLAUDE.md): the short guide for AI-assisted work.
 
 ---
 

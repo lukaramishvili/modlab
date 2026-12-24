@@ -90,6 +90,14 @@
         bar.appendChild(button);
         bar.appendChild(select);
         bar.appendChild(status);
+        // published next to the manual (.github/workflows/modlab.yml): a way there
+        if (/\/simulator\/$/.test(location.pathname)) {
+            var manual = document.createElement('a');
+            manual.href = '../';
+            manual.textContent = 'Manual';
+            manual.style.cssText = 'margin-left: 16px;';
+            bar.appendChild(manual);
+        }
 
         // keep keyboard focus off the controls: the simulator reads the keyboard
         button.onclick = function () { button.blur(); enable(); };

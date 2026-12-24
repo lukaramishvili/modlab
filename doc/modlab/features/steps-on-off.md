@@ -58,7 +58,7 @@ view the header shows "2 EDITS" while the channel has edited steps.
 - Edits are **saved** to the SD card like any edit (5 s after the last one),
   and kept in state JSON as `stepGate` and `stepNote`.
 - Only TURING has these edits. 303 steps are edited as notes of a pattern
-  ([../modes/303.md](../modes/303.md)).
+  ([303](../modes/303.md)).
 
 ## In the code
 

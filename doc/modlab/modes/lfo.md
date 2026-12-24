@@ -1,7 +1,5 @@
 # LFO mode
 
-Status: **implemented** (`lfoTick` in `src/apps/modlab/engines/Lfo.h`).
-
 A free-running low-frequency oscillator with 6 shapes, a bipolar output and a
 gate. Not synced to the clock yet (see Plans).
 
@@ -59,20 +57,20 @@ Phase runs from 0 to 1 per cycle. All shapes are bipolar (−1…+1) before DEPT
 - **CC** (the default): a CC following the output: −5 V → 0, 0 V → 64,
   +5 V → 127. By default CC 1 (mod wheel) on MIDI channel *n*; the CC number,
   MIDI channel or OFF are set on the MIDI page (PAGE + T4, see
-  [../features/midi-page.md](../features/midi-page.md)). Sent only when the
+  [MIDI page](../features/midi-page.md)). Sent only when the
   value changes, at most every 20 ms (50 per second).
 - **NOTE** (F1 on the MIDI page), THRESH GATE (the default): a note per gate. It starts when the gate
   rises, at the start of each cycle, with the pitch of the CV at that moment
   (1 V/oct, 0 V = C4, to the nearest semitone), and ends when the gate falls,
   so **WIDTH is the note length** (a share of the cycle).
-  - With a periodic shape, the CV at the start of the cycle is the same
-    every time, so it's the same note (set by OFFSET). **S&H** gives a new
-    random pitch every cycle. Cross-modulating OFFSET or DEPTH from another
-    channel moves the pitch.
-  - THRESH a voltage instead: a note while the CV is above it, one per
-    crossing (e.g. the top of a sine).
-  - The velocity is VEL, or from a source (SHIFT + F4,
-    [../features/midi-velocity-source.md](../features/midi-velocity-source.md)).
+    - With a periodic shape, the CV at the start of the cycle is the same
+      every time, so it's the same note (set by OFFSET). **S&H** gives a new
+      random pitch every cycle. Cross-modulating OFFSET or DEPTH from another
+      channel moves the pitch.
+    - THRESH a voltage instead: a note while the CV is above it, one per
+      crossing (e.g. the top of a sine).
+    - The velocity is VEL, or from a source (SHIFT + F4,
+      [MIDI velocity](../features/midi-velocity-source.md)).
 
 ![CH1 LFO, S&H, playing notes; velocity from CH2](../screens/midi-lfo-notes-screen.png)
 
@@ -100,5 +98,5 @@ Phase runs from 0 to 1 per cycle. All shapes are bipolar (−1…+1) before DEPT
 
 - **Tempo sync:** RATE as a clock ratio (for example 1/4, 1 bar, 4 bars).
 - **Look-ahead slew:** the LFO is fully predictable, so a glide can land on the
-  beat. See [../lookahead-slew.md](../lookahead-slew.md).
+  beat. See [look-ahead slew](../lookahead-slew.md).
 - **Cross-modulation:** RATE, DEPTH and the other parameters as modulation targets.

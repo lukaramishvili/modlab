@@ -6,8 +6,8 @@ an LFO and CV/Gate 2 is a Turing machine.
 
 It runs on the module and in the browser simulator, from the same code.
 
-**Status: proof of concept.** It builds for the module and runs in the
-simulator. It has **not been run on real hardware yet**.
+**Status:** it runs on the module. CHAIN and the CV inputs have only been tried
+in the simulator so far.
 
 ## Controls
 

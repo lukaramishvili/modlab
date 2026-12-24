@@ -1,8 +1,8 @@
 # 303: an acid sequencer engine pair (research and design)
 
 Status: **implemented** as designed here (branch `plan-303`), not yet tried
-on the module. User pages: [../modes/303.md](../modes/303.md) and
-[../modes/303-vel.md](../modes/303-vel.md). Where the build differs from the
+on the module. User pages: [303](../modes/303.md) and
+[303 VEL](../modes/303-vel.md). Where the build differs from the
 plan below, §0 says so.
 
 ## 0. As built: differences from the plan
@@ -292,7 +292,7 @@ already ticked when channel X ticks. Plan:
   takes an optional `const Channel *prev`; `EngineTask` passes
   `&channels[i-1]` for engines with `linkPrev`.
 - This is not the cross-modulation matrix
-  ([cross-modulation.md](cross-modulation.md)), which reads a snapshot of the
+  ([cross-modulation](cross-modulation.md)), which reads a snapshot of the
   previous tick's sources (1 ms delay). The pair must stay sample-aligned, so
   the gate and velocity change in the same millisecond. Document the
   difference.
@@ -393,13 +393,13 @@ workflow so it feels the same as the stock firmware:
   replacements such as the Quicksilver. Undoing the last fill per channel is
   cheap (48 bytes): press the encoder again while still holding PATT. Its rules are fixed in code (from TB-3PO, then tuned by
   ear):
-  - time list: about 60 % notes; otherwise a tie (35 % after a sounding step)
-    or a rest;
-  - pitch list: repeat the previous pitch 30 % of the time, otherwise a note
-    from SCALE (page 2), rooted on C;
-  - octave: 20 % UP, 20 % DOWN;
-  - accent: 16 %, 7 % right after an accent;
-  - slide: 18 %, 10 % right after a slide.
+    - time list: about 60 % notes; otherwise a tie (35 % after a sounding step)
+      or a rest;
+    - pitch list: repeat the previous pitch 30 % of the time, otherwise a note
+      from SCALE (page 2), rooted on C;
+    - octave: 20 % UP, 20 % DOWN;
+    - accent: 16 %, 7 % right after an accent;
+    - slide: 18 %, 10 % right after a slide.
   Pitch and time lists are drawn **independently**, as on the 303, so the
   phrase walks through the pitch list ("remarkable phrases being created by
   accident").
@@ -543,20 +543,20 @@ for that part passing, so the work can be committed along the way. The order
 is for dependencies only; none of it is a throwaway stage.
 
 1. **Shared structures** (`EngineCommon.h`, `Engines.h`):
-   - `TickOut::events` and `stepSeconds`, `TickIn::link`;
-   - `EngineDesc::linkPrev`; type stepping that skips VEL where it can't link;
-   - taps (`TapInfo`, `TickOut::taps`) as in cross-modulation.md, if they
-     are not already there;
-   - **parameter pages**: `EngineDesc` gets a page count, `ParamInfo` tables
-     grow to 5 × pages, and PAGE (key 31) switches pages in the UI. This is
-     generic and used by any engine. PAGE is unused on hardware today. In
-     the simulator a PAGE press saves a state JSON (the doc-screen tool,
-     `ModLabSim.cpp`); that moves to SHIFT + PAGE.
-   - the **pattern data**: 16 slots per `Channel`, the playing and edit
-     pattern index, queued and latched switch requests, and a clipboard; in
-     the snapshot and JSON, and saved to SD with the module;
-   - `Command` kinds for pattern switch (synced, immediate, latched, cancel),
-     copy, paste, init, random fill, undo and step edits.
+    - `TickOut::events` and `stepSeconds`, `TickIn::link`;
+    - `EngineDesc::linkPrev`; type stepping that skips VEL where it can't link;
+    - taps (`TapInfo`, `TickOut::taps`) as in cross-modulation.md, if they
+      are not already there;
+    - **parameter pages**: `EngineDesc` gets a page count, `ParamInfo` tables
+      grow to 5 × pages, and PAGE (key 31) switches pages in the UI. This is
+      generic and used by any engine. PAGE is unused on hardware today. In
+      the simulator a PAGE press saves a state JSON (the doc-screen tool,
+      `ModLabSim.cpp`); that moves to SHIFT + PAGE.
+    - the **pattern data**: 16 slots per `Channel`, the playing and edit
+      pattern index, queued and latched switch requests, and a clipboard; in
+      the snapshot and JSON, and saved to SD with the module;
+    - `Command` kinds for pattern switch (synced, immediate, latched, cancel),
+      copy, paste, init, random fill, undo and step edits.
 2. **`engines/Acid.h`**: §3 playback (two lists, gate timing with the 2 ms
    off-latency, ties, slides with RC glide, triplet time, pattern switching
    at the end of the pattern) and random fill. Its `StateField` list,

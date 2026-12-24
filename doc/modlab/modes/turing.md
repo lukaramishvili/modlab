@@ -1,7 +1,5 @@
 # TURING mode
 
-Status: **implemented** (`turingStep` in `src/apps/modlab/engines/Turing.h`).
-
 A clocked shift-register sequencer in the spirit of the Music Thing Modular
 Turing Machine. It plays a loop of random values that you can lock, let
 mutate slowly, or let run fully random. The output is quantized to a scale
@@ -28,7 +26,7 @@ turn** to give it a note of its own (starting from the previous step's
 note). **Only that step changes**: the edits sit on top of the machine and
 stay until you clear them (hold S*n* + F5). SHIFT + tap writes the gate into
 the machine instead, the classic way, which also moves the next 7 notes.
-See [../features/steps-on-off.md](../features/steps-on-off.md).
+See [step edits](../features/steps-on-off.md).
 
 Per-step **levels** (0–100 %, in 5 % steps, default 100 %): hold S1–S16,
 press F2 and turn. The screen shows bars for the loop while a step is held:
@@ -109,7 +107,7 @@ like any edit (5 s after the last one).
 ## MIDI out
 
 - **Notes** on MIDI channel *n*, velocity 100, one at a time, by default. The
-  MIDI page (PAGE + T4, see [README](README.md)) sets the MIDI channel and
+  MIDI page (PAGE + T4, see [README](../controls.md#the-midi-page-page--t4)) sets the MIDI channel and
   velocity, or switches to a CC following the CV, or OFF.
 - A step that fires the gate plays a note-on; the note lasts **until the next
   step** (not the 10 ms gate). A step that doesn't fire ends the previous note,
@@ -156,6 +154,6 @@ like any edit (5 s after the last one).
 
 - **Look-ahead slew:** the register and pre-rolled random numbers make the
   Turing machine predictable, so glides can land on the step. See
-  [../lookahead-slew.md](../lookahead-slew.md).
+  [look-ahead slew](../lookahead-slew.md).
 - **Cross-modulation:** for example an LFO modulating FLIP or RANGE.
 - Possibly a ROOT/transpose setting, gate length, and bipolar output.

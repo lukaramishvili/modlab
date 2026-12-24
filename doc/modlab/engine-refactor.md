@@ -131,7 +131,7 @@ headless screenshot check of CH1/CH2.
 
 - **Per-channel RNG.** Today all channels share one `Rng`, so one channel's
   randomness depends on the others. Look-ahead slew wants per-channel,
-  pre-rolled randomness ([lookahead-slew.md](lookahead-slew.md) §3).
+  pre-rolled randomness ([look-ahead slew](lookahead-slew.md) §3).
   Recommendation: **not in this refactor** (it changes outputs and would break
   the golden test). Do it as its own commit right after, with a new golden checksum.
 - **Step levels for other engines.** `stepLevel` stays in `Channel`; engines

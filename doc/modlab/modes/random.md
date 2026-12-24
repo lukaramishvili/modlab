@@ -1,13 +1,11 @@
 # RANDOM mode
 
-Status: **implemented** (`randomTick` in `src/apps/modlab/engines/Random.h`).
-
 A clocked random voltage that **arrives exactly on the step**, with a gate
 that is high while the voltage is above a threshold. Its values are
 rolled in advance, so when a glide starts, the engine already knows where
 it's going and when the next step is due. So the glide starts early and lands
 on the step, instead of starting at the step and arriving late. That is the
-"time travel" glide from [../lookahead-slew.md](../lookahead-slew.md).
+"time travel" glide from [look-ahead slew](../lookahead-slew.md).
 
 ![CH4 RANDOM: smooth random that reaches each new value exactly on the step](../screens/random-smooth.png)
 
@@ -92,7 +90,7 @@ THRESH, not on the step.
 ## Clock and reset
 
 A step on every clock: CLK IN, or the internal clock at TEMPO
-([../features/tempo.md](../features/tempo.md)). RST IN restarts the glide
+([tempo](../features/tempo.md)). RST IN restarts the glide
 timing.
 
 ## Patch ideas

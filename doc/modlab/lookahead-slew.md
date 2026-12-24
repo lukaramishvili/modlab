@@ -2,7 +2,7 @@
 
 Status: **partly implemented.** RANDOM mode does the on-time arrival with a
 pre-rolled queue (§3 "RAND", phase 2 of §9), see
-[modes/random.md](modes/random.md). SLEW mode exists but is still reactive (phase 1).
+[RANDOM](modes/random.md). SLEW mode exists but is still reactive (phase 1).
 The rest are design notes. Open questions are marked **OPEN**.
 
 ## 1. Terms

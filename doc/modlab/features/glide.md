@@ -34,7 +34,7 @@ The header shows "GLIDE RISE 60%" while GLIDE is set.
   notes take the target pitch.
 - Without a clock on CLK IN, GLIDE times against the internal clock at TEMPO.
 - GLIDE is saved with the patch and kept when the mode changes. It comes
-  after POLAR and LEVEL ([channel-strip.md](channel-strip.md)).
+  after POLAR and LEVEL ([channel strip](channel-strip.md)).
 
 Ideas: RISE on a TURING for a 303-style slide up only; FALL on an LFO square
 for a sharp attack with a soft release.

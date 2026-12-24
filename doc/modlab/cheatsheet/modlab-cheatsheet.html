@@ -2,6 +2,7 @@
 <!--
   ModLab cheatsheet: two A4 landscape pages. This file is the source; the PDF is made from it:
     ./doc/modlab/cheatsheet/make-pdf.sh
+  which also checks that everything fits its A4 page.
   Text markup used below (turned into drawings by the script at the end):
     [T1] [S9-S13] [F2] [ENC] [SHIFT] ...   a button, coloured by its family
     data-wave="5"                          a waveform icon (0 HIGH .. 7 INV TRI)
@@ -12,11 +13,14 @@
 <head>
 <meta charset="utf-8">
 <title>ModLab cheatsheet</title>
+<meta name="viewport" content="width=1180">
 <style>
+  /* the font comes with the page, so it breaks lines the same on every computer */
+  @font-face { font-family: "Nunito Sans"; src: url("font/NunitoSans.woff2") format("woff2"); font-weight: 300 700; }
   @page { size: A4 landscape; margin: 0; }
   :root { --t:#2b7de0; --s:#10a05a; --f:#ee7d11; --e:#d9367f; --g:#7b50df; --ink:#2c3038; --soft:#7d8490; --line:#dfe3e8; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #fff; color: var(--ink); font: 8.4pt/1.42 "Avenir Next", "Helvetica Neue", "Segoe UI", Arial, sans-serif; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 8.4pt/1.42 "Nunito Sans", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .page { width: 297mm; height: 209.5mm; padding: 9mm 11mm 8mm; position: relative; overflow: hidden; break-after: page; }
   .page:last-of-type { break-after: auto; }
   header { display: flex; align-items: baseline; gap: 5mm; padding-bottom: 2.2mm; margin-bottom: 4mm; position: relative; }
@@ -38,7 +42,7 @@
   .soft { color: var(--soft); }
   .note { color: var(--soft); font-size: 7.8pt; margin: 1.5mm 0 0; }
   svg { display: block; overflow: visible; }
-  .modes td { padding: 1mm 1.5mm 1mm 0; }
+  .modes td { padding: .75mm 1.5mm .75mm 0; }
   .modes b { font-weight: 600; }
   .pads { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2.6mm; }
   .pad { border: .3mm solid var(--s); border-radius: 1.6mm; padding: 1.3mm 1mm 1.2mm; text-align: center; height: 17.5mm; }
@@ -57,9 +61,29 @@
   ol { margin: 0; padding: 0; list-style: none; counter-reset: n; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5mm; }
   ol li { counter-increment: n; padding-left: 7mm; position: relative; line-height: 1.5; }
   ol li::before { content: counter(n); position: absolute; left: 0; top: -.4mm; font-size: 16pt; font-weight: 300; color: var(--e); line-height: 1; }
+  .fr { font-size: 75%; } .fr sup, .fr sub { font-size: 90%; line-height: 0; }
+  nav { display: none; }
+  @media screen {
+    body { background: #eceef1; padding-bottom: 8mm; }
+    .page { background: #fff; margin: 0 auto 8mm; box-shadow: 0 1px 5px rgba(0, 0, 0, .18); }
+    nav { display: flex; gap: 10px; align-items: center; width: 297mm; margin: 0 auto; padding: 14px 0; font-size: 14px; color: var(--soft); }
+    nav a, nav button { font: inherit; color: var(--t); background: #fff; border: 1px solid var(--t); border-radius: 6px; padding: 5px 13px; text-decoration: none; cursor: pointer; }
+    nav span { margin-left: auto; font-size: 13px; }
+    /* #preview-1, #preview-2: one page alone, for the images make-pdf.sh takes */
+    body.preview { background: #fff; padding: 0; }
+    body.preview nav, body.preview .page:not(.shown) { display: none; }
+    body.preview .page { margin: 0; box-shadow: none; }
+  }
 </style>
 </head>
 <body>
+<!-- on screen only, never printed -->
+<nav>
+  <a href="./">&larr; Manual</a>
+  <button type="button" onclick="document.fonts.ready.then(() => print())">Print</button>
+  <a href="modlab-cheatsheet.pdf" download>Download PDF</a>
+  <span>2 pages, A4 landscape, 100 % scale. If your printer dialog disagrees, print the PDF.</span>
+</nav>
 
 <section class="page">
   <header>
@@ -94,7 +118,7 @@
           <tr><td>[SHIFT] + [PLAY]</td><td>all channels to step 1</td></tr>
           <tr><td>hold [TEMPO] + turn</td><td>tempo, 1 BPM a click</td></tr>
           <tr><td>… and push [ENC]</td><td>0.1 BPM a click</td></tr>
-          <tr><td class="soft">CLK IN</td><td>one pulse = one step; replaces TEMPO</td></tr>
+          <tr><td class="soft">CLK IN</td><td>one step a pulse, no TEMPO</td></tr>
           <tr><td class="soft">RST IN</td><td>back to step 1</td></tr>
         </table>
       </div>
@@ -204,7 +228,7 @@
         <tr><th></th><th>1/2</th><th>1/4</th><th>1/8</th><th>1/16</th><th>1/32</th></tr>
         <tr><td>plain</td><td>8</td><td>4</td><td>2</td><td>1</td><td>½</td></tr>
         <tr><td>[DOT]</td><td>12</td><td>6</td><td>3</td><td>1½</td><td>¾</td></tr>
-        <tr><td>[PERF] triplet</td><td>5⅓</td><td>2⅔</td><td>1⅓</td><td>⅔</td><td>⅓</td></tr>
+        <tr><td>[PERF] triplet</td><td>5<span class='fr'><sup>1</sup>/<sub>3</sub></span></td><td>2<span class='fr'><sup>2</sup>/<sub>3</sub></span></td><td>1<span class='fr'><sup>1</sup>/<sub>3</sub></span></td><td><span class='fr'><sup>2</sup>/<sub>3</sub></span></td><td><span class='fr'><sup>1</sup>/<sub>3</sub></span></td></tr>
         <tr><td>tap [PATT] slow</td><td>8</td><td>16</td><td>32</td><td>64</td><td>128</td></tr>
       </table>
       <h2 style="--c:var(--g); margin-top:4.5mm">Without a chain</h2>
@@ -239,6 +263,11 @@
 </section>
 
 <script>
+const preview = location.hash.match(/^#preview-([12])$/);
+if (preview) {
+  document.body.classList.add('preview');
+  document.querySelectorAll('.page')[preview[1] - 1].classList.add('shown');
+}
 const NS = 'http://www.w3.org/2000/svg';
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const C = { T: css('--t'), S: css('--s'), F: css('--f'), E: css('--e'), G: css('--g'), soft: css('--soft'), line: css('--line') };
@@ -294,7 +323,7 @@ for (const svg of document.querySelectorAll('[data-chain]')) {
 (() => {
   const host = document.getElementById('panel'), svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 236 150'); svg.style.width = '118mm'; svg.style.height = '75mm'; host.appendChild(svg);
-  const F = '"Avenir Next","Helvetica Neue",Arial,sans-serif';
+  const F = '"Nunito Sans",Arial,sans-serif';
   const T = (x, y, s, o = {}) => add(svg, 'text', { x, y, 'font-size': o.size || 5, fill: o.fill || C.soft, 'text-anchor': o.a || 'middle', 'font-family': F, 'font-weight': o.w || 400 }, s);
   add(svg, 'rect', { x: .5, y: .5, width: 235, height: 149, rx: 4, fill: 'none', stroke: '#c9ced6', 'stroke-width': .5 });
   // jacks
@@ -336,6 +365,18 @@ for (const svg of document.querySelectorAll('[data-chain]')) {
   }
   T(184, 146.6, 'small print: with PAGE held', { size: 3.6, a: 'end' });
 })();
+// make-pdf.sh reads this: does everything stay inside each page's margins?
+document.fonts.ready.then(() => {
+  const bad = [];
+  document.querySelectorAll('.page').forEach((page, i) => {
+    const p = page.getBoundingClientRect(), mm = p.width / 297;
+    for (const el of page.querySelectorAll('*')) {
+      const r = el.getBoundingClientRect();
+      if (r.width && (r.right > p.right - 9 * mm || r.bottom > p.bottom - 6 * mm)) bad.push(`page ${i + 1}: ${el.tagName} "${(el.textContent || '').trim().slice(0, 30)}"`);
+    }
+  });
+  document.body.dataset.fit = !document.fonts.check('12px "Nunito Sans"') ? 'font missing' : bad.length ? bad.slice(0, 5).join('; ') : 'ok';
+});
 </script>
 </body>
 </html>

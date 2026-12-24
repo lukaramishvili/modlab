@@ -1,11 +1,5 @@
 # Cross-modulation: wiring one channel into another's parameters
 
-Status: **implemented** (desktop simulator tested; not yet on a real module).
-Built as planned, with the differences listed in §12. Code: `Modulation.h`
-(sources, the amount dial), `Picker.h` (the pickers' tiles), `Screen.h`
-(drawing), `ModLabCore.h` (input, the engine task). How to use it:
-[modes/README.md](../modes/README.md#cross-modulation).
-
 ## 1. Goal
 
 Any parameter of any channel can be driven by a **source**: another channel's
@@ -91,6 +85,7 @@ Continuous at `m = 0.5`. Computed per tick in `EngineTask::effectiveParams()`,
 never written back into `params[]`, so the column keeps showing the base value.
 
 Examples (FLIP 0–100, base 20, CH1 sine LFO as source):
+
 - **+25 %**: 20 + 0.5 × v × 50 → 0…45 (clamped below).
 - **+50 %**: 20 + v × 50 → 0…70, the full add zone.
 - **+100 %**: the LFO alone: 0…100 across its cycle.
@@ -299,7 +294,7 @@ Size: about 600–800 lines including tests. Time: about 1.5–2 hours.
   F4 on the MIDI page opens the same source picker, hold F4 + turn the
   amount. It starts at +100 % (the source alone). It is read when a note
   plays, from that tick's values rather than the previous tick's
-  ([modes/README.md](../modes/README.md#the-midi-page-page--t4)).
+  ([controls](../controls.md#the-midi-page-page--t4)).
 
 ## 11. Open points
 

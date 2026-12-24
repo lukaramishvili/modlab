@@ -303,7 +303,8 @@ F10 = toggle a running clock on CLK IN, F11 = pulse RST IN.
 | Desktop simulator | `mkdir -p build/sim/release && cd build/sim/release && cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sim ../../.. && make -j modlab && ./src/apps/modlab/modlab`. Needs SDL2 (`brew install sdl2`) and OpenGL 3.2. Run it from the build directory: it loads `./assets` |
 | Doc screenshots | `./doc-screens.sh` renders `doc/modlab/screens/*.json` → PNGs; commit them with the change. `--check` only verifies |
 | CI | every push to `master` runs `modlab.yml`: firmware artifact `modlab-UPDATE.DAT`, WebAssembly build, deploy to GitHub Pages, doc screenshot check |
-| Live simulator | https://lukaramishvili.github.io/modlab/ |
+| Manual (`mkdocs.yml`, from `doc/modlab/`) | https://lukaramishvili.github.io/modlab/ |
+| Live simulator | https://lukaramishvili.github.io/modlab/simulator/ |
 | Flash | `UPDATE.DAT` on a FAT32 SD card, power on holding the encoder, confirm |
 
 Submodules: the firmware needs only `src/platform/stm32/libs/libopencm3`. The
@@ -330,7 +331,7 @@ Toolchains used and verified:
 | Runs in a real browser (headless Chrome): screen, keys, encoder, step LEDs | ✅ checked on a local Emscripten 3.1.6 build. The CI build (3.1.74) crashed at start-up until the stack fix in `1c2860d0` |
 | CI (`modlab.yml`) firmware + web + Pages | ✅ green |
 | Doc screenshots: clang and gcc on macOS and Ubuntu CI give byte-identical PNGs | ✅ checked (screen images; module images from the next CI run) |
-| **Runs on real hardware** | ❌ **not yet tested** |
+| **Runs on real hardware** | ✅ stable since the freeze fixes of 17 December 2026; CHAIN and the CV inputs not yet tried |
 | Desktop simulator window (macOS) | ✅ builds and runs |
 | Desktop simulator MIDI out (macOS) | ✅ a CoreMIDI listener on "ModLab" received TURING notes on ch 2 (balanced on/off) and CC 1 on ch 1 |
 | Browser simulator MIDI out (Web MIDI) | ✅ headless Chrome → IAC bus: notes and CCs arrive, note-on timing within 0.07 ms of the clock grid (4 ms spread unscheduled); switching output sends All Notes Off last |
@@ -409,7 +410,7 @@ parameters change.
   README); a feature gets a page in `doc/modlab/features/` and a row in
   [doc/modlab/features/README.md](doc/modlab/features/README.md), which also
   says how to write one. New controls go in the controls tables of
-  `doc/modlab/modes/README.md` and `src/apps/modlab/README.md`.
+  `doc/modlab/controls.md`, the cheatsheet and `src/apps/modlab/README.md`.
 
 ## 9. Roadmap
 
@@ -420,7 +421,8 @@ patterns on PATT and a second parameter page on PAGE: see
 
 Planned direction. Items are ordered roughly by dependency, not by priority.
 
-1. **First hardware run** with the checklist in §6. Fix whatever it reveals.
+1. ~~**First hardware run**~~ Done, December 2026. CHAIN and the CV inputs still
+   have to be tried on the module.
 2. **More modulator types.** Done: SLEW (slew/lag, clocked S&H of CV inputs
    and channels), RANDOM (smooth random, on-time glides), 303 + 303 VEL
    ([doc/modlab/modes/303.md](doc/modlab/modes/303.md)), CHAIN

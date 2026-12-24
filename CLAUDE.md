@@ -53,7 +53,8 @@ needs `CMAKE_POLICY_VERSION_MINIMUM=3.5` for the inherited CMakeLists.
 
 Submodules: `git submodule update --init --recursive`. Pushing to `master`
 runs `.github/workflows/modlab.yml`, which builds the firmware artifact and
-publishes the simulator to https://lukaramishvili.github.io/modlab/
+publishes the manual (`mkdocs.yml`, from `doc/modlab/`) to
+https://lukaramishvili.github.io/modlab/ and the simulator to `/simulator/` there
 
 ## Rules that prevent real bugs
 
@@ -82,7 +83,9 @@ publishes the simulator to https://lukaramishvili.github.io/modlab/
   `ALLOW_MEMORY_GROWTH`, `STACK_SIZE=5MB` and `--pre-js web/webmidi.js`.
   Don't "simplify" these away.
 - When a mode's parameters or behaviour change, update its page in
-  `doc/modlab/modes/`. After any change to what the screen shows, run
+  `doc/modlab/modes/`. When a control changes, update `doc/modlab/controls.md` and
+  the cheatsheet (`doc/modlab/cheatsheet/modlab-cheatsheet.html`, then
+  `make-pdf.sh`). New doc pages go in the `mkdocs.yml` menu. After any change to what the screen shows, run
   `./doc-screens.sh` and commit the changed PNGs in the same commit (CI
   checks). A new mode needs a state in `doc/modlab/screens/`.
 - Every firmware change must build for both `stm32` and `sim`. Add tests to
@@ -90,6 +93,6 @@ publishes the simulator to https://lukaramishvili.github.io/modlab/
 
 ## Status
 
-Builds, unit tests pass, runs in the browser, CI green. **Not yet tested on
-the real module.** Next up (see ARCHITECTURE.md §9): first hardware run, more
-modulator types (the engine refactor and cross-modulation are done).
+Builds, unit tests pass, runs in the browser, CI green. Runs on the module
+(since December 2026); **CHAIN and the CV inputs are not yet tried there.** Next
+up (see ARCHITECTURE.md §9): more modulator types.

@@ -16,9 +16,9 @@ rest of the ramp.*
 | Control | Simulator | Action |
 |---|---|---|
 | patch CV1–CV4 IN | drag the CV1 IN–CV4 IN knobs below the panel (−5 to +5 V) | the input voltage |
-| SLEW, F1 SOURCE | F1, wheel | IN1–IN4: follow a CV input ([slew.md](../modes/slew.md)) |
-| SHIFT + F1–F5, then the CV IN 1–4 tiles | Left Shift + F1–F5, wheel, click | modulate a parameter by a CV input, tag "I1"–"I4" ([cross-modulation.md](cross-modulation.md)) |
-| MIDI page: SHIFT + F4, then a CV IN tile | Left Shift + F4 | a note's velocity from a CV input ([midi-velocity-source.md](midi-velocity-source.md)) |
+| SLEW, F1 SOURCE | F1, wheel | IN1–IN4: follow a CV input ([SLEW](../modes/slew.md)) |
+| SHIFT + F1–F5, then the CV IN 1–4 tiles | Left Shift + F1–F5, wheel, click | modulate a parameter by a CV input, tag "I1"–"I4" ([cross-modulation](cross-modulation.md)) |
+| MIDI page: SHIFT + F4, then a CV IN tile | Left Shift + F4 | a note's velocity from a CV input ([MIDI velocity](midi-velocity-source.md)) |
 
 ## Behaviour
 
@@ -56,4 +56,4 @@ rest of the ramp.*
 - No per-input calibration or smoothing. An input attenuator / offset per
   source is a plan.
 - SLEW could predict a CV input from one loop ago
-  ([../lookahead-slew.md](../lookahead-slew.md)).
+  ([look-ahead slew](../lookahead-slew.md)).

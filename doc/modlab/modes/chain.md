@@ -1,7 +1,6 @@
 # CHAIN mode
 
-Status: **implemented** (`chainTick` in `src/apps/modlab/engines/Chain.h`), not
-yet tried on the module.
+*Not yet tried on the module, only in the simulator.*
 
 Clocked waveforms, one looping or up to 32 in a row, each with its own
 length. It follows the Acid Rain Maestro, so its tutorials mostly apply. One step =
@@ -20,7 +19,7 @@ one clock = a 16th note.
 | S16 | start a chain; again: finish and play it |
 | tap PATT | SLOW: the lengths become 8, 16, 32, 64, 128 steps |
 | PERF | TRIPLET: length × 2/3 |
-| hold PATT | the pattern page ([303.md](303.md#the-pattern-page-hold-patt)): 16 chains per channel. PATT + S*n* switches every 303 and CHAIN channel, PATT + T*x* + S*n* only that one. It opens after a quarter second, or at once with another button |
+| hold PATT | the pattern page ([303](303.md#the-pattern-page-hold-patt)): 16 chains per channel. PATT + S*n* switches every 303 and CHAIN channel, PATT + T*x* + S*n* only that one. It opens after a quarter second, or at once with another button |
 
 **Without a chain** each button changes the channel at once, in time. A
 waveform tap replaces the slot's chain with that one waveform (PATT + SHIFT +

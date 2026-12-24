@@ -20,8 +20,8 @@ To add an image: write `<mode>-<what>.json` in `doc/modlab/screens/` (or
 capture one with SHIFT + PAGE), run `./doc-screens.sh`, and link the PNG. The state
 format, including `"run"`, `"cvIn"`, captions and the `"panel"` marks
 (pressed buttons, an encoder arrow, patch cables), is in
-[../screens/README.md](../screens/README.md) and
-[state-snapshot.md](state-snapshot.md).
+[the states](../screens/README.md) and
+[state snapshots](state-snapshot.md).
 
 ## Behaviour
 

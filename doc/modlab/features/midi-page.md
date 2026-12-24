@@ -1,7 +1,7 @@
 # The MIDI page
 
 Each channel sends MIDI from the MIDI OUT jack (in the simulators, a virtual
-port or Web MIDI: [desktop-midi-out.md](desktop-midi-out.md)). The MIDI page
+port or Web MIDI: [MIDI out](desktop-midi-out.md)). The MIDI page
 sets what it sends: notes, a CC, or nothing, on which MIDI channel, with
 which velocity, and in NOTE mode what makes a note (THRESH). Every mode can
 play notes.
@@ -51,15 +51,15 @@ same reading left of the voltage, for any channel sending MIDI.
   one note.
 - **THRESH GATE, LFO:** a note per gate: on when the gate rises (each cycle's
   start), off when it falls, so WIDTH is the note length
-  ([../modes/lfo.md](../modes/lfo.md#midi-out)).
+  ([LFO](../modes/lfo.md#midi-out)).
 - **THRESH GATE, RANDOM:** a note per gate: RANDOM's own THRESH (F1) and
   GATES (F5: RETRIG = a new note on each step above, TIE = one held note)
-  ([../modes/random.md](../modes/random.md#midi-out)).
+  ([RANDOM](../modes/random.md#midi-out)).
 - **THRESH GATE, 303:** a note per 303 note, off when its gate falls. A
   slide sends the new note-on before the old note-off (legato, for a mono
   synth's portamento), with the note number the slide goes to; a tie sends
   nothing. Velocity from a linked 303 VEL on the next channel, else VEL and
-  127 for accents ([../modes/303.md](../modes/303.md#midi)).
+  127 for accents ([303](../modes/303.md#midi)).
 - **THRESH a voltage** (any mode): a note starts when the CV rises above
   THRESH, and again on each clocked step while it stays above (TURING,
   RANDOM, SLEW in STEP mode: a new value, a new note). The CV is the one at
@@ -79,7 +79,7 @@ same reading left of the voltage, for any channel sending MIDI.
   so the driver never blocks the engine.
 - **Velocity from a source:** each note takes the source's value as it plays.
   A new source starts at +100 %: the source alone over 1–127. Details:
-  [midi-velocity-source.md](midi-velocity-source.md).
+  [MIDI velocity](midi-velocity-source.md).
 - **Saved** on the SD card with the patch, 5 s after the last change.
 
 ## In the code
